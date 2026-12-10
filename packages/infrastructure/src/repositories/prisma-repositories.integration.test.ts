@@ -15,6 +15,12 @@ import { createPrismaRepositories } from '@/repositories/prisma-repositories'
 
 const url = process.env.DATABASE_TEST_URL
 
+const EXPECTED = {
+  serviceCode: '01.01',
+  competence: '2026-10',
+  isExport: false,
+}
+
 describe.skipIf(!url)('Prisma repositories against a database', () => {
   const db = createPrismaClient(url ?? '')
   const repos = createPrismaRepositories(db, {
@@ -200,13 +206,13 @@ describe.skipIf(!url)('Prisma repositories against a database', () => {
       const b = await saved('n-b', 'ent-n1')
       const c = await saved('n-c', 'ent-n2')
       expect(
-        await records.invoices.reserveDpsNumber(tenantId, a.id, '1'),
+        await records.invoices.reserveDpsNumber(tenantId, a.id, '1', EXPECTED),
       ).toEqual({ series: '1', number: 1 })
       expect(
-        await records.invoices.reserveDpsNumber(tenantId, b.id, '1'),
+        await records.invoices.reserveDpsNumber(tenantId, b.id, '1', EXPECTED),
       ).toEqual({ series: '1', number: 2 })
       expect(
-        await records.invoices.reserveDpsNumber(tenantId, c.id, '1'),
+        await records.invoices.reserveDpsNumber(tenantId, c.id, '1', EXPECTED),
       ).toEqual({ series: '1', number: 1 })
       expect((await records.invoices.findById(tenantId, b.id))?.dps).toEqual({
         series: '1',
@@ -217,22 +223,28 @@ describe.skipIf(!url)('Prisma repositories against a database', () => {
     it('keeps a separate sequence per series', async () => {
       const a = await saved('s-a', 'ent-s')
       const b = await saved('s-b', 'ent-s')
-      await records.invoices.reserveDpsNumber(tenantId, a.id, '1')
+      await records.invoices.reserveDpsNumber(tenantId, a.id, '1', EXPECTED)
       expect(
-        await records.invoices.reserveDpsNumber(tenantId, b.id, '2'),
+        await records.invoices.reserveDpsNumber(tenantId, b.id, '2', EXPECTED),
       ).toEqual({ series: '2', number: 1 })
     })
 
     it('returns the existing reservation and advances the sequence once', async () => {
       const a = await saved('r-a', 'ent-r')
       const b = await saved('r-b', 'ent-r')
-      const first = await records.invoices.reserveDpsNumber(tenantId, a.id, '1')
+      const first = await records.invoices.reserveDpsNumber(
+        tenantId,
+        a.id,
+        '1',
+        EXPECTED,
+      )
       expect(
-        await records.invoices.reserveDpsNumber(tenantId, a.id, '1'),
+        await records.invoices.reserveDpsNumber(tenantId, a.id, '1', EXPECTED),
       ).toEqual(first)
       expect(
-        (await records.invoices.reserveDpsNumber(tenantId, b.id, '1')).number,
-      ).toBe(first.number + 1)
+        (await records.invoices.reserveDpsNumber(tenantId, b.id, '1', EXPECTED))
+          ?.number,
+      ).toBe((first?.number ?? 0) + 1)
     })
 
     it('gives exactly 1 to 20 to 20 concurrent reserves on 20 invoices', async () => {
@@ -241,12 +253,12 @@ describe.skipIf(!url)('Prisma repositories against a database', () => {
       )
       const reserved = await Promise.all(
         invoices.map(i =>
-          records.invoices.reserveDpsNumber(tenantId, i.id, '1'),
+          records.invoices.reserveDpsNumber(tenantId, i.id, '1', EXPECTED),
         ),
       )
-      expect(reserved.map(r => r.number).sort((x, y) => x - y)).toEqual(
-        Array.from({ length: 20 }, (_, i) => i + 1),
-      )
+      expect(
+        reserved.map(r => r?.number).sort((x, y) => (x ?? 0) - (y ?? 0)),
+      ).toEqual(Array.from({ length: 20 }, (_, i) => i + 1))
     })
 
     it('gives one number to concurrent reserves on the same invoice', async () => {
@@ -254,18 +266,24 @@ describe.skipIf(!url)('Prisma repositories against a database', () => {
       const b = await saved('x-b', 'ent-x')
       const reserved = await Promise.all(
         Array.from({ length: 10 }, () =>
-          records.invoices.reserveDpsNumber(tenantId, a.id, '1'),
+          records.invoices.reserveDpsNumber(tenantId, a.id, '1', EXPECTED),
         ),
       )
-      expect(new Set(reserved.map(r => r.number)).size).toBe(1)
+      expect(new Set(reserved.map(r => r?.number)).size).toBe(1)
       expect(
-        (await records.invoices.reserveDpsNumber(tenantId, b.id, '1')).number,
+        (await records.invoices.reserveDpsNumber(tenantId, b.id, '1', EXPECTED))
+          ?.number,
       ).toBe((reserved[0]?.number ?? 0) + 1)
     })
 
     it('never lets save clear or change the reserved number', async () => {
       const a = await saved('v-a', 'ent-v')
-      const dps = await records.invoices.reserveDpsNumber(tenantId, a.id, '1')
+      const dps = await records.invoices.reserveDpsNumber(
+        tenantId,
+        a.id,
+        '1',
+        EXPECTED,
+      )
       await records.invoices.save({ ...a, description: 'Edited', dps: null })
       expect(await records.invoices.findById(tenantId, a.id)).toMatchObject({
         description: 'Edited',
@@ -281,7 +299,7 @@ describe.skipIf(!url)('Prisma repositories against a database', () => {
       const a = await saved('w-a', 'ent-w')
       const edited = { ...a, description: 'Edited' }
       expect(await records.invoices.saveDraft(edited)).toBe(true)
-      await records.invoices.reserveDpsNumber(tenantId, a.id, '1')
+      await records.invoices.reserveDpsNumber(tenantId, a.id, '1', EXPECTED)
       expect(
         await records.invoices.saveDraft({ ...a, description: 'Late' }),
       ).toBe(false)
@@ -290,14 +308,81 @@ describe.skipIf(!url)('Prisma repositories against a database', () => {
       ).toBe('Edited')
     })
 
+    describe('guarded reservation', () => {
+      const mismatches = [
+        ['service code', { ...EXPECTED, serviceCode: '01.07' }],
+        ['competence', { ...EXPECTED, competence: '2026-11' }],
+        ['export flag', { ...EXPECTED, isExport: true }],
+      ] as const
+
+      it.each(mismatches)(
+        'returns null, writes nothing and keeps the sequence when the %s differs',
+        async (field, expected) => {
+          const entityId = `ent-g-${field.replace(' ', '-')}`
+          const a = await saved(`g-a-${field}`, entityId)
+          const b = await saved(`g-b-${field}`, entityId)
+          expect(
+            await records.invoices.reserveDpsNumber(
+              tenantId,
+              a.id,
+              '1',
+              expected,
+            ),
+          ).toBeNull()
+          expect(
+            (await records.invoices.findById(tenantId, a.id))?.dps ?? null,
+          ).toBeNull()
+          expect(
+            await records.invoices.reserveDpsNumber(
+              tenantId,
+              b.id,
+              '1',
+              EXPECTED,
+            ),
+          ).toEqual({ series: '1', number: 1 })
+        },
+      )
+
+      it('returns the held number whatever is expected', async () => {
+        const a = await saved('g-held', 'ent-g-held')
+        const held = await records.invoices.reserveDpsNumber(
+          tenantId,
+          a.id,
+          '1',
+          EXPECTED,
+        )
+        expect(
+          await records.invoices.reserveDpsNumber(tenantId, a.id, '1', {
+            serviceCode: '01.07',
+            competence: '2026-11',
+            isExport: true,
+          }),
+        ).toEqual(held)
+      })
+
+      it('still throws not found for an unknown invoice', async () => {
+        await expect(
+          records.invoices.reserveDpsNumber(tenantId, 'g-missing', '1', {
+            ...EXPECTED,
+            serviceCode: '01.07',
+          }),
+        ).rejects.toThrow('Invoice')
+      })
+    })
+
     it('refuses to store one number on two invoices of an entity', async () => {
       const a = await saved('u-a', 'ent-u')
       const b = await saved('u-b', 'ent-u')
-      const dps = await records.invoices.reserveDpsNumber(tenantId, a.id, '1')
+      const dps = await records.invoices.reserveDpsNumber(
+        tenantId,
+        a.id,
+        '1',
+        EXPECTED,
+      )
       await expect(
         db.invoice.update({
           where: { id: b.id },
-          data: { dpsSeries: dps.series, dpsNumber: dps.number },
+          data: { dpsSeries: dps?.series, dpsNumber: dps?.number },
         }),
       ).rejects.toThrow()
     })

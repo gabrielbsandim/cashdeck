@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { Money, ValidationError } from '@cashdeck/domain'
+import { describe, expect, it, vi } from 'vitest'
+import { createFinancialEntity, Money, ValidationError } from '@cashdeck/domain'
 import { NotFoundError, ProviderError } from '@/errors/errors'
 import {
   account,
@@ -95,9 +95,24 @@ describe('issuer setup', () => {
     })
   })
 
-  it('tests the issuer and reports a failed check', async () => {
+  async function withCompany() {
     const deps = fullDeps()
-    expect(await makeTestIssuer(deps)()).toEqual({
+    await deps.entities.save(
+      createFinancialEntity({
+        id: 'pj',
+        tenantId: TENANT,
+        kind: 'PJ',
+        name: 'Company',
+        taxId: '11222333000181',
+        taxRegime: 'SIMPLES_NACIONAL',
+      }),
+    )
+    return deps
+  }
+
+  it('tests the issuer and reports a failed check', async () => {
+    const deps = await withCompany()
+    expect(await makeTestIssuer(deps)(TENANT)).toEqual({
       protocol: 'OK',
       elapsedMs: 0,
     })
@@ -107,22 +122,48 @@ describe('issuer setup', () => {
       check: async () => ({ ok: false, message: null }),
     }
     await expect(
-      makeTestIssuer({ ...deps, issuer: failing as never })(),
+      makeTestIssuer({ ...deps, issuer: failing as never })(TENANT),
     ).rejects.toThrow(ProviderError)
     const noted = {
       ...failing,
       check: async () => ({ ok: true, message: 'proto-1' }),
     }
     expect(
-      (await makeTestIssuer({ ...deps, issuer: noted as never })()).protocol,
+      (await makeTestIssuer({ ...deps, issuer: noted as never })(TENANT))
+        .protocol,
     ).toBe('proto-1')
     const refused = {
       ...failing,
       check: async () => ({ ok: false, message: 'expired key' }),
     }
     await expect(
-      makeTestIssuer({ ...deps, issuer: refused as never })(),
+      makeTestIssuer({ ...deps, issuer: refused as never })(TENANT),
     ).rejects.toThrow('expired key')
+  })
+
+  it('checks the issuer with the scope of the company entity', async () => {
+    const deps = await withCompany()
+    const scopes: unknown[] = []
+    const probe = {
+      ...deps.issuer,
+      id: 'fake',
+      check: async (scope: unknown) => {
+        scopes.push(scope)
+        return { ok: true, message: null }
+      },
+    }
+    await makeTestIssuer({ ...deps, issuer: probe as never })(TENANT)
+    expect(scopes).toEqual([{ tenantId: TENANT, entityId: 'pj' }])
+  })
+
+  it('refuses to test the issuer of a tenant with no company, without calling it', async () => {
+    const deps = fullDeps()
+    const check = vi.fn(async () => ({ ok: true, message: null }))
+    const probe = { ...deps.issuer, id: 'fake', check }
+    await expect(
+      makeTestIssuer({ ...deps, issuer: probe as never })(TENANT),
+    ).rejects.toThrow(NotFoundError)
+    expect(check).not.toHaveBeenCalled()
   })
 })
 

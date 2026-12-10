@@ -5,7 +5,9 @@ import {
   type TaxRegime,
   ValidationError,
 } from '@cashdeck/domain'
+import { ConflictError } from '@/errors/errors'
 import { type InvoiceDraft } from '@/ports/providers'
+import { type Invoice } from '@/ports/records'
 import { fullDeps, invoice } from '@/testing/deps.test-helpers'
 import { FakeInvoiceIssuer } from '@/testing/providers'
 import { TENANT } from '@/testing/scenario.test-helpers'
@@ -14,6 +16,7 @@ import {
   makeIssueInvoice,
   makeIssuerSetup,
 } from '@/use-cases/invoices'
+import { makeInvoiceDrafts } from '@/use-cases/invoice-drafts'
 import { makePayroll } from '@/use-cases/payroll'
 
 const SETUP = {
@@ -85,9 +88,9 @@ async function scenario(options: Options = {}) {
   )
   const reserved: string[] = []
   const reserve = deps.invoices.reserveDpsNumber.bind(deps.invoices)
-  deps.invoices.reserveDpsNumber = async (tenantId, id, series) => {
+  deps.invoices.reserveDpsNumber = async (tenantId, id, series, expected) => {
     reserved.push(id)
-    return reserve(tenantId, id, series)
+    return reserve(tenantId, id, series, expected)
   }
   return { deps, wired, issuer, reserved }
 }
@@ -244,9 +247,9 @@ describe('issuing with a DPS issuer needs a complete fiscal profile', () => {
     const findById = deps.invoices.findById.bind(deps.invoices)
     const reserve = deps.invoices.reserveDpsNumber.bind(deps.invoices)
     let reserved = false
-    deps.invoices.reserveDpsNumber = async (tenantId, id, series) => {
+    deps.invoices.reserveDpsNumber = async (tenantId, id, series, expected) => {
       reserved = true
-      return reserve(tenantId, id, series)
+      return reserve(tenantId, id, series, expected)
     }
     deps.invoices.findById = async (tenantId, id) => {
       const found = await findById(tenantId, id)
@@ -357,8 +360,8 @@ describe('a profile that changes while the number is reserved', () => {
     const { deps, wired, issuer } = await scenario()
     const reserve = deps.invoices.reserveDpsNumber.bind(deps.invoices)
     let cleared = false
-    deps.invoices.reserveDpsNumber = async (tenantId, id, series) => {
-      const number = await reserve(tenantId, id, series)
+    deps.invoices.reserveDpsNumber = async (tenantId, id, series, expected) => {
+      const number = await reserve(tenantId, id, series, expected)
       if (!cleared) {
         cleared = true
         await makePayroll(deps).declare(TENANT, { annex: null })
@@ -374,5 +377,100 @@ describe('a profile that changes while the number is reserved', () => {
     await makePayroll(deps).declare(TENANT, { annex: 'III' })
     await makeIssueInvoice(wired)(TENANT, 'd')
     expect(issuer.drafts[0]?.dps).toEqual(held?.dps)
+  })
+})
+
+describe('an edit that lands between the pre-check and the reservation', () => {
+  const EDITS = [
+    ['service code', { serviceCode: '1.07' }],
+    ['competence', { competence: '2026-11' }],
+    ['export flag', { isExport: true }],
+  ] as const
+
+  it.each(EDITS)(
+    'refuses to issue when the %s changes and leaves the draft free',
+    async (_field, edit) => {
+      const { deps, wired, issuer } = await scenario()
+      const reserve = deps.invoices.reserveDpsNumber.bind(deps.invoices)
+      let edited = false
+      deps.invoices.reserveDpsNumber = async (
+        tenantId,
+        id,
+        series,
+        expected,
+      ) => {
+        if (!edited) {
+          edited = true
+          const found = await deps.invoices.findById(tenantId, id)
+          await deps.invoices.save({ ...(found as Invoice), ...edit })
+        }
+        return reserve(tenantId, id, series, expected)
+      }
+      const issue = makeIssueInvoice(wired)
+      await expect(issue(TENANT, 'd')).rejects.toBeInstanceOf(ConflictError)
+      await expect(issue(TENANT, 'd')).resolves.toBeDefined()
+      expect(issuer.drafts).toHaveLength(1)
+    },
+  )
+
+  it.each(EDITS)(
+    'keeps the draft unnumbered and editable after a %s race, then numbers it from 1',
+    async (_field, edit) => {
+      const { deps, wired, issuer } = await scenario()
+      const reserve = deps.invoices.reserveDpsNumber.bind(deps.invoices)
+      let edited = false
+      deps.invoices.reserveDpsNumber = async (
+        tenantId,
+        id,
+        series,
+        expected,
+      ) => {
+        if (!edited) {
+          edited = true
+          const found = await deps.invoices.findById(tenantId, id)
+          await deps.invoices.save({ ...(found as Invoice), ...edit })
+        }
+        return reserve(tenantId, id, series, expected)
+      }
+      const issue = makeIssueInvoice(wired)
+      await expect(issue(TENANT, 'd')).rejects.toThrow(
+        /changed while being issued/i,
+      )
+      expect(issuer.drafts).toHaveLength(0)
+      const kept = await deps.invoices.findById(TENANT, 'd')
+      expect(kept?.status).toBe('DRAFT')
+      expect(kept?.dps ?? null).toBeNull()
+      const updated = await makeInvoiceDrafts(deps).update(TENANT, 'd', {
+        amountCents: 5,
+      })
+      expect(updated.amount.cents).toBe(5)
+      await issue(TENANT, 'd')
+      expect(issuer.drafts[0]?.dps).toEqual({ series: '1', number: 1 })
+    },
+  )
+})
+
+describe('a draft that already holds its number', () => {
+  it('issues again under the same number even when its fields changed since', async () => {
+    const { deps, wired, issuer } = await scenario()
+    const first = await deps.invoices.reserveDpsNumber(TENANT, 'd', '1', {
+      serviceCode: '01.07',
+      competence: '2026-10',
+      isExport: false,
+    })
+    const held = await deps.invoices.findById(TENANT, 'd')
+    await deps.invoices.save({ ...(held as Invoice), serviceCode: '1.07' })
+    await makeIssueInvoice(wired)(TENANT, 'd')
+    expect(issuer.drafts[0]?.dps).toEqual(first)
+    await deps.invoices.save(invoice({ id: 'next', status: 'DRAFT' }))
+    expect(
+      (
+        await deps.invoices.reserveDpsNumber(TENANT, 'next', '1', {
+          serviceCode: '01.01',
+          competence: '2026-09',
+          isExport: false,
+        })
+      )?.number,
+    ).toBe(2)
   })
 })
