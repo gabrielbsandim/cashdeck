@@ -274,6 +274,15 @@ describe('criterion 7: tomador identification', () => {
     expect(tomador.cpf ?? null).toBeNull()
   })
 
+  it.each(['11.222.333/0001-82', '000.000.000-00', '123'])(
+    'refuses %s, which is not a valid CPF or CNPJ',
+    clientTaxId => {
+      expect(() => dpsInputFrom(draft({ clientTaxId }), AT)).toThrow(
+        ValidationError,
+      )
+    },
+  )
+
   it('throws ValidationError for a domestic draft without clientTaxId', () => {
     expect(() => dpsInputFrom(draft({ clientTaxId: null }), AT)).toThrow(
       ValidationError,
@@ -288,7 +297,7 @@ describe('criterion 7: tomador identification', () => {
 
   it('names the missing id even when the number is also missing', () => {
     const broken = draft({ clientTaxId: null, dps: null })
-    expect(() => dpsInputFrom(broken, AT)).toThrow(ValidationError)
+    expect(() => dpsInputFrom(broken, AT)).toThrow(/client tax id/)
   })
 })
 

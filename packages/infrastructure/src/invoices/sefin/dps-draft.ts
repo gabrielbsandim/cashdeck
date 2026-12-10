@@ -1,8 +1,8 @@
 import { gzipSync } from 'node:zlib'
-import { ValidationError, type TaxRegime } from '@cashdeck/domain'
+import { TaxId, ValidationError, type TaxRegime } from '@cashdeck/domain'
 import type { InvoiceDraft, IssuerFiscalProfile } from '@cashdeck/application'
 import { bacenCurrency } from '@/invoices/bacen-currency'
-import { toBrIsoDate, unmasked, type DpsInput } from '@/invoices/sefin/dps-xml'
+import { toBrIsoDate, type DpsInput } from '@/invoices/sefin/dps-xml'
 
 export type SefinTarget = 'production' | 'restricted'
 
@@ -30,6 +30,7 @@ export function dpsInputFrom(
   const fiscal = draft.fiscal
   if (!fiscal)
     throw new ValidationError('A DPS needs the issuer fiscal profile.')
+  const tomador = { name: draft.clientName, ...tomadorId(draft) }
   const dps = draft.dps
   if (!dps) throw new ValidationError('A DPS needs its reserved number.')
   return {
@@ -40,7 +41,7 @@ export function dpsInputFrom(
     series: dps.series,
     number: dps.number,
     prestador: prestadorFrom(fiscal),
-    tomador: { name: draft.clientName, ...tomadorId(draft) },
+    tomador,
     service: { cTribNac: fiscal.cTribNac, description: draft.description },
     resultCountryCode: draft.export ? exportCountry(draft) : null,
     amountCents: brlCents(draft),
@@ -82,16 +83,15 @@ function prestadorFrom(fiscal: IssuerFiscalProfile): DpsInput['prestador'] {
 }
 
 // cNaoNIF needs a foreign address the draft does not carry, so an id is required.
+// TaxId.parse checks the digits, so a typo never spends a DPS number at the Sefin.
 function tomadorId(
   draft: InvoiceDraft,
 ): Pick<DpsInput['tomador'], 'cnpj' | 'cpf' | 'nif'> {
   const taxId = draft.clientTaxId?.trim()
   if (!taxId) throw new ValidationError('A DPS needs the client tax id.')
   if (draft.export) return { nif: taxId }
-  const id = unmasked(taxId).toUpperCase()
-  if (/^\d{11}$/.test(id)) return { cpf: id }
-  if (/^[0-9A-Za-z]{12}\d{2}$/.test(id)) return { cnpj: id }
-  throw new ValidationError('The client tax id is not a CPF or a CNPJ.')
+  const parsed = TaxId.parse(taxId)
+  return parsed.kind === 'CPF' ? { cpf: parsed.value } : { cnpj: parsed.value }
 }
 
 function exportCountry(draft: InvoiceDraft): string {
