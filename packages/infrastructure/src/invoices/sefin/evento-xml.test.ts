@@ -183,3 +183,26 @@ describe('cancellation reason length, 15 to 255 characters', () => {
     )
   })
 })
+
+describe('CNPJAutor with letters (criterion 15)', () => {
+  it('keeps the letters of the CNPJ', () => {
+    const xml = serializeCanonical(
+      buildCancellationEvent(input({ cnpj: '12ABC34501DE35' })),
+    )
+    expect(xmlText(xml, 'CNPJAutor')).toBe('12ABC34501DE35')
+  })
+
+  it('takes only the mask off a CNPJ with letters', () => {
+    const xml = serializeCanonical(
+      buildCancellationEvent(input({ cnpj: '12.ABC.345/01DE-35' })),
+    )
+    expect(xmlText(xml, 'CNPJAutor')).toBe('12ABC34501DE35')
+  })
+
+  it('still unmasks a numeric CNPJ', () => {
+    const xml = serializeCanonical(
+      buildCancellationEvent(input({ cnpj: '11.222.333/0001-81' })),
+    )
+    expect(xmlText(xml, 'CNPJAutor')).toBe('11222333000181')
+  })
+})

@@ -133,3 +133,19 @@ describe('readPkcs12 error path', () => {
     expect(String(error.cause ?? '')).not.toContain(fixture.password)
   })
 })
+
+describe('readPkcs12 CNPJ with letters (criterion 15)', () => {
+  it('reads a CNPJ that carries letters out of the common name', () => {
+    const lettered = buildCertificateFixture({
+      commonName: 'EXAMPLE SERVICES LTDA:12ABC34501DE35',
+    })
+    const parsed = readPkcs12(lettered.pfxBase64, lettered.password)
+    expect(parsed.cnpj).toBe('12ABC34501DE35')
+  })
+
+  it('still reads a numeric CNPJ', () => {
+    expect(readPkcs12(fixture.pfxBase64, fixture.password).cnpj).toBe(
+      '11222333000181',
+    )
+  })
+})
