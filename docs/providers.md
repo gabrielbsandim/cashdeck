@@ -284,6 +284,32 @@ Open Finance code: balance, statement, bill settlement and categorization.
 - Docs: https://developers.google.com/gmail/api/reference/rest/v1/users.messages/list,
   https://developers.google.com/identity/protocols/oauth2/web-server#offline.
 
+### Sefin Nacional (`packages/infrastructure/src/invoices/sefin`, not wired yet)
+
+Direct emission in the national NFS-e standard with the company's own A1
+certificate, no intermediary. Only the document builders exist so far; the
+HTTP client, the DPS numbering and the `InvoiceIssuer` adapter come next.
+
+- `readPkcs12` opens the A1 (`.pfx` in base64 plus password) and returns the
+  key, the leaf certificate, the CNPJ from the e-CNPJ subject and the expiry.
+  Errors are `ValidationError` with fixed messages, never the password.
+- `signDps` builds the DPS in layout 1.01 as of NT 009 (`finNFSe` at the root),
+  domestic or export (`comExt`, tomador by NIF or `cNaoNIF`, `endExt`,
+  `tribISSQN` 3 with `cPaisResult`), and signs `infDPS` with enveloped XMLDSig
+  (RSA-SHA256, C14N). The XML is written in canonical form directly, so the
+  digested bytes are the sent bytes.
+- `dpsIdFor` is `DPS` + IBGE city (7) + `2` + CNPJ (14) + series (5) + number
+  (15), knowable before signing, which is what makes a retry idempotent.
+- `signCancellationEvent` builds `pedRegEvento` 101101 (reason 15 to 255
+  characters, `cMotivo` 9 unless given).
+- Rules the builder follows: `pAliq` is never sent (E0625 and E0631 forbid it
+  without ISS withholding); an ME or EPP must send `pTotTribSN` (E0712 forbids
+  `indTotTrib`), so the use case has to refuse one without its Simples rate.
+- The DANFSe is the emitter's to render since NT 008/2026; the Sefin serves
+  no PDF.
+- Schemas: the production-restricted XSD set vendored in
+  `packages/infrastructure/test/xsd` validates every built DPS in the tests.
+
 ### Notaas (`NotaasIssuer`, InvoiceIssuer)
 
 | Credential | Use |

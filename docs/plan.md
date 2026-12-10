@@ -195,8 +195,9 @@ gives the monthly average those bills take, to size a recurring transfer.
 Simples Nacional companies must issue in the national standard from November
 2026, and some cities keep their own issuer integrated with the National
 Environment instead of joining the Emissor Nacional. That is why emission sits
-behind the `InvoiceIssuer` port: Notaas today, a direct Sefin Nacional adapter
-once a city joins.
+behind the `InvoiceIssuer` port: a direct Sefin Nacional adapter for cities on
+the national standard (in progress, see [providers.md](providers.md)), Notaas
+for the rest.
 
 The A1 certificate is stored encrypted through `SecretVault` and never leaves
 the API.
@@ -233,7 +234,7 @@ Not built yet, in no fixed order:
 - Bill sources: a paid DDA aggregator for the personal entity.
 - Statement imports: investment positions from B3 and generic OFX or CSV files
   (the `StatementImporter` port exists with a fake only).
-- NFS-e: a direct Sefin Nacional adapter and a paid fallback issuer.
+- NFS-e: finish wiring the direct Sefin Nacional adapter, and a paid fallback issuer.
 - Push notifications on iOS.
 - A hosted, multi-tenant mode with more than one user per household.
 - More banks as payment rails.
