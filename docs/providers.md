@@ -347,7 +347,8 @@ it, so Notaas invoices keep working after the switch.
   whether it is `CANCELLED`); any other id is refused. A failed or unsure
   cancellation event is checked against the ADN events before it throws.
   `download` reaches only the Sefin and ADN hosts of the configured
-  environment and returns the NFS-e XML; `pdfUrl` stays null.
+  environment and returns the NFS-e XML; `pdfUrl` stays null and `renderPdf`
+  draws the DANFSe from that XML.
 - Rules the builder follows: `pAliq` is never sent (E0625 and E0631 forbid it
   without ISS withholding); an ME or EPP must send `pTotTribSN` (E0712 forbids
   `indTotTrib`), so the use case refuses one without its Simples rate.
@@ -361,7 +362,12 @@ it, so Notaas invoices keep working after the switch.
   from that market's RBT12 (LC 123/2006 art. 3, par. 15), and the draft
   carries it in `fiscal`.
 - The DANFSe is the emitter's to render since NT 008/2026; the Sefin serves
-  no PDF.
+  no PDF. `GET /invoices/{id}/pdf` renders it on every request from the
+  stored XML (fetched first when missing) with `@react-pdf/renderer`, and
+  never stores it, so a cancelled note always carries the `CANCELADA` stamp.
+  It also prints the IBS/CBS block when the note has one, the "no legal
+  value" stamp on a restricted note and the Lei 12.741 line from
+  `pTotTribSN`.
 - `SefinClient` talks to `sefin.nfse.gov.br/SefinNacional` (production) or
   `sefin.producaorestrita.nfse.gov.br` (restricted), and to the ADN
   `/contribuintes` for the events of a key, over `node:https` with the A1 as

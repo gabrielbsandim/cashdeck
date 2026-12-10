@@ -83,7 +83,18 @@ export function makeInvoiceLifecycle(deps: LifecycleDeps) {
       return null
     }
     const bytes = await issuerOf(invoice).download(url, scopeOf(invoice))
-    const file: InvoiceFile = {
+    const file = fileOf(invoice, kind, bytes)
+    await deps.invoices.saveFile(file)
+    return file
+  }
+
+  function fileOf(
+    invoice: Invoice,
+    kind: InvoiceFileKind,
+    bytes: Uint8Array,
+  ): InvoiceFile {
+    const spec = FILES[kind]
+    return {
       tenantId: invoice.tenantId,
       invoiceId: invoice.id,
       kind,
@@ -93,8 +104,28 @@ export function makeInvoiceLifecycle(deps: LifecycleDeps) {
       bytes,
       createdAt: deps.clock.now(),
     }
-    await deps.invoices.saveFile(file)
-    return file
+  }
+
+  // A cancelled invoice keeps its XML out of storage, as storeFile only takes
+  // issued ones; it is fetched again on each request.
+  async function xmlOf(invoice: Invoice): Promise<Uint8Array | null> {
+    const stored = await deps.invoices.findFile(
+      invoice.tenantId,
+      invoice.id,
+      'XML',
+    )
+    if (stored) {
+      return stored.bytes
+    }
+    const saved = await storeFile(invoice, 'XML')
+    if (saved) {
+      return saved.bytes
+    }
+    const url = invoice.status === 'CANCELLED' ? invoice.xmlUrl : null
+    if (!url) {
+      return null
+    }
+    return issuerOf(invoice).download(url, scopeOf(invoice))
   }
 
   // A failed download is not fatal: the PDF and XML routes fetch on demand.
@@ -241,7 +272,19 @@ export function makeInvoiceLifecycle(deps: LifecycleDeps) {
       'Invoice',
     )
     const stored = await deps.invoices.findFile(tenantId, invoice.id, kind)
-    return stored ?? required(await storeFile(invoice, kind), 'Invoice file')
+    if (stored) {
+      return stored
+    }
+    const issuer = issuerOf(invoice)
+    if (kind !== 'PDF' || invoice.pdfUrl || !issuer.renderPdf) {
+      return required(await storeFile(invoice, kind), 'Invoice file')
+    }
+    // Rendered on every request and never stored, so a cancel always shows.
+    const xml = required(await xmlOf(invoice), 'Invoice file')
+    const pdf = await issuer.renderPdf(xml, {
+      cancelled: invoice.status === 'CANCELLED',
+    })
+    return fileOf(invoice, 'PDF', pdf)
   }
 
   return { refresh, refreshExternal, poll, cancel, file, storeFiles }

@@ -671,6 +671,15 @@ describe('the DANFSe of an invoice the issuer renders on demand', () => {
     expect(await deps.invoices.findFile(TENANT, 'a', 'XML')).toBeNull()
   })
 
+  it('a cancelled invoice with no stored XML and no XML url is not found', async () => {
+    const { deps, issuer, lifecycle } = renderingSetup()
+    await deps.invoices.save(invoice({ id: 'a', status: 'CANCELLED' }))
+    await expect(lifecycle.file(TENANT, 'a', 'PDF')).rejects.toThrow(
+      NotFoundError,
+    )
+    expect(issuer.rendered).toEqual([])
+  })
+
   it('criterion 4: an issuer that cannot render and an invoice with no pdfUrl is not found', async () => {
     const { deps, lifecycle } = setup()
     await deps.invoices.save(invoice({ id: 'a', xmlUrl: XML_URL }))

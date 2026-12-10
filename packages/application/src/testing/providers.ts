@@ -321,9 +321,22 @@ export class FakeRecipientDirectory implements RecipientDirectory {
 
 export class FakeInvoiceIssuer implements InvoiceIssuer {
   readonly id = 'fake'
-  constructor(readonly numbering: 'DPS' | 'ISSUER' = 'ISSUER') {}
   readonly issued = new Map<string, IssuedInvoice>()
   readonly drafts: InvoiceDraft[] = []
+  readonly rendered: Array<{ xml: string; cancelled: boolean }> = []
+  readonly renderPdf?: InvoiceIssuer['renderPdf']
+
+  constructor(
+    readonly numbering: 'DPS' | 'ISSUER' = 'ISSUER',
+    options: { renders?: boolean } = {},
+  ) {
+    if (options.renders) {
+      this.renderPdf = async (xml, { cancelled }) => {
+        this.rendered.push({ xml: new TextDecoder().decode(xml), cancelled })
+        return new TextEncoder().encode('%PDF-fake')
+      }
+    }
+  }
 
   async issue(
     draft: InvoiceDraft,
