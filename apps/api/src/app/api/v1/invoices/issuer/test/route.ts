@@ -3,6 +3,6 @@ import { ok } from '@/server/api/respond'
 
 export const dynamic = 'force-dynamic'
 
-export const POST = route('invoices:test', async ({ container }) =>
-  ok(await container.testIssuer()),
+export const POST = route('invoices:test', async ({ tenantId, container }) =>
+  ok(await container.testIssuer(tenantId)),
 )

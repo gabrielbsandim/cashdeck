@@ -2,10 +2,11 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import {
   type InvoiceDraft,
   type InvoiceIssuer,
+  type IssuerScope,
   type IssuedInvoice,
   type ProviderCheck,
 } from '@cashdeck/application'
-import { toLocalDate, ValidationError } from '@cashdeck/domain'
+import { ValidationError } from '@cashdeck/domain'
 import {
   type Credentials,
   optionalCredential,
@@ -71,34 +72,45 @@ export class NotaasIssuer implements InvoiceIssuer {
     return toIssued(answer)
   }
 
-  async get(externalId: string): Promise<IssuedInvoice> {
-    const answer = await this.call<StatusAnswer>({
-      method: 'GET',
-      url: `${NOTAAS_URL}/invoices/${encodeURIComponent(externalId)}/status`,
-    })
+  // The same scope as the issue, so a key stored per company reads its own notes.
+  async get(externalId: string, scope: IssuerScope): Promise<IssuedInvoice> {
+    const answer = await this.call<StatusAnswer>(
+      {
+        method: 'GET',
+        url: `${NOTAAS_URL}/invoices/${encodeURIComponent(externalId)}/status`,
+      },
+      scope,
+    )
     return toIssued({ invoiceId: externalId, ...answer })
   }
 
-  async cancel(externalId: string, reason: string): Promise<IssuedInvoice> {
+  async cancel(
+    externalId: string,
+    reason: string,
+    scope: IssuerScope,
+  ): Promise<IssuedInvoice> {
     const motivo = reason.trim()
     if (motivo.length < 15 || motivo.length > 255) {
       throw new ValidationError(
         'A cancellation reason needs 15 to 255 characters.',
       )
     }
-    await this.call<unknown>({
-      method: 'POST',
-      url: `${NOTAAS_URL}/cancelar`,
-      json: { invoiceId: externalId, motivo },
-    })
-    return this.get(externalId)
+    await this.call<unknown>(
+      {
+        method: 'POST',
+        url: `${NOTAAS_URL}/cancelar`,
+        json: { invoiceId: externalId, motivo },
+      },
+      scope,
+    )
+    return this.get(externalId, scope)
   }
 
   // The API key goes only to the Notaas origin; a document URL elsewhere (a
   // storage link) is fetched without it.
-  async download(url: string): Promise<Uint8Array> {
+  async download(url: string, scope: IssuerScope): Promise<Uint8Array> {
     const own = new URL(url).origin === new URL(NOTAAS_URL).origin
-    const headers = own ? await this.authHeaders() : {}
+    const headers = own ? await this.authHeaders(scope) : {}
     const response = await this.deps.transport({ method: 'GET', url, headers })
     if (!isSuccess(response)) {
       throw new ProviderHttpError(PROVIDER, response.status, 'download refused')
@@ -106,12 +118,12 @@ export class NotaasIssuer implements InvoiceIssuer {
     return response.bytes ?? new TextEncoder().encode(response.text)
   }
 
-  async check(): Promise<ProviderCheck> {
+  async check(scope: IssuerScope): Promise<ProviderCheck> {
     return checkWith(PROVIDER, async () => {
-      await this.call<unknown>({
-        method: 'GET',
-        url: `${NOTAAS_URL}/webhooks/endpoints`,
-      })
+      await this.call<unknown>(
+        { method: 'GET', url: `${NOTAAS_URL}/webhooks/endpoints` },
+        scope,
+      )
     })
   }
 
@@ -120,7 +132,6 @@ export class NotaasIssuer implements InvoiceIssuer {
     idempotencyKey: string,
     scope: { tenantId: string; entityId: string },
   ): Promise<Record<string, unknown>> {
-    const now = (this.deps.now ?? (() => new Date()))()
     const servico: Record<string, unknown> = {
       descricao: draft.description,
       codigo: draft.serviceCode,
@@ -136,7 +147,7 @@ export class NotaasIssuer implements InvoiceIssuer {
       tomador: await this.tomador(draft, scope),
       servico,
       valores: await this.valores(draft, scope),
-      competencia: toLocalDate(now).slice(0, 7),
+      competencia: draft.competence,
       // Notaas documents no idempotency header; the reference ties retries to one key.
       referencia: idempotencyKey,
     }

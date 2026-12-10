@@ -13,7 +13,7 @@ import {
   type listInvoicesQuerySchema,
   type saveIssuerSchema,
 } from '@/dtos/invoices'
-import { ProviderError } from '@/errors/errors'
+import { ConflictError, ProviderError } from '@/errors/errors'
 import { type IssuerFiscalProfile } from '@/ports/providers'
 import { type Invoice, type InvoiceClient } from '@/ports/records'
 import { type Page } from '@/ports/repositories'
@@ -196,10 +196,13 @@ export function makeUploadIssuerCertificate(
   }
 }
 
-export function makeTestIssuer(deps: Pick<Deps, 'issuer' | 'clock'>) {
-  return async function testIssuer() {
+export function makeTestIssuer(
+  deps: Pick<Deps, 'issuer' | 'clock' | 'entities'>,
+) {
+  return async function testIssuer(tenantId: string) {
+    const entity = await company(deps, tenantId)
     const started = deps.clock.now().getTime()
-    const check = await deps.issuer.check()
+    const check = await deps.issuer.check({ tenantId, entityId: entity.id })
     if (!check.ok) {
       throw new ProviderError(deps.issuer.id, check.message ?? 'check failed')
     }
@@ -279,6 +282,29 @@ async function draftToIssue(
     throw new ValidationError('Only a draft invoice can be issued.')
   }
   return invoice
+}
+
+async function reserveDps(
+  deps: Pick<Deps, 'invoices'>,
+  tenantId: string,
+  checked: Invoice,
+) {
+  const dps = await deps.invoices.reserveDpsNumber(
+    tenantId,
+    checked.id,
+    DPS_SERIES,
+    {
+      serviceCode: checked.serviceCode,
+      competence: checked.competence,
+      isExport: checked.isExport,
+    },
+  )
+  if (!dps) {
+    throw new ConflictError(
+      'The invoice changed while being issued. Review it and issue it again.',
+    )
+  }
+  return dps
 }
 
 const FISCAL_FIELDS = [
@@ -375,10 +401,8 @@ export function makeIssueInvoice(
         await quoteFor(deps, tenantId, loaded),
       )
     }
-    const dps = byDps
-      ? await deps.invoices.reserveDpsNumber(tenantId, loaded.id, DPS_SERIES)
-      : null
-    // Read again: an edit that landed before the reservation is what goes out.
+    const dps = byDps ? await reserveDps(deps, tenantId, loaded) : null
+    // Read again: an edit the reservation did not compare is what goes out.
     const invoice = dps ? await draftToIssue(deps, tenantId, invoiceId) : loaded
     const client = required(
       await deps.invoices.findClient(tenantId, invoice.clientId),
