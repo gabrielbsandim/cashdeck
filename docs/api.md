@@ -1121,7 +1121,7 @@ as an authorized redirect URI of the Google OAuth client.
   while the invoice has no document. The Sefin Nacional serves no PDF, so for
   its invoices the PDF route renders the DANFSe from the XML on every request
   and never stores it; a `CANCELLED` one carries the `CANCELADA` stamp. A
-  failed XML fetch answers the provider error instead of 404.
+  failed XML fetch fails the request (500 `INTERNAL_ERROR`) instead of 404.
 
 Status lifecycle: issuing moves a draft to what the issuer answers (usually
 `PROCESSING`). The Notaas webhook and the `/api/cron/invoices` poll call the
