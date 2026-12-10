@@ -24,6 +24,8 @@ export const issuerSetupViewSchema = z.object({
   certificateState: z.enum(CERTIFICATE_STATES).nullable(),
   municipalRegistration: z.string(),
   serviceCode: serviceCodeSchema,
+  cityCode: z.string().nullable(),
+  cTribNac: z.string().nullable(),
 })
 
 export type IssuerSetupView = z.infer<typeof issuerSetupViewSchema>
@@ -33,6 +35,18 @@ export const saveIssuerSchema = z.object({
   city: z.string().trim().min(1).max(80),
   municipalRegistration: z.string().trim().min(1).max(40),
   serviceCode: z.string().trim().min(1).max(10),
+  // Optional so an app build without these fields still saves its setup.
+  cityCode: z
+    .string()
+    .trim()
+    .regex(/^\d{7}$/, 'Expected the 7 digit IBGE city code')
+    .optional(),
+  cTribNac: z
+    .string()
+    .trim()
+    .transform(value => value.replaceAll('.', ''))
+    .pipe(z.string().regex(/^\d{6}$/, 'Expected the 6 digit cTribNac'))
+    .optional(),
 })
 
 export const issuerCertificateSchema = uploadSchema.extend({

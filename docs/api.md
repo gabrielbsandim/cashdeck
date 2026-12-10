@@ -1082,14 +1082,18 @@ as an authorized redirect URI of the Google OAuth client.
   "certificateName": string | null, "certificateExpiresOn": date | null,
   "certificateState": "VALID" | "EXPIRING_SOON" | "EXPIRED" | null,
   "municipalRegistration": string,
-  "serviceCode": { "code": string, "description": string }
+  "serviceCode": { "code": string, "description": string },
+  "cityCode": string | null, "cTribNac": string | null
 }
 ```
 
 `certificateState` is `EXPIRING_SOON` within 45 days of expiry.
 
 - `GET /invoices/issuer`: `IssuerSetup | null` (null before the first save).
-- `PUT /invoices/issuer`: body `{ kind, city, municipalRegistration, serviceCode: string }`. Returns `IssuerSetup`.
+- `PUT /invoices/issuer`: body `{ kind, city, municipalRegistration, serviceCode: string, cityCode?: string, cTribNac?: string }`.
+  `cityCode` is the 7 digit IBGE code and `cTribNac` the 6 digit national
+  service code (dots are stripped). Both are optional, and an omitted one keeps
+  its stored value. Returns `IssuerSetup`.
 - `PUT /invoices/issuer/certificate`: body `Upload & { password: string, expiresOn: date }`. Returns `IssuerSetup`.
 - `GET /invoices/service-codes`: `[{ code, description }]`.
 - `POST /invoices/issuer/test`: `{ protocol: string, elapsedMs: int }`, or 502

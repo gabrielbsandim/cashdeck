@@ -1,4 +1,10 @@
-import { annexFor, issRate, Money, type SimplesAnnex } from '@cashdeck/domain'
+import {
+  annexFor,
+  effectiveRate,
+  issRate,
+  Money,
+  type SimplesAnnex,
+} from '@cashdeck/domain'
 import { type z } from 'zod'
 import { money } from '@/dtos/common'
 import { type RevenueSheetView, type saveRevenueSchema } from '@/dtos/revenue'
@@ -28,6 +34,21 @@ export type IssQuote = {
   // The accountant's declared annex wins, since they file the DAS; without
   // it the rate waits for twelve months of payroll to compute Fator R.
   ratePercent: number | null
+  annexKnown: boolean
+}
+
+const percentOf = (rate: number) => Math.round(rate * 10_000) / 100
+
+// LC 123/2006 art. 3, par. 15: each market finds its rate from its own RBT12.
+export function simplesRatePercent(
+  quote: IssQuote,
+  isExport: boolean,
+): number | null {
+  if (!quote.annexKnown) {
+    return null
+  }
+  const rbt12 = isExport ? quote.exportRbt12 : quote.domesticRbt12
+  return percentOf(effectiveRate(quote.annex, rbt12))
 }
 
 const MONTHS = 12
@@ -66,7 +87,8 @@ export async function issQuote(
     domesticRbt12,
     exportRbt12,
     annex,
-    ratePercent: rate === null ? null : Math.round(rate * 10_000) / 100,
+    ratePercent: rate === null ? null : percentOf(rate),
+    annexKnown: known,
   }
 }
 

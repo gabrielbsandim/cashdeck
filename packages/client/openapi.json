@@ -22663,6 +22663,14 @@
                             "description"
                           ],
                           "additionalProperties": false
+                        },
+                        "cityCode": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "cTribNac": {
+                          "nullable": true,
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -22672,7 +22680,9 @@
                         "certificateExpiresOn",
                         "certificateState",
                         "municipalRegistration",
-                        "serviceCode"
+                        "serviceCode",
+                        "cityCode",
+                        "cTribNac"
                       ],
                       "additionalProperties": false
                     }
@@ -22746,6 +22756,13 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 10
+                  },
+                  "cityCode": {
+                    "type": "string",
+                    "pattern": "^\\d{7}$"
+                  },
+                  "cTribNac": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -22815,6 +22832,14 @@
                             "description"
                           ],
                           "additionalProperties": false
+                        },
+                        "cityCode": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "cTribNac": {
+                          "nullable": true,
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -22824,7 +22849,9 @@
                         "certificateExpiresOn",
                         "certificateState",
                         "municipalRegistration",
-                        "serviceCode"
+                        "serviceCode",
+                        "cityCode",
+                        "cTribNac"
                       ],
                       "additionalProperties": false
                     }
@@ -22971,6 +22998,14 @@
                             "description"
                           ],
                           "additionalProperties": false
+                        },
+                        "cityCode": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "cTribNac": {
+                          "nullable": true,
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -22980,7 +23015,9 @@
                         "certificateExpiresOn",
                         "certificateState",
                         "municipalRegistration",
-                        "serviceCode"
+                        "serviceCode",
+                        "cityCode",
+                        "cTribNac"
                       ],
                       "additionalProperties": false
                     }

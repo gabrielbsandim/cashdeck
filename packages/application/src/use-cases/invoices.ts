@@ -14,19 +14,25 @@ import {
   type saveIssuerSchema,
 } from '@/dtos/invoices'
 import { ProviderError } from '@/errors/errors'
+import { type IssuerFiscalProfile } from '@/ports/providers'
 import { type Invoice, type InvoiceClient } from '@/ports/records'
 import { type Page } from '@/ports/repositories'
 import { emitAlert, invoiceAlert } from '@/use-cases/alert-events'
 import { credentialName, putCredential } from '@/use-cases/credentials'
 import { type Deps } from '@/use-cases/deps'
 import { makeInvoiceLifecycle } from '@/use-cases/invoice-lifecycle'
-import { issQuote } from '@/use-cases/revenue'
+import {
+  type IssQuote,
+  issQuote,
+  simplesRatePercent,
+} from '@/use-cases/revenue'
 import {
   brlOf,
   decodeUpload,
   monthOf,
   required,
   requireEntity,
+  requireEntityById,
   today,
 } from '@/use-cases/shared'
 
@@ -56,6 +62,9 @@ export type IssuerSetup = {
   city: string
   municipalRegistration: string
   serviceCode: string
+  // Absent on a setup saved before the national issuer needed them.
+  cityCode?: string | null
+  cTribNac?: string | null
   certificateName: string | null
   certificateExpiresOn: LocalDate | null
   certificateFingerprint: string | null
@@ -99,6 +108,8 @@ function toSetupView(setup: IssuerSetup, day: LocalDate): IssuerSetupView {
     certificateState: certificateStateOf(setup.certificateExpiresOn, day),
     municipalRegistration: setup.municipalRegistration,
     serviceCode: serviceCodeOf(setup.serviceCode),
+    cityCode: setup.cityCode ?? null,
+    cTribNac: setup.cTribNac ?? null,
   }
 }
 
@@ -270,10 +281,67 @@ async function draftToIssue(
   return invoice
 }
 
+const FISCAL_FIELDS = [
+  ['municipalRegistration', 'municipal registration'],
+  ['cityCode', 'IBGE city code'],
+  ['cTribNac', 'national service code (cTribNac)'],
+] as const
+
+async function fiscalProfileOf(
+  deps: Pick<Deps, 'entities' | 'documents'>,
+  tenantId: string,
+  invoice: Invoice,
+  quote: IssQuote,
+): Promise<IssuerFiscalProfile> {
+  const entity = await requireEntityById(
+    deps.entities,
+    tenantId,
+    invoice.entityId,
+  )
+  const setup = await deps.documents.get<IssuerSetup>(
+    tenantId,
+    ISSUER_COLLECTION,
+    entity.id,
+  )
+  if (setup === null) {
+    throw new ValidationError('Save the issuer setup before issuing.')
+  }
+  const codes = {
+    municipalRegistration: setup.municipalRegistration,
+    cityCode: setup.cityCode ?? '',
+    cTribNac: setup.cTribNac ?? '',
+  }
+  const missing = FISCAL_FIELDS.find(([field]) => codes[field] === '')
+  if (missing) {
+    throw new ValidationError(
+      `The issuer setup needs the ${missing[1]} before issuing.`,
+    )
+  }
+  const taxRegime = required(entity.taxRegime, 'Tax regime')
+  const rate = simplesRatePercent(quote, invoice.isExport)
+  if (taxRegime === 'SIMPLES_NACIONAL' && rate === null) {
+    throw new ValidationError(
+      'Simples Nacional needs a declared annex or twelve months of payroll to state its rate.',
+    )
+  }
+  return {
+    cnpj: entity.taxId.value,
+    ...codes,
+    taxRegime,
+    simplesRatePercent: taxRegime === 'SIMPLES_NACIONAL' ? rate : null,
+  }
+}
+
+const quoteFor = (
+  deps: Pick<Deps, 'invoices' | 'documents'>,
+  tenantId: string,
+  invoice: Invoice,
+) => issQuote(deps, tenantId, invoice.entityId, invoice.competence)
+
 export function makeIssueInvoice(
   deps: Pick<
     Deps,
-    'invoices' | 'documents' | 'issuer' | 'audit' | 'clock' | 'ids'
+    'entities' | 'invoices' | 'documents' | 'issuer' | 'audit' | 'clock' | 'ids'
   > &
     Partial<Pick<Deps, 'alerts'>>,
 ) {
@@ -283,19 +351,29 @@ export function makeIssueInvoice(
     invoiceId: string,
   ): Promise<Invoice> {
     const loaded = await draftToIssue(deps, tenantId, invoiceId)
-    const dps =
-      deps.issuer.numbering === 'DPS'
-        ? await deps.invoices.reserveDpsNumber(tenantId, loaded.id, DPS_SERIES)
-        : null
+    const byDps = deps.issuer.numbering === 'DPS'
+    if (byDps) {
+      // Refuse before reserving: a draft holding a DPS number is locked.
+      await fiscalProfileOf(
+        deps,
+        tenantId,
+        loaded,
+        await quoteFor(deps, tenantId, loaded),
+      )
+    }
+    const dps = byDps
+      ? await deps.invoices.reserveDpsNumber(tenantId, loaded.id, DPS_SERIES)
+      : null
     // Read again: an edit that landed before the reservation is what goes out.
     const invoice = dps ? await draftToIssue(deps, tenantId, invoiceId) : loaded
     const client = required(
       await deps.invoices.findClient(tenantId, invoice.clientId),
       'Invoice client',
     )
-    const quote = invoice.isExport
-      ? null
-      : await issQuote(deps, tenantId, invoice.entityId, invoice.competence)
+    const quote = await quoteFor(deps, tenantId, invoice)
+    const fiscal = dps
+      ? await fiscalProfileOf(deps, tenantId, invoice, quote)
+      : null
     const issued = await deps.issuer.issue(
       {
         tenantId,
@@ -308,8 +386,11 @@ export function makeIssueInvoice(
         currency: invoice.amount.currency,
         brlAmountCents: brlOf(invoice).cents,
         export: invoice.isExport,
-        issRatePercent: quote?.ratePercent ?? null,
+        issRatePercent: invoice.isExport ? null : quote.ratePercent,
         dps,
+        competence: invoice.competence,
+        clientCountry: client.country,
+        fiscal,
       },
       `invoice:${invoice.id}`,
     )
