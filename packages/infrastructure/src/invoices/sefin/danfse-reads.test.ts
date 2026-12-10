@@ -88,6 +88,22 @@ describe('reading the fields', () => {
   })
 })
 
+describe('text with XML entities', () => {
+  it('prints the characters the entities stand for', async () => {
+    const data = await toDanfseData(
+      note(
+        '<emit><xNome>Silva &amp; Filhos Ltda</xNome></emit>' +
+          '<toma><xNome>Caf&#233; Exemplo &#xE9; &quot;Ltda&quot;</xNome></toma>' +
+          '<xDescServ>Consultoria &lt;mensal&gt; &apos;web&apos; &copy;</xDescServ>',
+      ),
+      NO,
+    )
+    expect(data.issuerName).toBe('Silva & Filhos Ltda')
+    expect(data.takerName).toBe('Café Exemplo é "Ltda"')
+    expect(data.serviceDescription).toBe("Consultoria <mensal> 'web' &copy;")
+  })
+})
+
 describe('an IBSCBS group with parts missing', () => {
   it('totals the IBS alone and dashes the groups it lacks', async () => {
     const data = await toDanfseData(

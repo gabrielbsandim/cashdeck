@@ -1118,11 +1118,15 @@ as an authorized redirect URI of the Google OAuth client.
 - `GET /invoices/{id}/pdf`, `GET /invoices/{id}/xml`: the stored document
   (`application/pdf`, `application/xml`). Both are downloaded from the issuer
   when the invoice becomes `ISSUED`; a missing one is fetched on demand. 404
-  while the invoice has no document.
+  while the invoice has no document. The Sefin Nacional serves no PDF, so for
+  its invoices the PDF route renders the DANFSe from the XML on every request
+  and never stores it; a `CANCELLED` one carries the `CANCELADA` stamp. A
+  failed XML fetch answers the provider error instead of 404.
 
 Status lifecycle: issuing moves a draft to what the issuer answers (usually
 `PROCESSING`). The Notaas webhook and the `/api/cron/invoices` poll call the
-issuer for every `PROCESSING` invoice and record `ISSUED` (number, PDF and XML),
+issuer for every `PROCESSING` invoice and record `ISSUED` (number, PDF and XML;
+the XML only for the Sefin),
 `REJECTED` or `CANCELLED`, each change audited as `invoice.status`.
 
 ### Recurring invoice templates

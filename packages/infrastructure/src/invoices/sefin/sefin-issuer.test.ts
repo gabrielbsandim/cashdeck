@@ -1,4 +1,5 @@
 import { gunzipSync, gzipSync } from 'node:zlib'
+import QRCode from 'qrcode'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ProviderNotConfiguredError } from '@cashdeck/application'
 import type { InvoiceDraft, IssuerFiscalProfile } from '@cashdeck/application'
@@ -1257,6 +1258,16 @@ describe('criterion 7: renderPdf', () => {
     })
     expect(magic(pdf)).toBe('%PDF')
     expect(sefin.calls).toHaveLength(0)
+  })
+
+  it('reports a QR it cannot draw and still returns the PDF', async () => {
+    const { issuer, report } = setup()
+    vi.spyOn(QRCode, 'toDataURL').mockRejectedValueOnce(new Error('qr broke'))
+    const pdf = await issuer.renderPdf!(bytesOf(nfseXml(KEY)), {
+      cancelled: false,
+    })
+    expect(magic(pdf)).toBe('%PDF')
+    expect(report).toHaveBeenCalledWith(expect.any(Error), 'DANFSe QR code')
   })
 
   it('returns a PDF for a cancelled invoice with no network call either', async () => {
