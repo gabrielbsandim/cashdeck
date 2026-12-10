@@ -87,7 +87,7 @@ export type SignedXml = { id: string; xml: string }
 // The Sefin rejects a DPS whose Id does not rebuild from its own contents.
 export function dpsIdFor(input: DpsInput): string {
   const city = digits(input.prestador.cityCode).padStart(7, '0')
-  const cnpj = digits(input.prestador.cnpj).padStart(14, '0')
+  const cnpj = unmasked(input.prestador.cnpj).padStart(14, '0')
   const series = digits(input.series).padStart(5, '0')
   const number = String(Math.trunc(input.number)).padStart(15, '0')
   return `DPS${city}2${cnpj}${series}${number}`
@@ -148,7 +148,7 @@ function buildPrestador(prestador: DpsInput['prestador']): XmlNode {
   return {
     name: 'prest',
     children: [
-      { name: 'CNPJ', text: digits(prestador.cnpj) },
+      { name: 'CNPJ', text: unmasked(prestador.cnpj) },
       optional('IM', digitsOrNull(prestador.municipalRegistration)),
       {
         name: 'regTrib',
@@ -337,7 +337,7 @@ function optional(name: string, text: string | null): XmlNode | null {
   return text ? { name, text } : null
 }
 
-export function unmasked(taxId: string): string {
+function unmasked(taxId: string): string {
   return taxId.replace(/[./\-\s]/g, '')
 }
 

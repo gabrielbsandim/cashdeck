@@ -353,6 +353,16 @@ describe('dpsIdFor (acceptance 4)', () => {
     expect(dpsIdFor(domestic({ series: '12' })).slice(25, 30)).toBe('00012')
   })
 
+  it('keeps the letters of an alphanumeric prestador CNPJ in the Id and in prest', async () => {
+    const input = domestic({
+      prestador: { ...domestic().prestador, cnpj: '12.ABC.345/01DE-35' },
+    })
+    expect(dpsIdFor(input).slice(11, 25)).toBe('12ABC34501DE35')
+    const { xml } = await signDps(input, cert, OPTIONS)
+    expect(xml).toContain('<prest><CNPJ>12ABC34501DE35</CNPJ>')
+    expect(await validateDpsAgainstXsd(xml)).toEqual([])
+  })
+
   it('equals the Id attribute that buildDps writes on infDPS', () => {
     const xml = serializeCanonical(buildDps(domestic(), OPTIONS))
     expect(xml).toContain(`Id="${dpsIdFor(domestic())}"`)
