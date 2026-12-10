@@ -2,7 +2,11 @@ import { gzipSync } from 'node:zlib'
 import { TaxId, ValidationError, type TaxRegime } from '@cashdeck/domain'
 import type { InvoiceDraft, IssuerFiscalProfile } from '@cashdeck/application'
 import { bacenCurrency } from '@/invoices/bacen-currency'
-import { toBrIsoDate, type DpsInput } from '@/invoices/sefin/dps-xml'
+import {
+  toBrIsoDate,
+  type DpsInput,
+  type SefinEnvironment,
+} from '@/invoices/sefin/dps-xml'
 
 export type SefinTarget = 'production' | 'restricted'
 
@@ -34,8 +38,7 @@ export function dpsInputFrom(
   const dps = draft.dps
   if (!dps) throw new ValidationError('A DPS needs its reserved number.')
   return {
-    environment:
-      at.environment === 'production' ? 'production' : 'homologation',
+    environment: layoutEnvironment(at.environment),
     issuedAt: at.issuedAt,
     competence: competenceDate(draft.competence, at.issuedAt),
     series: dps.series,
@@ -48,6 +51,10 @@ export function dpsInputFrom(
     issRatePercent: draft.issRatePercent ?? null,
     export: draft.export ? exportBlock(draft) : null,
   }
+}
+
+export function layoutEnvironment(target: SefinTarget): SefinEnvironment {
+  return target === 'production' ? 'production' : 'homologation'
 }
 
 export function sefinIssuedAt(now: Date): Date {

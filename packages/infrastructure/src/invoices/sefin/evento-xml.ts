@@ -44,7 +44,7 @@ export function buildCancellationEvent(input: CancellationInput): XmlNode {
       { name: 'tpAmb', text: input.environment === 'production' ? '1' : '2' },
       { name: 'verAplic', text: input.appVersion },
       { name: 'dhEvento', text: toBrIsoDateTime(input.at) },
-      { name: 'CNPJAutor', text: input.cnpj.replace(/\D/g, '') },
+      { name: 'CNPJAutor', text: input.cnpj.replace(/[./\-\s]/g, '') },
       { name: 'chNFSe', text: input.accessKey },
       {
         name: `e${EVENT_CANCELLATION}`,

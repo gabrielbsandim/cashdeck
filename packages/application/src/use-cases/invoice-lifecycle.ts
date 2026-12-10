@@ -43,6 +43,13 @@ const FILES: Record<
   },
 }
 
+// Audit details carry the reason only when the issuer gave one.
+export function rejectionOf(issued: IssuedInvoice): {
+  rejection?: IssuedInvoice['rejection']
+} {
+  return issued.rejection ? { rejection: issued.rejection } : {}
+}
+
 function scopeOf(invoice: Invoice): IssuerScope {
   return { tenantId: invoice.tenantId, entityId: invoice.entityId }
 }
@@ -123,7 +130,11 @@ export function makeInvoiceLifecycle(deps: LifecycleDeps) {
         actor: 'SYSTEM',
         action: 'invoice.status',
         result: updated.status,
-        details: { from: invoice.status, externalId: invoice.externalId },
+        details: {
+          from: invoice.status,
+          externalId: invoice.externalId,
+          ...rejectionOf(issued),
+        },
       })
       const client = await deps.invoices.findClient(
         updated.tenantId,

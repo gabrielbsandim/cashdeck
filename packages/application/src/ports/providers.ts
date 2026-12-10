@@ -264,7 +264,11 @@ export type IssuedInvoice = {
   status: 'PROCESSING' | 'ISSUED' | 'REJECTED' | 'CANCELLED'
   pdfUrl: string | null
   xmlUrl: string | null
+  // Why the authority refused it, so the user knows what to fix.
+  rejection?: InvoiceRejection | null
 }
+
+export type InvoiceRejection = { code: string; message: string }
 
 // Whose certificate and credentials an issuer call runs under.
 export type IssuerScope = { tenantId: string; entityId: string }

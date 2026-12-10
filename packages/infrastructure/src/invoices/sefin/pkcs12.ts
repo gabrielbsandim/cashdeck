@@ -89,7 +89,7 @@ function commonName(certificate: forge.pki.Certificate): string {
   return typeof field?.value === 'string' ? field.value : ''
 }
 
-// An ICP-Brasil e-CNPJ names its holder as "LEGAL NAME:<14 digit CNPJ>".
+// An ICP-Brasil e-CNPJ names its holder as "LEGAL NAME:<CNPJ>"; a CNPJ may carry letters.
 function cnpjOf(subject: string): string | null {
-  return /:(\d{14})$/.exec(subject.trim())?.[1] ?? null
+  return /:([0-9A-Z]{14})$/.exec(subject.trim())?.[1] ?? null
 }
