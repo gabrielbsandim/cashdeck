@@ -20,7 +20,10 @@ import { type Page } from '@/ports/repositories'
 import { emitAlert, invoiceAlert } from '@/use-cases/alert-events'
 import { credentialName, putCredential } from '@/use-cases/credentials'
 import { type Deps } from '@/use-cases/deps'
-import { makeInvoiceLifecycle } from '@/use-cases/invoice-lifecycle'
+import {
+  makeInvoiceLifecycle,
+  rejectionOf,
+} from '@/use-cases/invoice-lifecycle'
 import {
   type IssQuote,
   issQuote,
@@ -451,7 +454,11 @@ export function makeIssueInvoice(
       subjectId: invoice.id,
       rail: null,
       result: issued.status,
-      details: { externalId: issued.externalId, issuer: deps.issuer.id },
+      details: {
+        externalId: issued.externalId,
+        issuer: deps.issuer.id,
+        ...rejectionOf(issued),
+      },
       at: deps.clock.now(),
     })
     await lifecycle.storeFiles(updated)

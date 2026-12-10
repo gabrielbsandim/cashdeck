@@ -69,6 +69,24 @@ export function readNfse(body: string): SefinNfse {
   return { accessKey, number, xml }
 }
 
+// GET /dps/{id} may answer the whole NFS-e envelope or only its access key.
+export function readDpsAnswer(body: string): {
+  accessKey: string | null
+  nfse: SefinNfse | null
+} {
+  const parsed = parseJson(body)
+  if (!isRecord(parsed))
+    throw new Error('The Sefin answer is not a JSON object.')
+  const envelope = lowerKeys(parsed)
+  const accessKey =
+    typeof envelope.chaveacesso === 'string' && envelope.chaveacesso
+      ? envelope.chaveacesso
+      : null
+  if (!accessKey || envelope.nfsexmlgzipb64 === undefined)
+    return { accessKey, nfse: null }
+  return { accessKey, nfse: readNfse(body) }
+}
+
 function readEntry(entry: unknown): SefinRejection {
   const fields = isRecord(entry) ? lowerKeys(entry) : {}
   const text = (key: string) =>

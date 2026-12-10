@@ -1199,3 +1199,39 @@ describe('invariants: reports and secrets', () => {
     expect(text).not.toContain(PASSWORD)
   })
 })
+
+describe('defensive reads', () => {
+  it.each([
+    ['no access key', JSON.stringify({})],
+    ['a key in an unknown format', JSON.stringify({ chaveAcesso: '../x' })],
+  ])(
+    'throws when GET /dps answers %s, with no further call',
+    async (_name, body) => {
+      const { issuer, sefin } = setup()
+      sefin.on(GET_DPS, res(200, body))
+      expect(await failureOf(issuer.get(DPS_ID, SCOPE))).toBeInstanceOf(Error)
+      expect(sefin.calls).toHaveLength(1)
+    },
+  )
+
+  it('throws when the NFS-e carries a key in an unknown format', async () => {
+    const { issuer, sefin } = setup()
+    const odd = JSON.stringify({
+      chaveAcesso: 'not-a-key',
+      nfseXmlGZipB64: pack(nfseXml('not-a-key')),
+    })
+    sefin.on(GET_DPS, res(200, odd))
+    expect(await failureOf(issuer.get(DPS_ID, SCOPE))).toBeInstanceOf(Error)
+  })
+
+  it.each([
+    ['null', 'null'],
+    ['no password', JSON.stringify({ base64: 'AAAA' })],
+  ])('refuses a credential with %s', async (_name, credential) => {
+    const { issuer, sefin } = setup({ credential })
+    expect(await failureOf(issuer.issue(draft(), 'invoice:1'))).toBeInstanceOf(
+      ValidationError,
+    )
+    expect(sefin.calls).toHaveLength(0)
+  })
+})

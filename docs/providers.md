@@ -287,9 +287,9 @@ Open Finance code: balance, statement, bill settlement and categorization.
 ### Sefin Nacional (`packages/infrastructure/src/invoices/sefin`, not wired yet)
 
 Direct emission in the national NFS-e standard with the company's own A1
-certificate, no intermediary. The document builders, the DPS numbering, the
-HTTP client and the response readers exist so far; the `InvoiceIssuer`
-adapter comes next.
+certificate, no intermediary. `SefinNacionalIssuer` (`sefin-issuer.ts`, id
+`sefin`, numbering `DPS`) implements `InvoiceIssuer`; the container does not
+build it yet.
 
 - DPS numbering: an issuer with `numbering: 'DPS'` gets a number reserved by
   `InvoiceRepository.reserveDpsNumber` before `issue` runs, one per invoice,
@@ -330,6 +330,21 @@ adapter comes next.
   retry idempotent.
 - `signCancellationEvent` builds `pedRegEvento` 101101 (reason 15 to 255
   characters, `cMotivo` 9 unless given).
+- `SefinNacionalIssuer` reads the entity's `NFSE_CERTIFICATE` credential
+  (`{ base64, password }`) and refuses, before any call, a certificate whose
+  CNPJ is not the draft's `fiscal.cnpj` or, on cancel, the one inside the
+  access key: the resolver may fall back to a tenant-wide certificate.
+  `issue` asks `HEAD /dps/{id}` before every POST, so a retried draft never
+  issues twice. After a 4xx, a 5xx, a timeout or an unreadable 2xx it asks
+  HEAD again: found is read through `GET /dps/{id}`, a 4xx not found ends
+  `REJECTED` with the Sefin code and message in `rejection` (audited, and the
+  DPS number stays used), a lost answer the HEAD cannot settle stays
+  `PROCESSING` under the DPS id. `get` takes a DPS id (`GET /dps`, 404 stays
+  `PROCESSING`) or an access key (`GET /nfse`, then the ADN events say
+  whether it is `CANCELLED`); any other id is refused. A failed or unsure
+  cancellation event is checked against the ADN events before it throws.
+  `download` reaches only the Sefin and ADN hosts of the configured
+  environment and returns the NFS-e XML; `pdfUrl` stays null.
 - Rules the builder follows: `pAliq` is never sent (E0625 and E0631 forbid it
   without ISS withholding); an ME or EPP must send `pTotTribSN` (E0712 forbids
   `indTotTrib`), so the use case refuses one without its Simples rate.
