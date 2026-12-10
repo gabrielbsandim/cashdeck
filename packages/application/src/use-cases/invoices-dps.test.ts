@@ -1,0 +1,242 @@
+import { describe, expect, it } from 'vitest'
+import { Money, ValidationError } from '@cashdeck/domain'
+import { type InvoiceDraft, type IssuedInvoice } from '@/ports/providers'
+import {
+  account,
+  fullDeps,
+  invoice,
+  transaction,
+} from '@/testing/deps.test-helpers'
+import { TENANT } from '@/testing/scenario.test-helpers'
+import { makeInvoiceDrafts } from '@/use-cases/invoice-drafts'
+import {
+  ISSUER_COLLECTION,
+  makeInvoiceReceipt,
+  makeIssueInvoice,
+} from '@/use-cases/invoices'
+
+const client = {
+  id: 'client',
+  tenantId: TENANT,
+  entityId: 'pj',
+  name: 'Client Example',
+  taxId: '11222333000181',
+  country: 'BR',
+}
+
+type Seen = { draft: InvoiceDraft; storedDps: unknown }
+
+function scriptedIssuer(
+  deps: ReturnType<typeof fullDeps>,
+  numbering: 'DPS' | 'ISSUER',
+) {
+  const seen: Seen[] = []
+  const state = { fail: false }
+  const issuer = {
+    id: 'scripted',
+    numbering,
+    async check() {
+      return { ok: true, message: null }
+    },
+    async issue(draft: InvoiceDraft, key: string): Promise<IssuedInvoice> {
+      const id = key.replace('invoice:', '')
+      const stored = await deps.invoices.findById(TENANT, id)
+      seen.push({ draft, storedDps: stored?.dps })
+      if (state.fail) {
+        throw new Error('sefin unavailable')
+      }
+      return {
+        externalId: key,
+        number: String(seen.length),
+        status: 'ISSUED',
+        pdfUrl: null,
+        xmlUrl: null,
+      }
+    },
+  }
+  return { issuer, seen, state, deps: { ...deps, issuer: issuer as never } }
+}
+
+async function draftsIn(deps: ReturnType<typeof fullDeps>, ...ids: string[]) {
+  await deps.invoices.saveClient(client)
+  for (const id of ids) {
+    await deps.invoices.save(invoice({ id, status: 'DRAFT' }))
+  }
+}
+
+describe('issuing with a DPS issuer', () => {
+  it('sends the reservation and has it stored before the issuer runs', async () => {
+    const base = fullDeps()
+    await draftsIn(base, 'd')
+    const { deps, seen } = scriptedIssuer(base, 'DPS')
+    const issued = await makeIssueInvoice(deps)(TENANT, 'd')
+    expect(seen).toHaveLength(1)
+    expect(seen[0]?.draft.dps).toEqual({ series: '1', number: 1 })
+    expect(seen[0]?.storedDps).toEqual({ series: '1', number: 1 })
+    expect(issued.dps).toEqual({ series: '1', number: 1 })
+    expect((await base.invoices.findById(TENANT, 'd'))?.dps).toEqual({
+      series: '1',
+      number: 1,
+    })
+  })
+
+  it('gives each invoice its own consecutive number', async () => {
+    const base = fullDeps()
+    await draftsIn(base, 'a', 'b')
+    const { deps, seen } = scriptedIssuer(base, 'DPS')
+    const issue = makeIssueInvoice(deps)
+    await issue(TENANT, 'a')
+    await issue(TENANT, 'b')
+    expect(seen.map(s => s.draft.dps?.number)).toEqual([1, 2])
+  })
+
+  it('keeps the number on the draft when the issuer throws and resends it', async () => {
+    const base = fullDeps()
+    await draftsIn(base, 'a', 'b')
+    const { deps, seen, state } = scriptedIssuer(base, 'DPS')
+    const issue = makeIssueInvoice(deps)
+    state.fail = true
+    await expect(issue(TENANT, 'a')).rejects.toThrow('sefin unavailable')
+    const kept = await base.invoices.findById(TENANT, 'a')
+    expect(kept).toMatchObject({
+      status: 'DRAFT',
+      dps: { series: '1', number: 1 },
+    })
+    state.fail = false
+    await issue(TENANT, 'a')
+    await issue(TENANT, 'b')
+    expect(seen.map(s => s.draft.dps?.number)).toEqual([1, 1, 2])
+  })
+
+  it('sends one number when the same draft is approved twice at once', async () => {
+    const base = fullDeps()
+    await draftsIn(base, 'a')
+    const { deps, seen } = scriptedIssuer(base, 'DPS')
+    const issue = makeIssueInvoice(deps)
+    await Promise.allSettled([issue(TENANT, 'a'), issue(TENANT, 'a')])
+    expect(new Set(seen.map(s => s.draft.dps?.number))).toEqual(new Set([1]))
+  })
+
+  it('does not reserve for a draft that is not a draft any more', async () => {
+    const base = fullDeps()
+    await draftsIn(base)
+    await base.invoices.save(invoice({ id: 'done' }))
+    const { deps, seen } = scriptedIssuer(base, 'DPS')
+    await expect(makeIssueInvoice(deps)(TENANT, 'done')).rejects.toThrow(
+      ValidationError,
+    )
+    expect(seen).toHaveLength(0)
+    await base.invoices.save(invoice({ id: 'next', status: 'DRAFT' }))
+    expect(
+      (await base.invoices.reserveDpsNumber(TENANT, 'next', '1')).number,
+    ).toBe(1)
+  })
+})
+
+describe('issuing with an issuer that numbers by itself', () => {
+  it('reserves nothing and sends a null dps', async () => {
+    const base = fullDeps()
+    await draftsIn(base, 'a', 'b')
+    const { deps, seen } = scriptedIssuer(base, 'ISSUER')
+    const issued = await makeIssueInvoice(deps)(TENANT, 'a')
+    expect(seen[0]?.draft.dps ?? null).toBeNull()
+    expect(seen[0]?.storedDps ?? null).toBeNull()
+    expect(issued.dps).toBeNull()
+    expect(
+      (await base.invoices.reserveDpsNumber(TENANT, 'b', '1')).number,
+    ).toBe(1)
+  })
+})
+
+describe('editing a draft with a DPS reservation', () => {
+  it('refuses the edit with a validation error and leaves the draft alone', async () => {
+    const deps = fullDeps()
+    await draftsIn(deps, 'a')
+    await deps.invoices.reserveDpsNumber(TENANT, 'a', '1')
+    const drafts = makeInvoiceDrafts(deps)
+    await expect(
+      drafts.update(TENANT, 'a', { amountCents: 5 }),
+    ).rejects.toBeInstanceOf(ValidationError)
+    expect(await deps.invoices.findById(TENANT, 'a')).toMatchObject({
+      amount: { cents: 100000 },
+      dps: { series: '1', number: 1 },
+    })
+  })
+
+  it('still edits a draft that has no reservation', async () => {
+    const deps = fullDeps()
+    await draftsIn(deps, 'a', 'b')
+    await deps.invoices.reserveDpsNumber(TENANT, 'b', '1')
+    const edited = await makeInvoiceDrafts(deps).update(TENANT, 'a', {
+      amountCents: 5,
+    })
+    expect(edited.amount.cents).toBe(5)
+  })
+})
+
+describe('invoicing an income through a DPS issuer', () => {
+  async function receiptSetup() {
+    const base = fullDeps()
+    await base.accounts.save(account({ id: 'op' }))
+    await base.transactions.save(
+      transaction({
+        id: 'r1',
+        accountId: 'op',
+        amount: Money.of(5000),
+        description: 'Client Example',
+      }),
+    )
+    await base.documents.put(TENANT, ISSUER_COLLECTION, 'pj', {
+      kind: 'NATIONAL',
+      city: 'São Paulo',
+      municipalRegistration: '12345',
+      serviceCode: '01.01',
+      certificateName: null,
+      certificateExpiresOn: null,
+      certificateFingerprint: null,
+    })
+    return { base, ...scriptedIssuer(base, 'DPS') }
+  }
+
+  it('links the receipt to its draft before issuing, so a failure keeps the link', async () => {
+    const { base, deps, state, seen } = await receiptSetup()
+    state.fail = true
+    await expect(makeInvoiceReceipt(deps)(TENANT, 'r1')).rejects.toThrow(
+      'sefin unavailable',
+    )
+    const linked = (await base.transactions.findById(TENANT, 'r1'))?.invoiceId
+    expect(linked).toEqual(expect.any(String))
+    const draft = await base.invoices.findById(TENANT, linked ?? '')
+    expect(draft).toMatchObject({
+      status: 'DRAFT',
+      dps: { series: '1', number: 1 },
+    })
+    expect(seen).toHaveLength(1)
+  })
+
+  it('retries by approving the linked draft under the same number', async () => {
+    const { base, deps, state, seen } = await receiptSetup()
+    state.fail = true
+    const receipt = makeInvoiceReceipt(deps)
+    await expect(receipt(TENANT, 'r1')).rejects.toThrow('sefin unavailable')
+    await expect(receipt(TENANT, 'r1')).rejects.toThrow(
+      'already has an invoice',
+    )
+    const draftId =
+      (await base.transactions.findById(TENANT, 'r1'))?.invoiceId ?? ''
+    state.fail = false
+    const issued = await makeIssueInvoice(deps)(TENANT, draftId)
+    expect(issued.status).toBe('ISSUED')
+    expect(seen.map(s => s.draft.dps?.number)).toEqual([1, 1])
+    expect(await base.invoices.all(TENANT, {})).toHaveLength(1)
+  })
+
+  it('links the receipt on the happy path too', async () => {
+    const { base, deps } = await receiptSetup()
+    const issued = await makeInvoiceReceipt(deps)(TENANT, 'r1')
+    expect((await base.transactions.findById(TENANT, 'r1'))?.invoiceId).toBe(
+      issued.id,
+    )
+    expect(issued.dps).toEqual({ series: '1', number: 1 })
+  })
+})
