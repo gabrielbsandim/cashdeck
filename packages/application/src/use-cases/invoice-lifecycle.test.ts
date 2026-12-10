@@ -488,7 +488,7 @@ describe('criterion 4: an invoice talks to the issuer recorded on it', () => {
   })
 
   it('downloads the document of a notaas invoice from notaas, stored or on demand', async () => {
-    const { base, sefin, notaas, lifecycle } = routed('map')
+    const { base, sefin, lifecycle } = routed('map')
     await base.invoices.save(
       invoice({
         id: 'a',

@@ -15,7 +15,7 @@ type LifecycleDeps = Pick<
   Deps,
   'invoices' | 'issuer' | 'audit' | 'clock' | 'ids'
 > &
-  Partial<Pick<Deps, 'alerts'>>
+  Partial<Pick<Deps, 'alerts' | 'issuers'>>
 
 export type InvoicePollResult = {
   checked: number
@@ -55,6 +55,10 @@ function scopeOf(invoice: Invoice): IssuerScope {
 }
 
 export function makeInvoiceLifecycle(deps: LifecycleDeps) {
+  function issuerOf(invoice: Invoice) {
+    return deps.issuers?.get(invoice.issuer) ?? deps.issuer
+  }
+
   async function audit(
     invoice: Invoice,
     event: Pick<AuditEvent, 'actor' | 'action' | 'result' | 'details'>,
@@ -78,7 +82,7 @@ export function makeInvoiceLifecycle(deps: LifecycleDeps) {
     if (invoice.status !== 'ISSUED' || !url) {
       return null
     }
-    const bytes = await deps.issuer.download(url, scopeOf(invoice))
+    const bytes = await issuerOf(invoice).download(url, scopeOf(invoice))
     const file: InvoiceFile = {
       tenantId: invoice.tenantId,
       invoiceId: invoice.id,
@@ -152,7 +156,7 @@ export function makeInvoiceLifecycle(deps: LifecycleDeps) {
     }
     return apply(
       invoice,
-      await deps.issuer.get(invoice.externalId, scopeOf(invoice)),
+      await issuerOf(invoice).get(invoice.externalId, scopeOf(invoice)),
     )
   }
 
@@ -180,7 +184,7 @@ export function makeInvoiceLifecycle(deps: LifecycleDeps) {
   }
 
   async function cancelIssued(invoice: Invoice, reason: string) {
-    const issued = await deps.issuer.cancel(
+    const issued = await issuerOf(invoice).cancel(
       invoice.externalId as string,
       reason,
       scopeOf(invoice),

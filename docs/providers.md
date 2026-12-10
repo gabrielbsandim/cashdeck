@@ -284,12 +284,15 @@ Open Finance code: balance, statement, bill settlement and categorization.
 - Docs: https://developers.google.com/gmail/api/reference/rest/v1/users.messages/list,
   https://developers.google.com/identity/protocols/oauth2/web-server#offline.
 
-### Sefin Nacional (`packages/infrastructure/src/invoices/sefin`, not wired yet)
+### Sefin Nacional (`packages/infrastructure/src/invoices/sefin`)
 
 Direct emission in the national NFS-e standard with the company's own A1
 certificate, no intermediary. `SefinNacionalIssuer` (`sefin-issuer.ts`, id
-`sefin`, numbering `DPS`) implements `InvoiceIssuer`; the container does not
-build it yet.
+`sefin`, numbering `DPS`) implements `InvoiceIssuer`. `NFSE_ISSUER=sefin`
+makes it take new invoices (Notaas stays the default) and `SEFIN_ENVIRONMENT`
+picks `restricted` (default) or `production`. Both issuers are always built:
+reading, cancelling and downloading an invoice go to the issuer recorded on
+it, so Notaas invoices keep working after the switch.
 
 - DPS numbering: an issuer with `numbering: 'DPS'` gets a number reserved by
   `InvoiceRepository.reserveDpsNumber` before `issue` runs, one per invoice,

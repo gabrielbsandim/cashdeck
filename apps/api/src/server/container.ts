@@ -160,6 +160,7 @@ import {
   X509CertificateInspector,
 } from '@cashdeck/infrastructure'
 import { readEnv, type ServerEnv } from '@/server/env'
+import { reportError } from '@/server/observability'
 
 const systemClock: Clock = { now: () => new Date() }
 const uuids: IdGenerator = { next: () => randomUUID() }
@@ -316,6 +317,9 @@ export function buildContainer(
     onInvalidToken: async (tenantId, token) => {
       await base.devices.remove(tenantId, token)
     },
+    nfseIssuer: env.NFSE_ISSUER,
+    sefinEnvironment: env.SEFIN_ENVIRONMENT,
+    report: (error, context) => reportError(error, `nfse ${context}`),
   })
   const alerts = makeAlertEmitter({
     ...base,
@@ -335,6 +339,9 @@ export function buildContainer(
     marketData: providers.marketData,
     vehiclePrices: providers.vehiclePrices,
     issuer: providers.invoiceIssuer,
+    issuers: new Map(
+      providers.invoiceIssuers.map(issuer => [issuer.id, issuer]),
+    ),
     billSources: new Map<string, BillSource>(
       providers.billSources.map(billSource => [billSource.source, billSource]),
     ),
