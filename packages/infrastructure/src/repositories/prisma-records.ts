@@ -574,6 +574,15 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
     return rows.map(invoiceFromRow)
   }
 
+  async saveDraft(invoice: Invoice): Promise<boolean> {
+    const { id, tenantId, ...fields } = invoiceToRow(invoice)
+    const { count } = await this.db.invoice.updateMany({
+      where: { id, tenantId, status: 'DRAFT', dpsNumber: null },
+      data: fields,
+    })
+    return count === 1
+  }
+
   // One statement, so it runs over Neon's HTTP transport: the invoice row lock
   // serializes a double tap, and the sequence upsert serializes other invoices.
   async reserveDpsNumber(

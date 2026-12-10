@@ -41,6 +41,22 @@ describe('in-memory DPS number reservation', () => {
     expect((await repo.reserveDpsNumber(TENANT, 'b', '1')).number).toBe(2)
   })
 
+  it('saves a draft only while it is a draft with no reservation', async () => {
+    const repo = await repoWith('a', 'b')
+    await repo.save(invoice({ id: 'issued' }))
+    const edited = invoice({ id: 'a', status: 'DRAFT', description: 'Edited' })
+    expect(await repo.saveDraft(edited)).toBe(true)
+    expect((await repo.findById(TENANT, 'a'))?.description).toBe('Edited')
+    await repo.reserveDpsNumber(TENANT, 'b', '1')
+    const late = invoice({ id: 'b', status: 'DRAFT', description: 'Late' })
+    expect(await repo.saveDraft(late)).toBe(false)
+    expect(
+      await repo.saveDraft(invoice({ id: 'issued', status: 'DRAFT' })),
+    ).toBe(false)
+    expect(await repo.saveDraft(invoice({ id: 'missing' }))).toBe(false)
+    expect((await repo.findById(TENANT, 'b'))?.description).not.toBe('Late')
+  })
+
   it('refuses to reserve for an invoice that does not exist', async () => {
     const repo = await repoWith()
     await expect(repo.reserveDpsNumber(TENANT, 'missing', '1')).rejects.toThrow(

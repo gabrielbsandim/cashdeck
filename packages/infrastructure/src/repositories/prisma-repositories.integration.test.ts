@@ -277,6 +277,19 @@ describe.skipIf(!url)('Prisma repositories against a database', () => {
       )
     })
 
+    it('writes a draft edit only before its number is reserved', async () => {
+      const a = await saved('w-a', 'ent-w')
+      const edited = { ...a, description: 'Edited' }
+      expect(await records.invoices.saveDraft(edited)).toBe(true)
+      await records.invoices.reserveDpsNumber(tenantId, a.id, '1')
+      expect(
+        await records.invoices.saveDraft({ ...a, description: 'Late' }),
+      ).toBe(false)
+      expect(
+        (await records.invoices.findById(tenantId, a.id))?.description,
+      ).toBe('Edited')
+    })
+
     it('refuses to store one number on two invoices of an entity', async () => {
       const a = await saved('u-a', 'ent-u')
       const b = await saved('u-b', 'ent-u')

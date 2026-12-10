@@ -75,7 +75,12 @@ export function makeInvoiceDrafts(deps: DraftDeps) {
       issueOn: patch.issueOn ?? invoice.issueOn,
       competence: patch.competence ?? invoice.competence,
     }
-    await deps.invoices.save(updated)
+    // Conditional write: an approve may have reserved a number since the read.
+    if (!(await deps.invoices.saveDraft(updated))) {
+      throw new ValidationError(
+        'This draft already has a DPS number and can no longer be edited.',
+      )
+    }
     await deps.audit.record({
       id: deps.ids.next(),
       tenantId,
