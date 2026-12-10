@@ -312,9 +312,19 @@ adapter comes next.
   (RSA-SHA256, C14N). The XML is written in canonical form directly; the
   digest covers `infDPS` with the namespace it inherits from `DPS`, which is
   what C14N of the sent subtree yields.
-- An export without a result country (foreign tomador address or
-  `placeOfServiceCountryCode`) is refused; a missing place of service falls
-  back to the provider's city.
+- An export takes its result country from `resultCountryCode`, else the
+  foreign tomador address or `placeOfServiceCountryCode`, and is refused
+  without one; a missing place of service falls back to the provider's city.
+- `dpsInputFrom` maps an issuer draft to the DPS: `restricted` is `tpAmb` 2,
+  competence `YYYY-MM` is the first of that month in Brazil and may not be
+  after the issue month, opSimpNac is 3 for Simples, 2 for MEI and 1
+  otherwise. The tomador is the client's CPF or CNPJ (letters kept), or for an
+  export its tax id as the NIF with the client country as result country and
+  the provider's city as place of service; a draft without a tax id, an export
+  to BR, a currency without a BACEN code or a foreign total without its BRL
+  amount is refused. `sefinIssuedAt` backs `dhEmi` off 60 s but not past
+  midnight, and `sefinPayload` gzips the XML declaration plus the signed DPS
+  into `dpsXmlGZipB64`.
 - `dpsIdFor` is `DPS` + IBGE city (7) + `2` + CNPJ (14) + series (5) + number
   (15), knowable before signing, which is what makes a retry idempotent.
 - `signCancellationEvent` builds `pedRegEvento` 101101 (reason 15 to 255

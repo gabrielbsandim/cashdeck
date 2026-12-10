@@ -22,13 +22,11 @@ import {
   toDecimal,
   type Transport,
 } from '@/http/transport'
+import { bacenCurrency } from '@/invoices/bacen-currency'
 import { checkWith } from '@/rails/rail-support'
 
 const PROVIDER = 'Notaas'
 export const NOTAAS_URL = 'https://platform.notaas.com.br/api/v1'
-
-// BACEN currency codes for the export block; others are refused until mapped.
-const BACEN_CURRENCY: Record<string, string> = { USD: '220', EUR: '978' }
 
 const STATUS: Record<string, IssuedInvoice['status']> = {
   queued: 'PROCESSING',
@@ -192,7 +190,7 @@ export class NotaasIssuer implements InvoiceIssuer {
       paisResultado: await this.exportCountry(scope),
     }
     if (draft.currency !== 'BRL') {
-      const code = BACEN_CURRENCY[draft.currency]
+      const code = bacenCurrency(draft.currency)
       if (!code) {
         throw new ValidationError(
           `Notaas has no currency code for ${draft.currency}.`,
