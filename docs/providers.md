@@ -287,8 +287,9 @@ Open Finance code: balance, statement, bill settlement and categorization.
 ### Sefin Nacional (`packages/infrastructure/src/invoices/sefin`, not wired yet)
 
 Direct emission in the national NFS-e standard with the company's own A1
-certificate, no intermediary. The document builders and the DPS numbering
-exist so far; the HTTP client and the `InvoiceIssuer` adapter come next.
+certificate, no intermediary. The document builders, the DPS numbering, the
+HTTP client and the response readers exist so far; the `InvoiceIssuer`
+adapter comes next.
 
 - DPS numbering: an issuer with `numbering: 'DPS'` gets a number reserved by
   `InvoiceRepository.reserveDpsNumber` before `issue` runs, one per invoice,
@@ -316,6 +317,19 @@ exist so far; the HTTP client and the `InvoiceIssuer` adapter come next.
   `indTotTrib`), so the use case has to refuse one without its Simples rate.
 - The DANFSe is the emitter's to render since NT 008/2026; the Sefin serves
   no PDF.
+- `SefinClient` talks to `sefin.nfse.gov.br/SefinNacional` (production) or
+  `sefin.producaorestrita.nfse.gov.br` (restricted), and to the ADN
+  `/contribuintes` for the events of a key, over `node:https` with the A1 as
+  the client certificate and a 30 s timeout. A failure is a
+  `SefinTransportError`: `unreachable` only for the codes that mean the
+  request never left (refused, DNS, TLS handshake), `timeout`, or
+  `indeterminate` for anything else, which a caller must check with
+  `HEAD /dps/{id}` before sending again. Messages name the method and path,
+  never the certificate or the body.
+- `readNfse` reads `chaveAcesso` and the gzip+base64 NFS-e (capped at 5 MB
+  decompressed) with its `nNFSe`; `readRejections` lists the `erros` or
+  `erro` entries; `hasCancellationEvent` reads the ADN events list for a
+  cancellation or substitution (101101, 105102, 105104, 305101).
 - Schemas: the production-restricted XSD set vendored in
   `packages/infrastructure/test/xsd` validates every built DPS in the tests.
 
