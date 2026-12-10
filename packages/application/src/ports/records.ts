@@ -168,7 +168,7 @@ export type InvoiceClient = {
 // Series and number of the DPS, reserved by the application before sending.
 export type DpsNumber = { series: string; number: number }
 
-// What the fiscal check read; a draft edited since then is not numbered.
+// What the fiscal check read; a draft whose fields here changed is not numbered.
 export type DpsReservationGuard = {
   serviceCode: string
   competence: string

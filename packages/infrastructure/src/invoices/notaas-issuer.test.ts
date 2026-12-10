@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { type InvoiceDraft } from '@cashdeck/application'
+import { type Credentials } from '@/credentials/credential-resolver'
 import {
   NOTAAS_URL,
   NotaasIssuer,
@@ -219,6 +220,50 @@ describe('NotaasIssuer', () => {
     })
     await expect(nfse.cancel('inv-1', 'curto', SCOPE)).rejects.toThrow(
       '15 to 255',
+    )
+  })
+
+  it('keeps the asked id when the status answer carries a null one', async () => {
+    const scripted = new ScriptedTransport().on(
+      'GET',
+      `${NOTAAS_URL}/invoices/inv-1/status`,
+      { json: { invoiceId: null, status: 'processing' } },
+    )
+    expect((await issuer(scripted).get('inv-1', SCOPE)).externalId).toBe(
+      'inv-1',
+    )
+  })
+
+  it('reads the api key in the scope of every call', async () => {
+    const scopes: unknown[] = []
+    const keyed: Credentials = {
+      get: async (name, scope) => {
+        scopes.push({ name, scope })
+        return name === 'NOTAAS_API_KEY' ? 'nk' : null
+      },
+    }
+    const scripted = new ScriptedTransport()
+      .on('GET', `${NOTAAS_URL}/invoices/inv-1/status`, {
+        json: { invoiceId: 'inv-1', status: 'cancelled' },
+      })
+      .on('POST', `${NOTAAS_URL}/cancelar`, { json: {} })
+      .on('GET', `${NOTAAS_URL}/files/inv-1.pdf`, { text: 'pdf' })
+      .on('GET', `${NOTAAS_URL}/webhooks/endpoints`, { json: [] })
+    const nfse = new NotaasIssuer({
+      credentials: keyed,
+      transport: scripted.transport,
+    })
+    const other = { tenantId: TENANT, entityId: 'ent-other' }
+    await nfse.get('inv-1', other)
+    await nfse.cancel('inv-1', 'Valor emitido incorretamente', other)
+    await nfse.download(`${NOTAAS_URL}/files/inv-1.pdf`, other)
+    await nfse.check(other)
+    const keys = scopes.filter(
+      seen => (seen as { name: string }).name === 'NOTAAS_API_KEY',
+    )
+    expect(keys).toHaveLength(5)
+    expect(keys).toEqual(
+      keys.map(() => ({ name: 'NOTAAS_API_KEY', scope: other })),
     )
   })
 
