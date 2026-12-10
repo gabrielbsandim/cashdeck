@@ -26,6 +26,8 @@ IssuerSetup issuerFromJson(Object? data) {
     certificateExpiresOn: readOptionalDate(json, 'certificateExpiresOn'),
     municipalRegistration: readString(json, 'municipalRegistration'),
     serviceCode: serviceCodeFromJson(readMap(json, 'serviceCode')),
+    cityCode: readOptionalString(json, 'cityCode') ?? '',
+    cTribNac: readOptionalString(json, 'cTribNac') ?? '',
   );
 }
 
@@ -59,6 +61,9 @@ final class ApiIssuerRepository implements IssuerRepository {
         'city': setup.city,
         'municipalRegistration': setup.municipalRegistration,
         'serviceCode': setup.serviceCode.code,
+        // The server refuses an empty code; omitted, it keeps the stored one.
+        if (setup.cityCode.isNotEmpty) 'cityCode': setup.cityCode,
+        if (setup.cTribNac.isNotEmpty) 'cTribNac': setup.cTribNac,
       },
     );
     return issuerFromJson(unwrapData(response.data));

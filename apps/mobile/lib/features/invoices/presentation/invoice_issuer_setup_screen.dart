@@ -21,6 +21,7 @@ import 'package:cashdeck/features/invoices/domain/issuer_setup.dart';
 import 'package:cashdeck/features/invoices/invoices_providers.dart';
 import 'package:cashdeck/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -43,6 +44,8 @@ class InvoiceIssuerSetupScreen extends ConsumerWidget {
   static const remindKey = Key('issuer-remind');
   static const uploadKey = Key('issuer-upload');
   static const serviceKey = Key('issuer-service');
+  static const cityCodeKey = Key('issuer-city-code');
+  static const cTribNacKey = Key('issuer-ctrib-nac');
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -196,6 +199,32 @@ class _IssuerFormState extends ConsumerState<_IssuerForm> {
           keyboardType: TextInputType.number,
           onChanged: (value) =>
               _setup = _setup.copyWith(municipalRegistration: value),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        CdTextField(
+          key: InvoiceIssuerSetupScreen.cityCodeKey,
+          label: l10n.issuerCityCodeLabel,
+          helperText: l10n.issuerCityCodeHelper,
+          initialValue: _setup.cityCode,
+          keyboardType: TextInputType.number,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(7),
+          ],
+          onChanged: (value) => _setup = _setup.copyWith(cityCode: value),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        CdTextField(
+          key: InvoiceIssuerSetupScreen.cTribNacKey,
+          label: l10n.issuerCTribNacLabel,
+          helperText: l10n.issuerCTribNacHelper,
+          initialValue: _setup.cTribNac,
+          keyboardType: TextInputType.number,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(6),
+          ],
+          onChanged: (value) => _setup = _setup.copyWith(cTribNac: value),
         ),
         const SizedBox(height: AppSpacing.md),
         DropdownButtonFormField<ServiceCode>(

@@ -196,7 +196,8 @@ void main() {
     await tester.tap(find.byKey(InvoiceIssuerSetupScreen.saveKey));
     await settle(tester);
 
-    final saved = (await repository.setup() as Ok<IssuerSetup>).value;
+    final result = await tester.runAsync(repository.setup);
+    final saved = (result! as Ok<IssuerSetup>).value;
     expect(saved.cityCode, '3550308');
     expect(saved.cTribNac, '010702');
   });

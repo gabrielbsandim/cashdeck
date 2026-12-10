@@ -345,6 +345,8 @@ describe('provider fakes', () => {
       amountCents: 100,
       currency: 'BRL',
       export: false,
+      competence: '2026-10',
+      clientCountry: 'BR',
     }
     const issued = await issuer.issue(draft, 'k1')
     expect(await issuer.issue(draft, 'k1')).toBe(issued)

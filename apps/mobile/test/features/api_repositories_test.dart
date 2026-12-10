@@ -965,28 +965,31 @@ void main() {
       expect(_sent(dio, 4)['password'], 'senha');
     });
 
-    test('reads missing fiscal codes as empty and does not send them', () async {
-      final dio = _api({
-        'GET /api/v1/invoices/issuer': {
-          ..._issuer,
-          'cityCode': null,
-          'cTribNac': null,
-        },
-        'PUT /api/v1/invoices/issuer': _issuer,
-      });
-      final repository = ApiIssuerRepository(dio);
+    test(
+      'reads missing fiscal codes as empty and does not send them',
+      () async {
+        final dio = _api({
+          'GET /api/v1/invoices/issuer': {
+            ..._issuer,
+            'cityCode': null,
+            'cTribNac': null,
+          },
+          'PUT /api/v1/invoices/issuer': _issuer,
+        });
+        final repository = ApiIssuerRepository(dio);
 
-      final setup = _ok(await repository.setup());
-      expect(setup.cityCode, '');
-      expect(setup.cTribNac, '');
-      await repository.save(setup);
-      expect(_sent(dio, 1), {
-        'kind': 'MUNICIPAL',
-        'city': 'Cidade Exemplo',
-        'municipalRegistration': '123',
-        'serviceCode': '01.07',
-      });
-    });
+        final setup = _ok(await repository.setup());
+        expect(setup.cityCode, '');
+        expect(setup.cTribNac, '');
+        await repository.save(setup);
+        expect(_sent(dio, 1), {
+          'kind': 'MUNICIPAL',
+          'city': 'Cidade Exemplo',
+          'municipalRegistration': '123',
+          'serviceCode': '01.07',
+        });
+      },
+    );
 
     test('no issuer saved yet reads as blank', () async {
       final repository = ApiIssuerRepository(

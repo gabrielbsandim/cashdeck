@@ -37,6 +37,8 @@ final class IssuerSetup extends Equatable {
     required this.certificateExpiresOn,
     required this.municipalRegistration,
     required this.serviceCode,
+    this.cityCode = '',
+    this.cTribNac = '',
   });
 
   /// What a company with no issuer saved yet starts from.
@@ -58,10 +60,17 @@ final class IssuerSetup extends Equatable {
   final String municipalRegistration;
   final ServiceCode serviceCode;
 
+  /// The 7 digit IBGE city code and the 6 digit national service code the
+  /// national issuer needs; empty until typed.
+  final String cityCode;
+  final String cTribNac;
+
   IssuerSetup copyWith({
     IssuerKind? kind,
     String? municipalRegistration,
     ServiceCode? serviceCode,
+    String? cityCode,
+    String? cTribNac,
   }) => IssuerSetup(
     kind: kind ?? this.kind,
     city: city,
@@ -69,6 +78,8 @@ final class IssuerSetup extends Equatable {
     certificateExpiresOn: certificateExpiresOn,
     municipalRegistration: municipalRegistration ?? this.municipalRegistration,
     serviceCode: serviceCode ?? this.serviceCode,
+    cityCode: cityCode ?? this.cityCode,
+    cTribNac: cTribNac ?? this.cTribNac,
   );
 
   @override
@@ -79,6 +90,8 @@ final class IssuerSetup extends Equatable {
     certificateExpiresOn,
     municipalRegistration,
     serviceCode,
+    cityCode,
+    cTribNac,
   ];
 }
 

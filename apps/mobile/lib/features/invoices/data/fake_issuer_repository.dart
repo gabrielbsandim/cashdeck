@@ -33,6 +33,8 @@ final class FakeIssuerRepository implements IssuerRepository {
             certificateExpiresOn: today.addDays(37),
             municipalRegistration: '4.412.887-3',
             serviceCode: codes.first,
+            cityCode: '4205407',
+            cTribNac: '010701',
           ),
     );
   }
@@ -85,6 +87,8 @@ final class FakeIssuerRepository implements IssuerRepository {
       certificateExpiresOn: expiresOn,
       municipalRegistration: current.municipalRegistration,
       serviceCode: current.serviceCode,
+      cityCode: current.cityCode,
+      cTribNac: current.cTribNac,
     );
     _saved = next;
     return Ok(next);

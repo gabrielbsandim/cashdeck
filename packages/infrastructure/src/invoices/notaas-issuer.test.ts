@@ -19,6 +19,8 @@ const domestic: InvoiceDraft = {
   amountCents: 500000,
   currency: 'BRL',
   export: false,
+  competence: '2026-10',
+  clientCountry: 'BR',
 }
 
 const exported: InvoiceDraft = {

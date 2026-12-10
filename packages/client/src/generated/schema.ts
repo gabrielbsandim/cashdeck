@@ -9176,6 +9176,8 @@ export interface operations {
                                 code: string;
                                 description: string;
                             };
+                            cityCode: string | null;
+                            cTribNac: string | null;
                         } | null;
                     };
                 };
@@ -9206,6 +9208,8 @@ export interface operations {
                     city: string;
                     municipalRegistration: string;
                     serviceCode: string;
+                    cityCode?: string;
+                    cTribNac?: string;
                 };
             };
         };
@@ -9230,6 +9234,8 @@ export interface operations {
                                 code: string;
                                 description: string;
                             };
+                            cityCode: string | null;
+                            cTribNac: string | null;
                         };
                     };
                 };
@@ -9284,6 +9290,8 @@ export interface operations {
                                 code: string;
                                 description: string;
                             };
+                            cityCode: string | null;
+                            cTribNac: string | null;
                         };
                     };
                 };

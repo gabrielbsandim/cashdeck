@@ -4,6 +4,7 @@ import {
   type LocalDate,
   type Money,
   type PixKey,
+  type TaxRegime,
 } from '@cashdeck/domain'
 import { type DeviceLocale } from '@/ports/alerts'
 import {
@@ -225,6 +226,17 @@ export interface BillSource {
   ): Promise<CapturedBill[]>
 }
 
+// What a DPS issuer must state about the company; the setup is refused without it.
+export type IssuerFiscalProfile = {
+  cnpj: string
+  municipalRegistration: string
+  cityCode: string
+  cTribNac: string
+  taxRegime: TaxRegime
+  // Only Simples Nacional states its total rate on the DPS.
+  simplesRatePercent: number | null
+}
+
 export type InvoiceDraft = {
   tenantId: string
   entityId: string
@@ -240,6 +252,10 @@ export type InvoiceDraft = {
   // From RBT12 and Fator R; null leaves the rate to the issuer settings.
   issRatePercent?: number | null
   dps?: DpsNumber | null
+  competence: string
+  clientCountry: string
+  // Set only for an issuer that numbers by DPS.
+  fiscal?: IssuerFiscalProfile | null
 }
 
 export type IssuedInvoice = {
