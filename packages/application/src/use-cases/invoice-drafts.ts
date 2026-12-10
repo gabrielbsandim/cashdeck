@@ -51,6 +51,11 @@ export function makeInvoiceDrafts(deps: DraftDeps) {
     if (invoice.status !== 'DRAFT') {
       throw new ValidationError('Only a draft invoice can be edited.')
     }
+    if (invoice.dps) {
+      throw new ValidationError(
+        'This draft already has a DPS number and can no longer be edited.',
+      )
+    }
     const client = patch.client
       ? await saveClientFor(deps, entity, patch.client)
       : await deps.invoices.findClient(tenantId, invoice.clientId)

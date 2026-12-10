@@ -54,6 +54,7 @@ export type NotaasIssuerDeps = {
 
 export class NotaasIssuer implements InvoiceIssuer {
   readonly id = 'notaas'
+  readonly numbering = 'ISSUER'
 
   constructor(private readonly deps: NotaasIssuerDeps) {}
 

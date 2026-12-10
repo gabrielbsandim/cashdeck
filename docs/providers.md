@@ -287,8 +287,13 @@ Open Finance code: balance, statement, bill settlement and categorization.
 ### Sefin Nacional (`packages/infrastructure/src/invoices/sefin`, not wired yet)
 
 Direct emission in the national NFS-e standard with the company's own A1
-certificate, no intermediary. Only the document builders exist so far; the
-HTTP client, the DPS numbering and the `InvoiceIssuer` adapter come next.
+certificate, no intermediary. The document builders and the DPS numbering
+exist so far; the HTTP client and the `InvoiceIssuer` adapter come next.
+
+- DPS numbering: an issuer with `numbering: 'DPS'` gets a number reserved by
+  `InvoiceRepository.reserveDpsNumber` before `issue` runs, one per invoice,
+  sequential per entity and series. The app uses series `1`; the national web
+  issuer uses `70000`, so the two never collide. Notaas numbers by itself.
 
 - `readPkcs12` opens the A1 (`.pfx` in base64 plus password) and returns the
   key, the leaf certificate, the CNPJ from the e-CNPJ subject and the expiry.

@@ -165,6 +165,9 @@ export type InvoiceClient = {
   country: string
 }
 
+// Series and number of the DPS, reserved by the application before sending.
+export type DpsNumber = { series: string; number: number }
+
 export type Invoice = {
   id: string
   tenantId: string
@@ -186,6 +189,7 @@ export type Invoice = {
   pdfUrl: string | null
   xmlUrl: string | null
   cancelReason?: string | null
+  dps?: DpsNumber | null
   createdAt: Date
 }
 
@@ -244,6 +248,12 @@ export interface InvoiceRepository {
     name: string,
   ): Promise<InvoiceClient | null>
   saveClient(client: InvoiceClient): Promise<void>
+  // Returns the invoice's reservation when it has one; save never writes it.
+  reserveDpsNumber(
+    tenantId: string,
+    invoiceId: string,
+    series: string,
+  ): Promise<DpsNumber>
   findByExternalId(
     tenantId: string,
     externalId: string,

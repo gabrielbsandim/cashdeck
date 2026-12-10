@@ -80,7 +80,7 @@ export type DpsOptions = { appVersion: string }
 
 export type SignedXml = { id: string; xml: string }
 
-// DPS + IBGE city 7 + registration type 1 + CNPJ 14 + series 5 + number 15.
+// DPS + IBGE city 7 + registration type 1 (always 2, a CNPJ) + CNPJ 14 + series 5 + number 15.
 // The Sefin rejects a DPS whose Id does not rebuild from its own contents.
 export function dpsIdFor(input: DpsInput): string {
   const city = digits(input.prestador.cityCode).padStart(7, '0')

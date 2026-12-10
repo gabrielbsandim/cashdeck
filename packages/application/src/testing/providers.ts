@@ -320,6 +320,7 @@ export class FakeRecipientDirectory implements RecipientDirectory {
 
 export class FakeInvoiceIssuer implements InvoiceIssuer {
   readonly id = 'fake'
+  constructor(readonly numbering: 'DPS' | 'ISSUER' = 'ISSUER') {}
   readonly issued = new Map<string, IssuedInvoice>()
   readonly drafts: InvoiceDraft[] = []
 
