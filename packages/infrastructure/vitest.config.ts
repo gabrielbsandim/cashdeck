@@ -6,6 +6,7 @@ export default mergeConfig(
   defineConfig(
     createVitestConfig({
       environment: 'node',
+      coverageInclude: ['src/**/*.{ts,tsx}'],
       coverageExclude: ['src/database/client.ts'],
     }),
   ),

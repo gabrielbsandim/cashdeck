@@ -286,6 +286,11 @@ export interface InvoiceIssuer {
   ): Promise<IssuedInvoice>
   // Fetches a document URL the issuer returned (PDF or XML of an invoice).
   download(url: string, scope: IssuerScope): Promise<Uint8Array>
+  // For a provider that serves no PDF: renders one from the invoice XML.
+  renderPdf?(
+    xml: Uint8Array,
+    options: { cancelled: boolean },
+  ): Promise<Uint8Array>
   check(scope: IssuerScope): Promise<ProviderCheck>
 }
 

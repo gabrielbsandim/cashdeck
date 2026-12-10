@@ -16,6 +16,7 @@ import {
   sefinPayload,
   type SefinTarget,
 } from '@/invoices/sefin/dps-draft'
+import { renderDanfse } from '@/invoices/sefin/danfse'
 import { signDps } from '@/invoices/sefin/dps-xml'
 import { signCancellationEvent } from '@/invoices/sefin/evento-xml'
 import { readPkcs12, type ParsedCertificate } from '@/invoices/sefin/pkcs12'
@@ -168,6 +169,17 @@ export class SefinNacionalIssuer implements InvoiceIssuer {
     const response = await session[target.service].send('GET', target.path)
     expectSuccess(response, 'GET', target.path)
     return new TextEncoder().encode(readNfse(response.body).xml)
+  }
+
+  // The Sefin serves no PDF since NT 008/2026; the emitter renders the DANFSe.
+  renderPdf(
+    xml: Uint8Array,
+    options: { cancelled: boolean },
+  ): Promise<Uint8Array> {
+    return renderDanfse(new TextDecoder().decode(xml), {
+      cancelled: options.cancelled,
+      report: (error, context) => this.report(error, context),
+    })
   }
 
   check(scope: IssuerScope): Promise<ProviderCheck> {

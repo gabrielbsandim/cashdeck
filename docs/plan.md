@@ -190,7 +190,8 @@ gives the monthly average those bills take, to size a recurring transfer.
     (`PUT /api/v1/revenue/{month}`).
   - Match each invoice to its receipt in the bank feed, and flag an invoice not
     paid or a receipt without an invoice.
-- PDF and XML stored per invoice; a monthly export for the accountant.
+- XML stored per invoice, with the PDF stored or, for the Sefin, rendered on
+  each request; a monthly export for the accountant.
 
 Simples Nacional companies must issue in the national standard from November
 2026, and some cities keep their own issuer integrated with the National
@@ -234,7 +235,7 @@ Not built yet, in no fixed order:
 - Bill sources: a paid DDA aggregator for the personal entity.
 - Statement imports: investment positions from B3 and generic OFX or CSV files
   (the `StatementImporter` port exists with a fake only).
-- NFS-e: the DANFSe PDF from the Sefin Nacional, and a paid fallback issuer.
+- NFS-e: a paid fallback issuer.
 - Push notifications on iOS.
 - A hosted, multi-tenant mode with more than one user per household.
 - More banks as payment rails.
