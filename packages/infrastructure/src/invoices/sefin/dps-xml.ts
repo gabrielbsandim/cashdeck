@@ -1,3 +1,4 @@
+import { ValidationError } from '@cashdeck/domain'
 import {
   serializeCanonical,
   type XmlNode,
@@ -220,7 +221,7 @@ function buildServico(input: DpsInput): XmlNode {
   return {
     name: 'serv',
     children: [
-      { name: 'locPrest', children: [placeOfService(service)] },
+      { name: 'locPrest', children: [placeOfService(input)] },
       {
         name: 'cServ',
         children: [
@@ -234,13 +235,16 @@ function buildServico(input: DpsInput): XmlNode {
   }
 }
 
-function placeOfService(service: DpsInput['service']): XmlNode {
+// A remote service is rendered where the provider is established.
+function placeOfService(input: DpsInput): XmlNode {
+  const { service } = input
   if (service.placeOfServiceCountryCode) {
     return { name: 'cPaisPrestacao', text: service.placeOfServiceCountryCode }
   }
+  const city = digits(service.placeOfServiceCityCode ?? '')
   return {
     name: 'cLocPrestacao',
-    text: digits(service.placeOfServiceCityCode ?? '').padStart(7, '0'),
+    text: (city || digits(input.prestador.cityCode)).padStart(7, '0'),
   }
 }
 
@@ -295,11 +299,15 @@ function exportCountry(input: DpsInput): string | null {
   if (!input.export) return null
   const address = input.tomador.address
   if (address && 'countryCode' in address) return address.countryCode
-  return input.service.placeOfServiceCountryCode ?? null
+  const country = input.service.placeOfServiceCountryCode
+  if (country) return country
+  throw new ValidationError(
+    'A service export needs the country where its result is used.',
+  )
 }
 
-// indTotTrib 0 is the fallback for a direct caller; the use case refuses an
-// ME or EPP without its Simples rate before a number is allocated.
+// indTotTrib 0 passes the XSD, but rule E0712 rejects it for an ME or EPP:
+// the caller has to refuse to emit one without its Simples rate.
 function buildTotTrib(prestador: DpsInput['prestador']): XmlNode {
   if (prestador.simplesRatePercent != null) {
     return {

@@ -1,5 +1,5 @@
-// Emits Canonical XML 1.0 directly, so the bytes digested for the signature are
-// the bytes sent; a parse and reserialize round trip is where signatures break.
+// Emits Canonical XML 1.0 directly, so no parse and reserialize round trip,
+// which is where signatures break, ever sits between digest and send.
 
 export type XmlNode = {
   name: string
