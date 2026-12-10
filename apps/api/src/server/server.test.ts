@@ -285,6 +285,7 @@ describe('long Sefin routes', () => {
     '@/app/api/v1/home/company/drafts/[invoiceId]/approve/route',
     '@/app/api/v1/home/company/unbilled/[transactionId]/invoice/route',
     '@/app/api/v1/invoices/[id]/xml/route',
+    '@/app/api/v1/invoices/[id]/pdf/route',
     '@/app/api/v1/invoices/[id]/cancel/route',
   ]
 
