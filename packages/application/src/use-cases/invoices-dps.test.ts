@@ -182,7 +182,10 @@ describe('criterion 6: new work goes to the selected issuer, not to the map', ()
 
   it('issues through deps.issuer, numbers it as DPS and records its id', async () => {
     const base = fullDeps()
-    await draftsIn(base, 'd')
+    await draftsIn(base)
+    await base.invoices.save(
+      invoice({ id: 'd', status: 'DRAFT', issuer: 'notaas' }),
+    )
     const { deps, seen, other } = withMap(base)
     const issued = await makeIssueInvoice(deps)(TENANT, 'd')
     expect(seen).toHaveLength(1)
@@ -193,6 +196,23 @@ describe('criterion 6: new work goes to the selected issuer, not to the map', ()
 })
 
 describe('issuing with an issuer that numbers by itself', () => {
+  it('refuses a draft that already holds a DPS number', async () => {
+    const base = fullDeps()
+    await draftsIn(base, 'd')
+    const reserved = await base.invoices.reserveDpsNumber(
+      TENANT,
+      'd',
+      '1',
+      EXPECTED,
+    )
+    const { deps, seen } = scriptedIssuer(base, 'ISSUER')
+    await expect(makeIssueInvoice(deps)(TENANT, 'd')).rejects.toThrow(
+      ValidationError,
+    )
+    expect(seen).toHaveLength(0)
+    expect((await base.invoices.findById(TENANT, 'd'))?.dps).toEqual(reserved)
+  })
+
   it('reserves nothing and sends a null dps', async () => {
     const base = fullDeps()
     await draftsIn(base, 'a', 'b')

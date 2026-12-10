@@ -39,7 +39,7 @@ the HTTP contract is in [api.md](api.md).
 | Open Finance | Pluggy (the free Meu Pluggy tier works), plus an optional preview feed      |
 | PF payer     | Asaas (Pix key, Pix QR, boleto) from its own balance                         |
 | PJ payer     | Inter Empresas, with C6 Empresas as the approval step                        |
-| Invoices     | Notaas behind an `InvoiceIssuer` port                                        |
+| Invoices     | Notaas or the Sefin Nacional, selected by `NFSE_ISSUER`                      |
 
 ## 3. Scope
 
@@ -196,8 +196,8 @@ Simples Nacional companies must issue in the national standard from November
 2026, and some cities keep their own issuer integrated with the National
 Environment instead of joining the Emissor Nacional. That is why emission sits
 behind the `InvoiceIssuer` port: a direct Sefin Nacional adapter for cities on
-the national standard (in progress, see [providers.md](providers.md)), Notaas
-for the rest.
+the national standard (selected by `NFSE_ISSUER`, see
+[providers.md](providers.md)), Notaas for the rest.
 
 The A1 certificate is stored encrypted through `SecretVault` and never leaves
 the API.
@@ -234,7 +234,7 @@ Not built yet, in no fixed order:
 - Bill sources: a paid DDA aggregator for the personal entity.
 - Statement imports: investment positions from B3 and generic OFX or CSV files
   (the `StatementImporter` port exists with a fake only).
-- NFS-e: finish wiring the direct Sefin Nacional adapter, and a paid fallback issuer.
+- NFS-e: the DANFSe PDF from the Sefin Nacional, and a paid fallback issuer.
 - Push notifications on iOS.
 - A hosted, multi-tenant mode with more than one user per household.
 - More banks as payment rails.
