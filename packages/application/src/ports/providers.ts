@@ -266,16 +266,23 @@ export type IssuedInvoice = {
   xmlUrl: string | null
 }
 
+// Whose certificate and credentials an issuer call runs under.
+export type IssuerScope = { tenantId: string; entityId: string }
+
 export interface InvoiceIssuer {
   readonly id: string
   // DPS: the application reserves the number; ISSUER: the provider numbers it.
   readonly numbering: 'DPS' | 'ISSUER'
   issue(draft: InvoiceDraft, idempotencyKey: string): Promise<IssuedInvoice>
-  get(externalId: string): Promise<IssuedInvoice>
-  cancel(externalId: string, reason: string): Promise<IssuedInvoice>
+  get(externalId: string, scope: IssuerScope): Promise<IssuedInvoice>
+  cancel(
+    externalId: string,
+    reason: string,
+    scope: IssuerScope,
+  ): Promise<IssuedInvoice>
   // Fetches a document URL the issuer returned (PDF or XML of an invoice).
-  download(url: string): Promise<Uint8Array>
-  check(): Promise<ProviderCheck>
+  download(url: string, scope: IssuerScope): Promise<Uint8Array>
+  check(scope: IssuerScope): Promise<ProviderCheck>
 }
 
 export type NotificationText = { title: string; body: string }

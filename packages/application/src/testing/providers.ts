@@ -17,6 +17,7 @@ import {
   type ImportFile,
   type InvoiceDraft,
   type InvoiceIssuer,
+  type IssuerScope,
   type IssuedInvoice,
   type Notification,
   type Notifier,
@@ -344,7 +345,7 @@ export class FakeInvoiceIssuer implements InvoiceIssuer {
     return invoice
   }
 
-  async get(externalId: string): Promise<IssuedInvoice> {
+  async get(externalId: string, _scope: IssuerScope): Promise<IssuedInvoice> {
     const invoice = this.issued.get(externalId)
     if (!invoice) {
       throw new Error(`Invoice ${externalId} was not issued.`)
@@ -352,20 +353,24 @@ export class FakeInvoiceIssuer implements InvoiceIssuer {
     return invoice
   }
 
-  async cancel(externalId: string, _reason: string): Promise<IssuedInvoice> {
+  async cancel(
+    externalId: string,
+    _reason: string,
+    scope: IssuerScope,
+  ): Promise<IssuedInvoice> {
     const cancelled = {
-      ...(await this.get(externalId)),
+      ...(await this.get(externalId, scope)),
       status: 'CANCELLED' as const,
     }
     this.issued.set(externalId, cancelled)
     return cancelled
   }
 
-  async download(url: string): Promise<Uint8Array> {
+  async download(url: string, _scope: IssuerScope): Promise<Uint8Array> {
     return new TextEncoder().encode(`document:${url}`)
   }
 
-  async check(): Promise<ProviderCheck> {
+  async check(_scope: IssuerScope): Promise<ProviderCheck> {
     return { ok: true, message: null }
   }
 }

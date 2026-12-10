@@ -168,6 +168,13 @@ export type InvoiceClient = {
 // Series and number of the DPS, reserved by the application before sending.
 export type DpsNumber = { series: string; number: number }
 
+// What the fiscal check read; a draft edited since then is not numbered.
+export type DpsReservationGuard = {
+  serviceCode: string
+  competence: string
+  isExport: boolean
+}
+
 export type Invoice = {
   id: string
   tenantId: string
@@ -251,11 +258,13 @@ export interface InvoiceRepository {
   // Writes the content only while the row is a DRAFT with no DPS number.
   saveDraft(invoice: Invoice): Promise<boolean>
   // Returns the invoice's reservation when it has one; save never writes it.
+  // Null: the draft no longer holds what the caller checked, nothing reserved.
   reserveDpsNumber(
     tenantId: string,
     invoiceId: string,
     series: string,
-  ): Promise<DpsNumber>
+    expected: DpsReservationGuard,
+  ): Promise<DpsNumber | null>
   findByExternalId(
     tenantId: string,
     externalId: string,

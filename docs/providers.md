@@ -295,6 +295,13 @@ adapter comes next.
   `InvoiceRepository.reserveDpsNumber` before `issue` runs, one per invoice,
   sequential per entity and series. The app uses series `1`; the national web
   issuer uses `70000`, so the two never collide. Notaas numbers by itself.
+  The reservation compares the draft's service code, competence and export
+  flag with what the fiscal check read; a draft edited in between gets no
+  number and issuing answers 409, so it stays editable.
+- Every `InvoiceIssuer` call after `issue` carries the invoice's
+  `{ tenantId, entityId }` (`check` the company's), so an issuer loads that
+  entity's certificate or key. A `get` may answer with a new `externalId`
+  (the Sefin's DPS id becomes the access key), which the invoice adopts.
 
 - `readPkcs12` opens the A1 (`.pfx` in base64 plus password) and returns the
   key, the leaf certificate, the CNPJ from the e-CNPJ subject and the expiry.
@@ -354,13 +361,15 @@ adapter comes next.
 | `NOTAAS_WEBHOOK_SECRET` | HMAC secret of the webhook (see [Webhooks](#webhooks)) |
 
 - `POST /api/v1/emitir` (`tomador`, `servico.codigo`, `valores.total`,
-  `valores.aliquotaIss`, `competencia`, `referencia` = idempotency key), answers
+  `valores.aliquotaIss`, `competencia` = the invoice's competence month,
+  `referencia` = idempotency key), answers
   202 with `invoiceId`. `GET /invoices/{id}/status` maps `queued` and
   `processing` to PROCESSING, `issued` to ISSUED (with `numeroNfe`, `pdfUrl`,
   `xmlUrl`), `error` to REJECTED, `cancelled` to CANCELLED.
   `POST /cancelar` with `invoiceId` and `motivo` (15 to 255 characters).
 - `download(url)` fetches the PDF and XML URLs from the status answer; the
-  `x-api-key` header is sent only when the URL is on the Notaas origin.
+  `x-api-key` header is sent only when the URL is on the Notaas origin. Every
+  call resolves `NOTAAS_API_KEY` in the invoice's scope, as the issue did.
 - Exports: `valores.exportacao.codigoMoeda` (BACEN code: USD 220, EUR 978) and
   `valorServicoMoeda`; `valores.total` is the BRL amount from
   `InvoiceDraft.brlAmountCents`.
