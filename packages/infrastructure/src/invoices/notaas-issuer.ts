@@ -81,7 +81,7 @@ export class NotaasIssuer implements InvoiceIssuer {
       },
       scope,
     )
-    return toIssued({ invoiceId: externalId, ...answer })
+    return toIssued({ ...answer, invoiceId: answer.invoiceId || externalId })
   }
 
   async cancel(

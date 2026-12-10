@@ -932,3 +932,54 @@ describe('the guarded DPS reservation statement', () => {
     expect(sql).toMatch(/is_export\s*=/)
   })
 })
+
+describe('the guarded DPS reservation answer', () => {
+  const expected = {
+    serviceCode: '01.07',
+    competence: '2026-10',
+    isExport: false,
+  }
+
+  function answering(rows: unknown[]) {
+    return createPrismaRecords({
+      $queryRaw: vi.fn().mockResolvedValue(rows),
+    } as unknown as PrismaClient)
+  }
+
+  it('reads a draft that changed since the check as no reservation', async () => {
+    const records = answering([{ series: null, number: null }])
+    expect(
+      await records.invoices.reserveDpsNumber(TENANT, 'i1', '1', expected),
+    ).toBeNull()
+  })
+
+  it('reads no row as an unknown invoice', async () => {
+    await expect(
+      answering([]).invoices.reserveDpsNumber(TENANT, 'i1', '1', expected),
+    ).rejects.toThrow('Invoice')
+  })
+
+  it('returns the number the row holds', async () => {
+    const records = answering([{ series: '1', number: 7n }])
+    expect(
+      await records.invoices.reserveDpsNumber(TENANT, 'i1', '1', expected),
+    ).toEqual({ series: '1', number: 7 })
+  })
+})
+
+describe('the final select of the guarded reservation', () => {
+  it('returns the target row when it is held or no longer what was checked', async () => {
+    const queryRaw = vi.fn().mockResolvedValue([{ series: null, number: null }])
+    await createPrismaRecords({
+      $queryRaw: queryRaw,
+    } as unknown as PrismaClient).invoices.reserveDpsNumber(TENANT, 'i1', '1', {
+      serviceCode: '01.07',
+      competence: '2026-10',
+      isExport: false,
+    })
+    const [strings] = queryRaw.mock.calls[0] as [readonly string[]]
+    expect(strings.join('?')).toMatch(
+      /FROM target\s+WHERE dps_number IS NOT NULL OR NOT unchanged/,
+    )
+  })
+})

@@ -319,6 +319,18 @@ describe('an issuer that changes the external id', () => {
     )
   })
 
+  it('keeps the stored id when the issuer answers without one', async () => {
+    const { deps, lifecycle } = setup()
+    deps.issuer.issued.set('dps-1', issued({ externalId: '' }))
+    await deps.invoices.save(
+      invoice({ id: 'a', status: 'PROCESSING', externalId: 'dps-1' }),
+    )
+    await lifecycle.refreshExternal(TENANT, 'dps-1')
+    expect((await deps.invoices.findById(TENANT, 'a'))?.externalId).toBe(
+      'dps-1',
+    )
+  })
+
   it('keeps the stored id when the issuer answers with the same one', async () => {
     const { deps, lifecycle } = setup()
     deps.issuer.issued.set('ext-1', issued())

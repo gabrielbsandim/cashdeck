@@ -221,7 +221,8 @@ What the Asaas balance pays for the person, to size a recurring top-up.
 Issues the draft through the configured invoice issuer. When the issuer takes
 a DPS number from the application, the draft reserves one (series `1`) before
 the call and keeps it if the call fails, so approving again resends the same
-number. A draft edited while being approved gets no number and answers 409.
+number. A draft whose service code, competence or export flag changed while
+being approved gets no number and answers 409.
 Returns the company summary (same shape as `GET /home/company`).
 
 ### POST /home/company/unbilled/{transactionId}/invoice
