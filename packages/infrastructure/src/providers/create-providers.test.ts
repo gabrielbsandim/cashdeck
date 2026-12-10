@@ -5,6 +5,7 @@ import {
   InMemorySecretStore,
   ProviderNotConfiguredError,
 } from '@cashdeck/application'
+import { ValidationError } from '@cashdeck/domain'
 import { createProviders } from '@/providers/create-providers'
 import {
   checkWith,
@@ -105,6 +106,74 @@ describe('createProviders', () => {
       message: null,
     })
     expect(fetchImpl).toHaveBeenCalledOnce()
+  })
+})
+
+describe('createProviders nfse issuer', () => {
+  it('criterion 2: selects notaas when nfseIssuer is unset', () => {
+    const providers = createProviders({ env: {}, tenantId: TENANT })
+    expect(providers.invoiceIssuer.id).toBe('notaas')
+    expect(providers.invoiceIssuers.map(issuer => issuer.id)).toEqual([
+      'notaas',
+      'sefin',
+    ])
+  })
+
+  it('criterion 2: selects sefin with DPS numbering and still builds both', () => {
+    const providers = createProviders({
+      env: {},
+      tenantId: TENANT,
+      nfseIssuer: 'sefin',
+    })
+    expect(providers.invoiceIssuer.id).toBe('sefin')
+    expect(providers.invoiceIssuer.numbering).toBe('DPS')
+    expect(providers.invoiceIssuers.map(issuer => issuer.id)).toEqual([
+      'notaas',
+      'sefin',
+    ])
+  })
+
+  const SCOPE = { tenantId: TENANT, entityId: 'entity-1' }
+  const PRODUCTION = 'https://sefin.nfse.gov.br/SefinNacional/nfse/key'
+  const RESTRICTED =
+    'https://sefin.producaorestrita.nfse.gov.br/SefinNacional/nfse/key'
+
+  async function refusal(
+    environment: 'production' | 'restricted' | undefined,
+    url: string,
+  ) {
+    const providers = createProviders({
+      env: {},
+      tenantId: TENANT,
+      sefinEnvironment: environment,
+    })
+    const sefin = providers.invoiceIssuers.find(issuer => issuer.id === 'sefin')
+    return sefin?.download(url, SCOPE).then(
+      () => null,
+      (error: unknown) => error,
+    )
+  }
+
+  it('criterion 3: the default restricted environment refuses a production host', async () => {
+    expect(await refusal(undefined, PRODUCTION)).toBeInstanceOf(ValidationError)
+  })
+
+  it('criterion 3: the restricted environment accepts its own host, reaching the credential step', async () => {
+    expect(await refusal('restricted', RESTRICTED)).toBeInstanceOf(
+      ProviderNotConfiguredError,
+    )
+  })
+
+  it('criterion 3: the production environment refuses the restricted host', async () => {
+    expect(await refusal('production', RESTRICTED)).toBeInstanceOf(
+      ValidationError,
+    )
+  })
+
+  it('criterion 3: the production environment accepts its own host, reaching the credential step', async () => {
+    expect(await refusal('production', PRODUCTION)).toBeInstanceOf(
+      ProviderNotConfiguredError,
+    )
   })
 })
 

@@ -157,6 +157,41 @@ describe('issuing with a DPS issuer', () => {
   })
 })
 
+describe('criterion 6: new work goes to the selected issuer, not to the map', () => {
+  function withMap(base: ReturnType<typeof fullDeps>) {
+    const scripted = scriptedIssuer(base, 'DPS')
+    const other = { calls: 0 }
+    const notaas = {
+      id: 'notaas',
+      numbering: 'ISSUER' as const,
+      async check() {
+        other.calls += 1
+        return { ok: true, message: null }
+      },
+      async issue(): Promise<IssuedInvoice> {
+        other.calls += 1
+        throw new Error('notaas must not issue')
+      },
+    }
+    const deps = {
+      ...scripted.deps,
+      issuers: new Map([['notaas', notaas as never]]),
+    }
+    return { ...scripted, deps, other }
+  }
+
+  it('issues through deps.issuer, numbers it as DPS and records its id', async () => {
+    const base = fullDeps()
+    await draftsIn(base, 'd')
+    const { deps, seen, other } = withMap(base)
+    const issued = await makeIssueInvoice(deps)(TENANT, 'd')
+    expect(seen).toHaveLength(1)
+    expect(seen[0]?.draft.dps).toEqual({ series: '1', number: 1 })
+    expect(issued.issuer).toBe('scripted')
+    expect(other.calls).toBe(0)
+  })
+})
+
 describe('issuing with an issuer that numbers by itself', () => {
   it('reserves nothing and sends a null dps', async () => {
     const base = fullDeps()

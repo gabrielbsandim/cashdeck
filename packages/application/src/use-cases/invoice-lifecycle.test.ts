@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { ValidationError } from '@cashdeck/domain'
 import { NotFoundError } from '@/errors/errors'
-import { type IssuedInvoice, type IssuerScope } from '@/ports/providers'
+import {
+  type InvoiceIssuer,
+  type IssuedInvoice,
+  type IssuerScope,
+} from '@/ports/providers'
 import { fullDeps, invoice } from '@/testing/deps.test-helpers'
 import { TENANT } from '@/testing/scenario.test-helpers'
 import { makeInvoiceLifecycle } from '@/use-cases/invoice-lifecycle'
@@ -389,5 +393,167 @@ describe('an issuer that changes the external id', () => {
     expect((await deps.invoices.findById(TENANT, 'a'))?.externalId).toBe(
       'ext-1',
     )
+  })
+})
+
+function recordingIssuer(id: string, numbering: 'DPS' | 'ISSUER') {
+  const calls: string[] = []
+  const issuer: InvoiceIssuer = {
+    id,
+    numbering,
+    async issue(_draft, key) {
+      calls.push('issue')
+      return issued({ externalId: key })
+    },
+    async get(externalId) {
+      calls.push('get')
+      return issued({ externalId })
+    },
+    async cancel(externalId) {
+      calls.push('cancel')
+      return issued({ externalId, status: 'CANCELLED' })
+    },
+    async download(url) {
+      calls.push('download')
+      return new TextEncoder().encode(`${id}:${url}`)
+    },
+    async check() {
+      calls.push('check')
+      return { ok: true, message: null }
+    },
+  }
+  return { issuer, calls }
+}
+
+function routed(issuers: 'map' | 'none' | 'other') {
+  const base = fullDeps()
+  const sefin = recordingIssuer('sefin', 'DPS')
+  const notaas = recordingIssuer('notaas', 'ISSUER')
+  const other = recordingIssuer('other', 'ISSUER')
+  const map = new Map<string, InvoiceIssuer>([
+    ['notaas', notaas.issuer],
+    ['sefin', sefin.issuer],
+  ])
+  const deps = {
+    ...base,
+    issuer: sefin.issuer,
+    ...(issuers === 'none'
+      ? {}
+      : {
+          issuers: issuers === 'map' ? map : new Map([['other', other.issuer]]),
+        }),
+  }
+  return { base, deps, sefin, notaas, lifecycle: makeInvoiceLifecycle(deps) }
+}
+
+describe('criterion 4: an invoice talks to the issuer recorded on it', () => {
+  it('refreshes a notaas invoice at notaas while the selected issuer is sefin', async () => {
+    const { base, sefin, notaas, lifecycle } = routed('map')
+    await base.invoices.save(
+      invoice({
+        id: 'a',
+        issuer: 'notaas',
+        externalId: 'ext-1',
+        status: 'PROCESSING',
+      }),
+    )
+    await lifecycle.refreshExternal(TENANT, 'ext-1')
+    expect(notaas.calls).toContain('get')
+    expect(sefin.calls).toEqual([])
+  })
+
+  it('polls a notaas invoice at notaas', async () => {
+    const { base, sefin, notaas, lifecycle } = routed('map')
+    await base.invoices.save(
+      invoice({
+        id: 'a',
+        issuer: 'notaas',
+        externalId: 'ext-1',
+        status: 'PROCESSING',
+      }),
+    )
+    await lifecycle.poll(TENANT)
+    expect(notaas.calls).toContain('get')
+    expect(sefin.calls).toEqual([])
+  })
+
+  it('cancels a notaas invoice at notaas', async () => {
+    const { base, sefin, notaas, lifecycle } = routed('map')
+    await base.invoices.save(
+      invoice({ id: 'a', issuer: 'notaas', externalId: 'ext-1' }),
+    )
+    await lifecycle.cancel(TENANT, 'a', REASON)
+    expect(notaas.calls).toEqual(['cancel'])
+    expect(sefin.calls).toEqual([])
+  })
+
+  it('downloads the document of a notaas invoice from notaas, stored or on demand', async () => {
+    const { base, sefin, notaas, lifecycle } = routed('map')
+    await base.invoices.save(
+      invoice({
+        id: 'a',
+        issuer: 'notaas',
+        externalId: 'ext-1',
+        pdfUrl: 'https://notaas.test/a.pdf',
+        xmlUrl: 'https://notaas.test/a.xml',
+      }),
+    )
+    const file = await lifecycle.file(TENANT, 'a', 'PDF')
+    expect(text(file.bytes)).toBe('notaas:https://notaas.test/a.pdf')
+    const stored = await lifecycle.storeFiles(
+      (await base.invoices.findById(TENANT, 'a')) as never,
+    )
+    expect(stored).toBe(1)
+    expect(sefin.calls).toEqual([])
+  })
+
+  it('still sends a sefin invoice to the sefin issuer', async () => {
+    const { base, sefin, notaas, lifecycle } = routed('map')
+    await base.invoices.save(
+      invoice({ id: 'a', issuer: 'sefin', externalId: 'ext-1' }),
+    )
+    await lifecycle.cancel(TENANT, 'a', REASON)
+    expect(sefin.calls).toEqual(['cancel'])
+    expect(notaas.calls).toEqual([])
+  })
+})
+
+describe('criterion 5: an unknown issuer id falls back to the selected issuer', () => {
+  it('falls back when the id is not in the map', async () => {
+    const { base, sefin, lifecycle } = routed('other')
+    await base.invoices.save(
+      invoice({ id: 'a', issuer: 'legacy', externalId: 'ext-1' }),
+    )
+    await lifecycle.cancel(TENANT, 'a', REASON)
+    expect(sefin.calls).toEqual(['cancel'])
+  })
+
+  it('falls back when there is no map at all', async () => {
+    const { base, sefin, lifecycle } = routed('none')
+    await base.invoices.save(
+      invoice({
+        id: 'a',
+        issuer: 'notaas',
+        externalId: 'ext-1',
+        status: 'PROCESSING',
+      }),
+    )
+    await lifecycle.refreshExternal(TENANT, 'ext-1')
+    expect(sefin.calls).toContain('get')
+  })
+
+  it('falls back on the download path too', async () => {
+    const { base, sefin, lifecycle } = routed('other')
+    await base.invoices.save(
+      invoice({
+        id: 'a',
+        issuer: 'legacy',
+        externalId: 'ext-1',
+        pdfUrl: 'https://x.test/a.pdf',
+      }),
+    )
+    const file = await lifecycle.file(TENANT, 'a', 'PDF')
+    expect(text(file.bytes)).toBe('sefin:https://x.test/a.pdf')
+    expect(sefin.calls).toEqual(['download'])
   })
 })

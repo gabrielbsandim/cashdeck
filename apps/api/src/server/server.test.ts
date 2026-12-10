@@ -31,7 +31,42 @@ describe('env and tenant', () => {
   })
 })
 
+describe('nfse issuer env', () => {
+  it('criterion 1: NFSE_ISSUER defaults to notaas, keeps sefin and refuses a typo', () => {
+    expect(readEnv({}).NFSE_ISSUER).toBe('notaas')
+    expect(readEnv({ NFSE_ISSUER: '' }).NFSE_ISSUER).toBe('notaas')
+    expect(readEnv({ NFSE_ISSUER: 'sefin' }).NFSE_ISSUER).toBe('sefin')
+    expect(readEnv({ NFSE_ISSUER: 'notaas' }).NFSE_ISSUER).toBe('notaas')
+    expect(() => readEnv({ NFSE_ISSUER: 'foo' })).toThrow()
+  })
+
+  it('criterion 1: SEFIN_ENVIRONMENT defaults to restricted, keeps production and refuses a typo', () => {
+    expect(readEnv({}).SEFIN_ENVIRONMENT).toBe('restricted')
+    expect(readEnv({ SEFIN_ENVIRONMENT: '' }).SEFIN_ENVIRONMENT).toBe(
+      'restricted',
+    )
+    expect(readEnv({ SEFIN_ENVIRONMENT: 'production' }).SEFIN_ENVIRONMENT).toBe(
+      'production',
+    )
+    expect(() => readEnv({ SEFIN_ENVIRONMENT: 'prod' })).toThrow()
+  })
+})
+
 describe('container', () => {
+  it('criterion 7: builds both issuers and selects notaas by default', () => {
+    const { deps } = buildContainer(readEnv({}))
+    expect(deps.issuer.id).toBe('notaas')
+    expect([...(deps.issuers?.keys() ?? [])]).toEqual(['notaas', 'sefin'])
+    expect(deps.issuers?.get('notaas')?.id).toBe('notaas')
+    expect(deps.issuers?.get('sefin')?.id).toBe('sefin')
+  })
+
+  it('criterion 7: NFSE_ISSUER=sefin selects the sefin issuer and keeps both in the map', () => {
+    const { deps } = buildContainer(readEnv({ NFSE_ISSUER: 'sefin' }))
+    expect(deps.issuer.id).toBe('sefin')
+    expect([...(deps.issuers?.keys() ?? [])]).toEqual(['notaas', 'sefin'])
+  })
+
   it('memoises the container and uses the envelope vault when keyed', async () => {
     expect(getContainer()).toBe(getContainer())
     const keyed = buildContainer(
@@ -242,5 +277,21 @@ describe('route guards', () => {
       return !guard.test(source)
     })
     expect(unguarded).toEqual([])
+  })
+})
+
+describe('long Sefin routes', () => {
+  const ROUTES = [
+    '@/app/api/v1/home/company/drafts/[invoiceId]/approve/route',
+    '@/app/api/v1/home/company/unbilled/[transactionId]/invoice/route',
+    '@/app/api/v1/invoices/[id]/route',
+    '@/app/api/v1/invoices/[id]/cancel/route',
+  ]
+
+  it.each(ROUTES)('criterion 8: %s declares maxDuration 300', async path => {
+    const route = (await import(/* @vite-ignore */ path)) as {
+      maxDuration?: number
+    }
+    expect(route.maxDuration).toBe(300)
   })
 })
