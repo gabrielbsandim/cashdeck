@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
-import type { ClientRequest, IncomingMessage, RequestOptions } from 'node:https'
+import type { ClientRequest, IncomingMessage } from 'node:http'
+import type { request as httpsRequest, RequestOptions } from 'node:https'
 import { describe, expect, it, vi } from 'vitest'
 import {
   SefinClient,
@@ -41,7 +42,7 @@ class FakeRequest extends EventEmitter {
 }
 
 interface Harness {
-  request: typeof import('node:https').request
+  request: typeof httpsRequest
   fake: FakeRequest
   calls: RequestOptions[]
   respond: (status: number, body: string) => void
@@ -58,7 +59,7 @@ function harness(): Harness {
     calls.push(options)
     callback = cb
     return fake as unknown as ClientRequest
-  }) as unknown as typeof import('node:https').request
+  }) as unknown as typeof httpsRequest
   const respond = (status: number, body: string) => {
     const res = new EventEmitter() as EventEmitter & { statusCode: number }
     res.statusCode = status
