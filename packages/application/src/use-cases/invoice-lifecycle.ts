@@ -109,8 +109,9 @@ export function makeInvoiceLifecycle(deps: LifecycleDeps) {
   ): Promise<Invoice> {
     const updated: Invoice = {
       ...invoice,
-      // A Sefin send answered late is stored by its DPS id until the access key.
-      externalId: issued.externalId,
+      // A Sefin send answered late is stored by its DPS id until the access key;
+      // an answer without an id never unlinks the invoice.
+      externalId: issued.externalId || invoice.externalId,
       status: issued.status,
       number: issued.number ?? invoice.number,
       pdfUrl: issued.pdfUrl ?? invoice.pdfUrl,
