@@ -296,8 +296,8 @@ adapter comes next.
   sequential per entity and series. The app uses series `1`; the national web
   issuer uses `70000`, so the two never collide. Notaas numbers by itself.
   The reservation compares the draft's service code, competence and export
-  flag with what the fiscal check read; a draft edited in between gets no
-  number and issuing answers 409, so it stays editable.
+  flag with what the fiscal check read; a draft where one of them changed in
+  between gets no number and issuing answers 409, so it stays editable.
 - Every `InvoiceIssuer` call after `issue` carries the invoice's
   `{ tenantId, entityId }` (`check` the company's), so an issuer loads that
   entity's certificate or key. A `get` may answer with a new `externalId`
