@@ -10,6 +10,7 @@ import {
 } from '@cashdeck/domain'
 import { DEFAULT_SAFETY_SETTINGS, type Invoice } from '@cashdeck/application'
 import { createPrismaClient } from '@/database/client'
+import { createPrismaRecords } from '@/repositories/prisma-records'
 import { createPrismaRepositories } from '@/repositories/prisma-repositories'
 
 const url = process.env.DATABASE_TEST_URL
@@ -23,6 +24,7 @@ describe.skipIf(!url)('Prisma repositories against a database', () => {
     confirmAboveCents: null,
     ...DEFAULT_SAFETY_SETTINGS,
   })
+  const records = createPrismaRecords(db)
   const tenantId = `it-${randomUUID()}`
   const other = `it-${randomUUID()}`
   const at = new Date()
@@ -189,7 +191,7 @@ describe.skipIf(!url)('Prisma repositories against a database', () => {
 
     async function saved(id: string, entityId: string) {
       const invoice = draft(id, entityId)
-      await repos.invoices.save(invoice)
+      await records.invoices.save(invoice)
       return invoice
     }
 
@@ -198,15 +200,15 @@ describe.skipIf(!url)('Prisma repositories against a database', () => {
       const b = await saved('n-b', 'ent-n1')
       const c = await saved('n-c', 'ent-n2')
       expect(
-        await repos.invoices.reserveDpsNumber(tenantId, a.id, '1'),
+        await records.invoices.reserveDpsNumber(tenantId, a.id, '1'),
       ).toEqual({ series: '1', number: 1 })
       expect(
-        await repos.invoices.reserveDpsNumber(tenantId, b.id, '1'),
+        await records.invoices.reserveDpsNumber(tenantId, b.id, '1'),
       ).toEqual({ series: '1', number: 2 })
       expect(
-        await repos.invoices.reserveDpsNumber(tenantId, c.id, '1'),
+        await records.invoices.reserveDpsNumber(tenantId, c.id, '1'),
       ).toEqual({ series: '1', number: 1 })
-      expect((await repos.invoices.findById(tenantId, b.id))?.dps).toEqual({
+      expect((await records.invoices.findById(tenantId, b.id))?.dps).toEqual({
         series: '1',
         number: 2,
       })
@@ -215,21 +217,21 @@ describe.skipIf(!url)('Prisma repositories against a database', () => {
     it('keeps a separate sequence per series', async () => {
       const a = await saved('s-a', 'ent-s')
       const b = await saved('s-b', 'ent-s')
-      await repos.invoices.reserveDpsNumber(tenantId, a.id, '1')
+      await records.invoices.reserveDpsNumber(tenantId, a.id, '1')
       expect(
-        await repos.invoices.reserveDpsNumber(tenantId, b.id, '2'),
+        await records.invoices.reserveDpsNumber(tenantId, b.id, '2'),
       ).toEqual({ series: '2', number: 1 })
     })
 
     it('returns the existing reservation and advances the sequence once', async () => {
       const a = await saved('r-a', 'ent-r')
       const b = await saved('r-b', 'ent-r')
-      const first = await repos.invoices.reserveDpsNumber(tenantId, a.id, '1')
+      const first = await records.invoices.reserveDpsNumber(tenantId, a.id, '1')
       expect(
-        await repos.invoices.reserveDpsNumber(tenantId, a.id, '1'),
+        await records.invoices.reserveDpsNumber(tenantId, a.id, '1'),
       ).toEqual(first)
       expect(
-        (await repos.invoices.reserveDpsNumber(tenantId, b.id, '1')).number,
+        (await records.invoices.reserveDpsNumber(tenantId, b.id, '1')).number,
       ).toBe(first.number + 1)
     })
 
@@ -238,7 +240,9 @@ describe.skipIf(!url)('Prisma repositories against a database', () => {
         Array.from({ length: 20 }, (_, i) => saved(`c-${i}`, 'ent-c')),
       )
       const reserved = await Promise.all(
-        invoices.map(i => repos.invoices.reserveDpsNumber(tenantId, i.id, '1')),
+        invoices.map(i =>
+          records.invoices.reserveDpsNumber(tenantId, i.id, '1'),
+        ),
       )
       expect(reserved.map(r => r.number).sort((x, y) => x - y)).toEqual(
         Array.from({ length: 20 }, (_, i) => i + 1),
@@ -250,31 +254,33 @@ describe.skipIf(!url)('Prisma repositories against a database', () => {
       const b = await saved('x-b', 'ent-x')
       const reserved = await Promise.all(
         Array.from({ length: 10 }, () =>
-          repos.invoices.reserveDpsNumber(tenantId, a.id, '1'),
+          records.invoices.reserveDpsNumber(tenantId, a.id, '1'),
         ),
       )
       expect(new Set(reserved.map(r => r.number)).size).toBe(1)
       expect(
-        (await repos.invoices.reserveDpsNumber(tenantId, b.id, '1')).number,
+        (await records.invoices.reserveDpsNumber(tenantId, b.id, '1')).number,
       ).toBe((reserved[0]?.number ?? 0) + 1)
     })
 
     it('never lets save clear or change the reserved number', async () => {
       const a = await saved('v-a', 'ent-v')
-      const dps = await repos.invoices.reserveDpsNumber(tenantId, a.id, '1')
-      await repos.invoices.save({ ...a, description: 'Edited', dps: null })
-      expect(await repos.invoices.findById(tenantId, a.id)).toMatchObject({
+      const dps = await records.invoices.reserveDpsNumber(tenantId, a.id, '1')
+      await records.invoices.save({ ...a, description: 'Edited', dps: null })
+      expect(await records.invoices.findById(tenantId, a.id)).toMatchObject({
         description: 'Edited',
         dps,
       })
-      await repos.invoices.save({ ...a, dps: { series: '1', number: 999 } })
-      expect((await repos.invoices.findById(tenantId, a.id))?.dps).toEqual(dps)
+      await records.invoices.save({ ...a, dps: { series: '1', number: 999 } })
+      expect((await records.invoices.findById(tenantId, a.id))?.dps).toEqual(
+        dps,
+      )
     })
 
     it('refuses to store one number on two invoices of an entity', async () => {
       const a = await saved('u-a', 'ent-u')
       const b = await saved('u-b', 'ent-u')
-      const dps = await repos.invoices.reserveDpsNumber(tenantId, a.id, '1')
+      const dps = await records.invoices.reserveDpsNumber(tenantId, a.id, '1')
       await expect(
         db.invoice.update({
           where: { id: b.id },

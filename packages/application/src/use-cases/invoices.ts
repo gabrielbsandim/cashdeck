@@ -62,6 +62,8 @@ export type IssuerSetup = {
 }
 
 export const ISSUER_COLLECTION = 'issuer'
+// The national web issuer numbers its DPS on series 70000, so ours cannot collide.
+export const DPS_SERIES = '1'
 
 const EXPIRING_SOON_DAYS = 45
 
@@ -279,6 +281,10 @@ export function makeIssueInvoice(
     const quote = invoice.isExport
       ? null
       : await issQuote(deps, tenantId, invoice.entityId, invoice.competence)
+    const dps =
+      deps.issuer.numbering === 'DPS'
+        ? await deps.invoices.reserveDpsNumber(tenantId, invoice.id, DPS_SERIES)
+        : null
     const issued = await deps.issuer.issue(
       {
         tenantId,
@@ -292,11 +298,13 @@ export function makeIssueInvoice(
         brlAmountCents: brlOf(invoice).cents,
         export: invoice.isExport,
         issRatePercent: quote?.ratePercent ?? null,
+        dps,
       },
       `invoice:${invoice.id}`,
     )
     const updated: Invoice = {
       ...invoice,
+      dps,
       issuer: deps.issuer.id,
       externalId: issued.externalId,
       number: issued.number,
@@ -387,9 +395,9 @@ export function makeInvoiceReceipt(
       createdAt: deps.clock.now(),
     }
     await deps.invoices.save(draft)
-    const issued = await issue(tenantId, draft.id)
-    await deps.transactions.save({ ...receipt, invoiceId: issued.id })
-    return issued
+    // Linked first, so a failed issue is retried by approving this draft and its number.
+    await deps.transactions.save({ ...receipt, invoiceId: draft.id })
+    return issue(tenantId, draft.id)
   }
 }
 

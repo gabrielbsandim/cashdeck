@@ -645,11 +645,25 @@ model Invoice {
   pdfUrl       String?       @map("pdf_url")
   xmlUrl       String?       @map("xml_url")
   cancelReason String?       @map("cancel_reason")
+  dpsSeries    String?       @map("dps_series")
+  dpsNumber    Int?          @map("dps_number")
   createdAt    DateTime      @default(now()) @map("created_at")
 
+  @@unique([tenantId, entityId, dpsSeries, dpsNumber])
   @@index([tenantId, entityId, competence])
   @@index([tenantId, externalId])
   @@map("invoices")
+}
+
+// Next DPS number per issuing entity and series, taken by one atomic statement.
+model DpsSequence {
+  tenantId   String @map("tenant_id")
+  entityId   String @map("entity_id")
+  series     String
+  nextNumber Int    @map("next_number")
+
+  @@id([tenantId, entityId, series])
+  @@map("dps_sequences")
 }
 
 // PDF and XML of an issued invoice, downloaded from the issuer once.

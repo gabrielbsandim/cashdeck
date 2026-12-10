@@ -83,12 +83,15 @@ const invoice: Invoice = {
   pdfUrl: null,
   xmlUrl: null,
   cancelReason: null,
+  dps: null,
   createdAt: NOW,
 }
 
 const invoiceRow = {
   ...invoiceToRow(invoice),
   fxRate: { toString: () => '5.4' },
+  dpsSeries: null,
+  dpsNumber: null,
 }
 
 describe('institutions', () => {
@@ -449,6 +452,12 @@ describe('invoices', () => {
   it('maps the decimal rate and the issue date', () => {
     expect(invoiceFromRow(invoiceRow)).toEqual(invoice)
     expect(invoiceFromRow({ ...invoiceRow, fxRate: null }).fxRate).toBeNull()
+    expect(
+      invoiceFromRow({ ...invoiceRow, dpsSeries: '1', dpsNumber: 4 }).dps,
+    ).toEqual({ series: '1', number: 4 })
+    expect(
+      invoiceToRow({ ...invoice, dps: { series: '1', number: 4 } }),
+    ).not.toHaveProperty('dpsNumber')
     expect(invoiceToRow(invoice)).toMatchObject({
       amountCents: 1000n,
       currency: 'USD',

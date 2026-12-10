@@ -7,6 +7,7 @@ import {
   type PixContact,
   type Transaction,
 } from '@cashdeck/domain'
+import { NotFoundError } from '@/errors/errors'
 import { type Page, type PageRequest } from '@/ports/repositories'
 import {
   type Attachment,
@@ -23,6 +24,7 @@ import {
   type Institution,
   type InstitutionRepository,
   type InternalTransfer,
+  type DpsNumber,
   type Invoice,
   type InvoiceClient,
   type InvoiceFile,
@@ -286,6 +288,35 @@ export class InMemoryInvoiceRepository
   private readonly clients = new Map<string, InvoiceClient>()
   private readonly files = new Map<string, InvoiceFile>()
   private readonly templates = new Map<string, InvoiceTemplate>()
+  private readonly sequences = new Map<string, number>()
+
+  override async save(invoice: Invoice): Promise<void> {
+    const stored = this.rows.get(key(invoice.tenantId, invoice.id))
+    this.rows.set(key(invoice.tenantId, invoice.id), {
+      ...invoice,
+      dps: stored?.dps ?? null,
+    })
+  }
+
+  async reserveDpsNumber(
+    tenantId: string,
+    invoiceId: string,
+    series: string,
+  ): Promise<DpsNumber> {
+    const invoice = this.rows.get(key(tenantId, invoiceId))
+    if (!invoice) {
+      throw new NotFoundError('Invoice')
+    }
+    if (invoice.dps) {
+      return invoice.dps
+    }
+    const sequence = `${tenantId}:${invoice.entityId}:${series}`
+    const number = this.sequences.get(sequence) ?? 1
+    this.sequences.set(sequence, number + 1)
+    const dps = { series, number }
+    this.rows.set(key(tenantId, invoiceId), { ...invoice, dps })
+    return dps
+  }
 
   async list(
     tenantId: string,

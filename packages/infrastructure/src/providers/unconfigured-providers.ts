@@ -45,6 +45,7 @@ export class PluggyOpenFinanceProvider implements OpenFinanceProvider {
 
 export class NotaasInvoiceIssuer implements InvoiceIssuer {
   readonly id = 'notaas'
+  readonly numbering = 'ISSUER'
 
   async issue(): Promise<IssuedInvoice> {
     throw new ProviderNotConfiguredError('Notaas')

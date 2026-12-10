@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { NotFoundError } from '@/errors/errors'
 import { invoice } from '@/testing/deps.test-helpers'
 import { InMemoryInvoiceRepository } from '@/testing/records'
 import { TENANT } from '@/testing/scenario.test-helpers'
@@ -38,6 +39,13 @@ describe('in-memory DPS number reservation', () => {
     )
     expect(new Set(reserved.map(dps => dps.number))).toEqual(new Set([1]))
     expect((await repo.reserveDpsNumber(TENANT, 'b', '1')).number).toBe(2)
+  })
+
+  it('refuses to reserve for an invoice that does not exist', async () => {
+    const repo = await repoWith()
+    await expect(repo.reserveDpsNumber(TENANT, 'missing', '1')).rejects.toThrow(
+      NotFoundError,
+    )
   })
 
   it('stores the reservation on the invoice and reads it back', async () => {

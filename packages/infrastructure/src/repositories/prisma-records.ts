@@ -8,6 +8,7 @@ import {
   type Connection,
   type ConnectionRepository,
   type DocumentStore,
+  type DpsNumber,
   type Institution,
   type InstitutionRepository,
   type InternalTransfer,
@@ -32,6 +33,7 @@ import {
   type TransactionRepository,
   type TransferKind,
   type TransferRepository,
+  NotFoundError,
 } from '@cashdeck/application'
 import { Money, type Transaction } from '@cashdeck/domain'
 import {
@@ -415,8 +417,13 @@ export class PrismaTransferRepository implements TransferRepository {
   }
 }
 
-type InvoiceRow = Omit<Invoice, 'amount' | 'fxRate' | 'issueOn' | 'status'> & {
+type InvoiceRow = Omit<
+  Invoice,
+  'amount' | 'fxRate' | 'issueOn' | 'status' | 'dps'
+> & {
   status: InvoiceStatus
+  dpsSeries: string | null
+  dpsNumber: number | null
   amountCents: bigint
   currency: string
   fxRate: { toString(): string } | null
@@ -444,12 +451,21 @@ export function invoiceFromRow(row: InvoiceRow): Invoice {
     pdfUrl: row.pdfUrl,
     xmlUrl: row.xmlUrl,
     cancelReason: row.cancelReason ?? null,
+    dps: dpsFromRow(row),
     createdAt: row.createdAt,
   }
 }
 
+function dpsFromRow(row: InvoiceRow): DpsNumber | null {
+  if (row.dpsSeries === null || row.dpsNumber === null) {
+    return null
+  }
+  return { series: row.dpsSeries, number: row.dpsNumber }
+}
+
+// The DPS columns are left out: only reserveDpsNumber writes them.
 export function invoiceToRow(invoice: Invoice) {
-  const { amount, issueOn, ...rest } = invoice
+  const { amount, issueOn, dps: _dps, ...rest } = invoice
   return {
     ...rest,
     amountCents: BigInt(amount.cents),
@@ -556,6 +572,44 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
       orderBy: NEWEST_INVOICE,
     })
     return rows.map(invoiceFromRow)
+  }
+
+  // One statement, so it runs over Neon's HTTP transport: the invoice row lock
+  // serializes a double tap, and the sequence upsert serializes other invoices.
+  async reserveDpsNumber(
+    tenantId: string,
+    invoiceId: string,
+    series: string,
+  ): Promise<DpsNumber> {
+    const rows = await this.db.$queryRaw<DpsNumber[]>`
+      WITH target AS (
+        SELECT entity_id, dps_series, dps_number FROM invoices
+        WHERE tenant_id = ${tenantId} AND id = ${invoiceId}
+        FOR UPDATE
+      ),
+      taken AS (
+        INSERT INTO dps_sequences (tenant_id, entity_id, series, next_number)
+        SELECT ${tenantId}, entity_id, ${series}, 2 FROM target
+        WHERE dps_number IS NULL
+        ON CONFLICT (tenant_id, entity_id, series)
+        DO UPDATE SET next_number = dps_sequences.next_number + 1
+        RETURNING next_number - 1 AS number
+      ),
+      written AS (
+        UPDATE invoices SET dps_series = ${series}, dps_number = taken.number
+        FROM taken
+        WHERE invoices.tenant_id = ${tenantId} AND invoices.id = ${invoiceId}
+        RETURNING invoices.dps_series AS series, invoices.dps_number AS number
+      )
+      SELECT series, number FROM written
+      UNION ALL
+      SELECT dps_series AS series, dps_number AS number FROM target
+      WHERE dps_number IS NOT NULL`
+    const [reserved] = rows
+    if (!reserved) {
+      throw new NotFoundError('Invoice')
+    }
+    return { series: reserved.series, number: Number(reserved.number) }
   }
 
   async findClient(

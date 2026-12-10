@@ -10,6 +10,7 @@ import {
   type ProviderInvestment,
   type ProviderMovement,
 } from '@/ports/investments'
+import { type DpsNumber } from '@/ports/records'
 
 export type OpenFinanceConnection = { provider: string; itemId: string }
 
@@ -238,6 +239,7 @@ export type InvoiceDraft = {
   export: boolean
   // From RBT12 and Fator R; null leaves the rate to the issuer settings.
   issRatePercent?: number | null
+  dps?: DpsNumber | null
 }
 
 export type IssuedInvoice = {
@@ -250,6 +252,8 @@ export type IssuedInvoice = {
 
 export interface InvoiceIssuer {
   readonly id: string
+  // DPS: the application reserves the number; ISSUER: the provider numbers it.
+  readonly numbering: 'DPS' | 'ISSUER'
   issue(draft: InvoiceDraft, idempotencyKey: string): Promise<IssuedInvoice>
   get(externalId: string): Promise<IssuedInvoice>
   cancel(externalId: string, reason: string): Promise<IssuedInvoice>

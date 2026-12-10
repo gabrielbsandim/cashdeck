@@ -218,13 +218,16 @@ What the Asaas balance pays for the person, to size a recurring top-up.
 
 ### POST /home/company/drafts/{invoiceId}/approve
 
-Issues the draft through the configured invoice issuer. Returns the company
-summary (same shape as `GET /home/company`).
+Issues the draft through the configured invoice issuer. When the issuer takes
+a DPS number from the application, the draft reserves one (series `1`) before
+the call and keeps it if the call fails, so approving again resends the same
+number. Returns the company summary (same shape as `GET /home/company`).
 
 ### POST /home/company/unbilled/{transactionId}/invoice
 
-Creates and issues an invoice for that receipt, linking the two. Returns the
-company summary.
+Creates a draft for that receipt, links the two, then issues it. A failed
+issue leaves the linked draft to be approved again. Returns the company
+summary.
 
 ### GET /home/personal/safe-to-spend, GET /home/company/safe-to-spend
 
@@ -1097,7 +1100,8 @@ as an authorized redirect URI of the Google OAuth client.
   another entity.
 - `PATCH /invoices/{id}`: body, any non-empty subset of
   `{ client: { name, taxId?, country? }, description, serviceCode, amountCents, currency, issueOn: date, competence: month }`.
-  Only a `DRAFT` can be edited (any other status answers 422). The client is
+  Only a `DRAFT` without a reserved DPS number can be edited (anything else
+  answers 422). The client is
   matched or created as on a template, `isExport` follows the client's
   country, and an FX rate is kept only while the currency stays the same.
   Writes an `invoice.update` audit event. Returns the detail view.
