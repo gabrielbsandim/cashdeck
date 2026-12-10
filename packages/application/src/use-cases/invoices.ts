@@ -287,6 +287,13 @@ const FISCAL_FIELDS = [
   ['cTribNac', 'national service code (cTribNac)'],
 ] as const
 
+// The LC 116 item and subitem (01.07, or 1.07) as the digits cTribNac opens with.
+const lc116Digits = (serviceCode: string) =>
+  serviceCode
+    .split('.')
+    .map(part => part.padStart(2, '0'))
+    .join('')
+
 async function fiscalProfileOf(
   deps: Pick<Deps, 'entities' | 'documents'>,
   tenantId: string,
@@ -315,6 +322,12 @@ async function fiscalProfileOf(
   if (missing) {
     throw new ValidationError(
       `The issuer setup needs the ${missing[1]} before issuing.`,
+    )
+  }
+  const item = lc116Digits(invoice.serviceCode)
+  if (item.length < 4 || !codes.cTribNac.startsWith(item)) {
+    throw new ValidationError(
+      `The invoice service code ${invoice.serviceCode} is not the item of the issuer national service code ${codes.cTribNac}.`,
     )
   }
   const taxRegime = required(entity.taxRegime, 'Tax regime')
@@ -353,7 +366,8 @@ export function makeIssueInvoice(
     const loaded = await draftToIssue(deps, tenantId, invoiceId)
     const byDps = deps.issuer.numbering === 'DPS'
     if (byDps) {
-      // Refuse before reserving: a draft holding a DPS number is locked.
+      // Refuse before reserving: a draft holding a DPS number is locked. What
+      // changes before the reservation is checked again below, after it.
       await fiscalProfileOf(
         deps,
         tenantId,
