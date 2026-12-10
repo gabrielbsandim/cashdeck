@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ValidationError } from '@cashdeck/domain'
 import { NotFoundError } from '@/errors/errors'
-import { type IssuedInvoice } from '@/ports/providers'
+import { type IssuedInvoice, type IssuerScope } from '@/ports/providers'
 import { fullDeps, invoice } from '@/testing/deps.test-helpers'
 import { TENANT } from '@/testing/scenario.test-helpers'
 import { makeInvoiceLifecycle } from '@/use-cases/invoice-lifecycle'
@@ -187,5 +187,147 @@ describe('invoice lifecycle', () => {
     await makeIssueInvoice(deps)(TENANT, 'a')
     expect(await deps.invoices.findFile(TENANT, 'a', 'PDF')).not.toBeNull()
     expect(await deps.invoices.findFile(TENANT, 'a', 'XML')).not.toBeNull()
+  })
+})
+
+describe('the issuer scope of an invoice call', () => {
+  const OWN = { tenantId: TENANT, entityId: 'ent-own' }
+
+  function spied() {
+    const { deps, lifecycle } = setup()
+    const scopes: Record<string, IssuerScope[]> = {
+      get: [],
+      cancel: [],
+      download: [],
+    }
+    const { get, cancel, download } = deps.issuer
+    deps.issuer.get = async (id: string, scope: IssuerScope) => {
+      scopes.get?.push(scope)
+      return get.call(deps.issuer, id, scope)
+    }
+    deps.issuer.cancel = async (
+      id: string,
+      reason: string,
+      scope: IssuerScope,
+    ) => {
+      scopes.cancel?.push(scope)
+      return cancel.call(deps.issuer, id, reason, scope)
+    }
+    deps.issuer.download = async (url: string, scope: IssuerScope) => {
+      scopes.download?.push(scope)
+      return download.call(deps.issuer, url, scope)
+    }
+    return { deps, lifecycle, scopes }
+  }
+
+  it('refreshes with the tenant and the entity of the invoice', async () => {
+    const { deps, lifecycle, scopes } = spied()
+    deps.issuer.issued.set('ext-1', issued({ status: 'PROCESSING' }))
+    await deps.invoices.save(
+      invoice({
+        id: 'a',
+        status: 'PROCESSING',
+        externalId: 'ext-1',
+        entityId: 'ent-own',
+      }),
+    )
+    await lifecycle.refreshExternal(TENANT, 'ext-1')
+    expect(scopes.get).toEqual([OWN])
+  })
+
+  it('cancels an issued invoice with its own scope', async () => {
+    const { deps, lifecycle, scopes } = spied()
+    deps.issuer.issued.set('ext-1', issued())
+    await deps.invoices.save(
+      invoice({ id: 'a', externalId: 'ext-1', entityId: 'ent-own' }),
+    )
+    await lifecycle.cancel(TENANT, 'a', REASON)
+    expect(scopes.cancel).toEqual([OWN])
+  })
+
+  it('does not call the issuer to cancel a draft', async () => {
+    const { deps, lifecycle, scopes } = spied()
+    await deps.invoices.save(
+      invoice({ id: 'a', status: 'DRAFT', entityId: 'ent-own' }),
+    )
+    await lifecycle.cancel(TENANT, 'a', REASON)
+    expect(scopes.cancel).toEqual([])
+  })
+
+  it('downloads a document with its own scope, on demand and when refreshed', async () => {
+    const { deps, lifecycle, scopes } = spied()
+    await deps.invoices.save(
+      invoice({
+        id: 'a',
+        entityId: 'ent-own',
+        pdfUrl: 'https://issuer.test/a.pdf',
+      }),
+    )
+    await lifecycle.file(TENANT, 'a', 'PDF')
+    expect(scopes.download).toEqual([OWN])
+    deps.issuer.issued.set('ext-2', issued({ externalId: 'ext-2' }))
+    await deps.invoices.save(
+      invoice({
+        id: 'b',
+        status: 'PROCESSING',
+        externalId: 'ext-2',
+        entityId: 'ent-other',
+      }),
+    )
+    await lifecycle.refreshExternal(TENANT, 'ext-2')
+    expect(scopes.download.slice(1)).toEqual([
+      { tenantId: TENANT, entityId: 'ent-other' },
+      { tenantId: TENANT, entityId: 'ent-other' },
+    ])
+  })
+})
+
+describe('an issuer that changes the external id', () => {
+  it('stores the id the issuer answers with and audits the previous one', async () => {
+    const { deps, lifecycle } = setup()
+    deps.issuer.issued.set('dps-1', issued({ externalId: 'key-1' }))
+    await deps.invoices.save(
+      invoice({ id: 'a', status: 'PROCESSING', externalId: 'dps-1' }),
+    )
+    const refreshed = await lifecycle.refreshExternal(TENANT, 'dps-1')
+    expect(refreshed?.externalId).toBe('key-1')
+    expect((await deps.invoices.findById(TENANT, 'a'))?.externalId).toBe(
+      'key-1',
+    )
+    expect(await deps.invoices.findByExternalId(TENANT, 'key-1')).toMatchObject(
+      { id: 'a' },
+    )
+    expect(deps.audit.events).toHaveLength(1)
+    expect(deps.audit.events[0]?.details).toMatchObject({
+      from: 'PROCESSING',
+      externalId: 'dps-1',
+    })
+  })
+
+  it('stores the new id even when the status has not moved', async () => {
+    const { deps, lifecycle } = setup()
+    deps.issuer.issued.set(
+      'dps-1',
+      issued({ externalId: 'key-1', status: 'PROCESSING' }),
+    )
+    await deps.invoices.save(
+      invoice({ id: 'a', status: 'PROCESSING', externalId: 'dps-1' }),
+    )
+    await lifecycle.refreshExternal(TENANT, 'dps-1')
+    expect((await deps.invoices.findById(TENANT, 'a'))?.externalId).toBe(
+      'key-1',
+    )
+  })
+
+  it('keeps the stored id when the issuer answers with the same one', async () => {
+    const { deps, lifecycle } = setup()
+    deps.issuer.issued.set('ext-1', issued())
+    await deps.invoices.save(
+      invoice({ id: 'a', status: 'PROCESSING', externalId: 'ext-1' }),
+    )
+    await lifecycle.refreshExternal(TENANT, 'ext-1')
+    expect((await deps.invoices.findById(TENANT, 'a'))?.externalId).toBe(
+      'ext-1',
+    )
   })
 })

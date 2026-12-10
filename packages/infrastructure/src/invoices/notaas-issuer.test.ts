@@ -23,6 +23,8 @@ const domestic: InvoiceDraft = {
   clientCountry: 'BR',
 }
 
+const SCOPE = { tenantId: TENANT, entityId: ENTITY }
+
 const exported: InvoiceDraft = {
   ...domestic,
   clientName: 'Example Inc',
@@ -81,6 +83,23 @@ describe('NotaasIssuer', () => {
         'x-api-key': 'nk',
       },
     )
+  })
+
+  it('sends the competence of the draft, not the month of the clock', async () => {
+    const scripted = new ScriptedTransport().on(
+      'POST',
+      `${NOTAAS_URL}/emitir`,
+      { json: { invoiceId: 'inv-9', status: 'queued' } },
+    )
+    const nfse = issuer(scripted)
+    await nfse.issue({ ...domestic, competence: '2026-07' }, 'k-july')
+    expect(scripted.body('POST', `${NOTAAS_URL}/emitir`)).toMatchObject({
+      competencia: '2026-07',
+    })
+    await nfse.issue({ ...domestic, competence: '2025-12' }, 'k-last-year')
+    expect(scripted.body('POST', `${NOTAAS_URL}/emitir`)).toMatchObject({
+      competencia: '2025-12',
+    })
   })
 
   it('emits to a person and an export client in foreign currency', async () => {
@@ -167,18 +186,18 @@ describe('NotaasIssuer', () => {
         json: { status: 'new', numeroNfe: null },
       })
     const nfse = issuer(scripted)
-    expect(await nfse.get('inv-1')).toEqual({
+    expect(await nfse.get('inv-1', SCOPE)).toEqual({
       externalId: 'inv-1',
       number: '42',
       status: 'ISSUED',
       pdfUrl: 'https://cdn.test/inv-1.pdf',
       xmlUrl: 'https://cdn.test/inv-1.xml',
     })
-    expect(await nfse.get('inv-2')).toMatchObject({
+    expect(await nfse.get('inv-2', SCOPE)).toMatchObject({
       externalId: 'inv-2',
       status: 'REJECTED',
     })
-    expect((await nfse.get('inv-3')).status).toBe('PROCESSING')
+    expect((await nfse.get('inv-3', SCOPE)).status).toBe('PROCESSING')
   })
 
   it('cancels with a reason and returns the new status', async () => {
@@ -188,13 +207,19 @@ describe('NotaasIssuer', () => {
         json: { invoiceId: 'inv-1', status: 'cancelled' },
       })
     const nfse = issuer(scripted)
-    const result = await nfse.cancel('inv-1', 'Valor emitido incorretamente')
+    const result = await nfse.cancel(
+      'inv-1',
+      'Valor emitido incorretamente',
+      SCOPE,
+    )
     expect(result.status).toBe('CANCELLED')
     expect(scripted.body('POST', `${NOTAAS_URL}/cancelar`)).toEqual({
       invoiceId: 'inv-1',
       motivo: 'Valor emitido incorretamente',
     })
-    await expect(nfse.cancel('inv-1', 'curto')).rejects.toThrow('15 to 255')
+    await expect(nfse.cancel('inv-1', 'curto', SCOPE)).rejects.toThrow(
+      '15 to 255',
+    )
   })
 
   it('reports provider errors and checks the api key', async () => {
@@ -207,15 +232,15 @@ describe('NotaasIssuer', () => {
       { status: 500, text: 'oops' },
     )
     const nfse = issuer(scripted)
-    expect(await nfse.check()).toEqual({ ok: true, message: null })
-    expect(await nfse.check()).toEqual({
+    expect(await nfse.check(SCOPE)).toEqual({ ok: true, message: null })
+    expect(await nfse.check(SCOPE)).toEqual({
       ok: false,
       message: 'Notaas check failed: Notaas answered 401: invalid_key',
     })
-    const down = (await nfse.check()).message
+    const down = (await nfse.check(SCOPE)).message
     expect(down).toContain('Notaas answered 500: 40-byte body')
     expect(down).not.toContain('11144477735')
-    expect((await nfse.check()).message).toContain('4-byte body')
+    expect((await nfse.check(SCOPE)).message).toContain('4-byte body')
   })
 })
 
@@ -227,18 +252,20 @@ describe('NotaasIssuer documents', () => {
       .on('GET', 'https://cdn.test/inv-1.xml', { text: '<nfse/>' })
       .on('GET', 'https://cdn.test/gone.pdf', { status: 404 })
     const nfse = issuer(scripted)
-    expect(await nfse.download(`${NOTAAS_URL}/invoices/inv-1/pdf`)).toEqual(pdf)
+    expect(
+      await nfse.download(`${NOTAAS_URL}/invoices/inv-1/pdf`, SCOPE),
+    ).toEqual(pdf)
     expect(
       scripted.last('GET', `${NOTAAS_URL}/invoices/inv-1/pdf`).headers,
     ).toEqual({ 'x-api-key': 'nk' })
-    const xml = await nfse.download('https://cdn.test/inv-1.xml')
+    const xml = await nfse.download('https://cdn.test/inv-1.xml', SCOPE)
     expect(new TextDecoder().decode(xml)).toBe('<nfse/>')
     expect(scripted.last('GET', 'https://cdn.test/inv-1.xml').headers).toEqual(
       {},
     )
-    await expect(nfse.download('https://cdn.test/gone.pdf')).rejects.toThrow(
-      'Notaas answered 404: download refused',
-    )
+    await expect(
+      nfse.download('https://cdn.test/gone.pdf', SCOPE),
+    ).rejects.toThrow('Notaas answered 404: download refused')
   })
 })
 

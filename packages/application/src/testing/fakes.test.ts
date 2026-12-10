@@ -348,11 +348,14 @@ describe('provider fakes', () => {
       competence: '2026-10',
       clientCountry: 'BR',
     }
+    const scope = { tenantId: 't', entityId: 'e' }
     const issued = await issuer.issue(draft, 'k1')
     expect(await issuer.issue(draft, 'k1')).toBe(issued)
-    expect((await issuer.cancel('k1', 'mistake')).status).toBe('CANCELLED')
-    await expect(issuer.get('nope')).rejects.toThrow('was not issued')
-    expect(await issuer.check()).toEqual({ ok: true, message: null })
+    expect((await issuer.cancel('k1', 'mistake', scope)).status).toBe(
+      'CANCELLED',
+    )
+    await expect(issuer.get('nope', scope)).rejects.toThrow('was not issued')
+    expect(await issuer.check(scope)).toEqual({ ok: true, message: null })
   })
 
   it('notifies and seals secrets per context', async () => {
