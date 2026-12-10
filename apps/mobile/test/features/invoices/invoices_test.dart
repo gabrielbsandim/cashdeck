@@ -81,7 +81,9 @@ void main() {
       final setup = (await repository.setup() as Ok<IssuerSetup>).value;
 
       expect(setup.certificateExpiresOn, const CalendarDate(2026, 11, 14));
-      expect(setup.props, hasLength(6));
+      expect(setup.props, hasLength(8));
+      expect(setup.cityCode, '4205407');
+      expect(setup.cTribNac, '010701');
       expect(FakeIssuerRepository.codes.first.props, [
         '1.07',
         'Suporte técnico em TI',
@@ -158,10 +160,45 @@ void main() {
     expect(find.text(l10n.issuerSavedToast), findsOneWidget);
     await waitForToast(tester);
 
-    await tester.enterText(find.byType(TextField), '');
+    await tester.enterText(find.byType(TextField).first, '');
     await tester.tap(find.byKey(InvoiceIssuerSetupScreen.saveKey));
     await settle(tester);
     expect(find.text('municipalRegistration'), findsOneWidget);
+  });
+
+  testWidgets('shows both fiscal codes and saves what is typed', (
+    tester,
+  ) async {
+    final repository = FakeIssuerRepository(
+      FixedClock(testNow),
+      latency: Duration.zero,
+    );
+    await pumpRoute(
+      tester,
+      AppRoutes.invoiceIssuer,
+      overrides: [issuerRepositoryProvider.overrideWithValue(repository)],
+    );
+    final cityCode = find.byKey(const Key('issuer-city-code'));
+    final cTribNac = find.byKey(const Key('issuer-ctrib-nac'));
+    await tester.ensureVisible(cityCode);
+    expect(
+      find.descendant(of: cityCode, matching: find.text('4205407')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: cTribNac, matching: find.text('010701')),
+      findsOneWidget,
+    );
+
+    await tester.enterText(cityCode, '3550308');
+    await tester.enterText(cTribNac, '010702');
+    await tester.ensureVisible(find.byKey(InvoiceIssuerSetupScreen.saveKey));
+    await tester.tap(find.byKey(InvoiceIssuerSetupScreen.saveKey));
+    await settle(tester);
+
+    final saved = (await repository.setup() as Ok<IssuerSetup>).value;
+    expect(saved.cityCode, '3550308');
+    expect(saved.cTribNac, '010702');
   });
 
   testWidgets('a valid certificate asks for nothing', (tester) async {

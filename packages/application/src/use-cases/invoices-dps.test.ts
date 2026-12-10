@@ -14,6 +14,7 @@ import {
   makeInvoiceReceipt,
   makeIssueInvoice,
 } from '@/use-cases/invoices'
+import { makePayroll } from '@/use-cases/payroll'
 
 const client = {
   id: 'client',
@@ -57,7 +58,23 @@ function scriptedIssuer(
   return { issuer, seen, state, deps: { ...deps, issuer: issuer as never } }
 }
 
+async function completeProfile(deps: ReturnType<typeof fullDeps>) {
+  await deps.documents.put(TENANT, ISSUER_COLLECTION, 'pj', {
+    kind: 'NATIONAL',
+    city: 'Cidade Exemplo',
+    municipalRegistration: '12345',
+    serviceCode: '01.07',
+    cityCode: '4205407',
+    cTribNac: '010701',
+    certificateName: null,
+    certificateExpiresOn: null,
+    certificateFingerprint: null,
+  })
+  await makePayroll(deps).declare(TENANT, { annex: 'III' })
+}
+
 async function draftsIn(deps: ReturnType<typeof fullDeps>, ...ids: string[]) {
+  await completeProfile(deps)
   await deps.invoices.saveClient(client)
   for (const id of ids) {
     await deps.invoices.save(invoice({ id, status: 'DRAFT' }))
@@ -223,15 +240,7 @@ describe('invoicing an income through a DPS issuer', () => {
         description: 'Client Example',
       }),
     )
-    await base.documents.put(TENANT, ISSUER_COLLECTION, 'pj', {
-      kind: 'NATIONAL',
-      city: 'São Paulo',
-      municipalRegistration: '12345',
-      serviceCode: '01.01',
-      certificateName: null,
-      certificateExpiresOn: null,
-      certificateFingerprint: null,
-    })
+    await completeProfile(base)
     return { base, ...scriptedIssuer(base, 'DPS') }
   }
 
