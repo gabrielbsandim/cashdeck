@@ -143,6 +143,8 @@ final JsonMap _issuer = {
   'certificateExpiresOn': null,
   'certificateState': null,
   'municipalRegistration': '123',
+  'cityCode': '4205407',
+  'cTribNac': '010701',
   'serviceCode': {'code': '01.07', 'description': 'Suporte'},
 };
 
@@ -942,7 +944,11 @@ void main() {
         'city': 'Cidade Exemplo',
         'municipalRegistration': '123',
         'serviceCode': '01.07',
+        'cityCode': '4205407',
+        'cTribNac': '010701',
       });
+      expect(setup.cityCode, '4205407');
+      expect(setup.cTribNac, '010701');
       expect(
         _ok(await repository.emitTest(setup)).elapsed,
         const Duration(milliseconds: 1200),
@@ -957,6 +963,29 @@ void main() {
       expect(uploaded.certificateExpiresOn, const CalendarDate(2027, 10, 8));
       expect(_sent(dio, 4)['expiresOn'], '2027-10-08');
       expect(_sent(dio, 4)['password'], 'senha');
+    });
+
+    test('reads missing fiscal codes as empty and does not send them', () async {
+      final dio = _api({
+        'GET /api/v1/invoices/issuer': {
+          ..._issuer,
+          'cityCode': null,
+          'cTribNac': null,
+        },
+        'PUT /api/v1/invoices/issuer': _issuer,
+      });
+      final repository = ApiIssuerRepository(dio);
+
+      final setup = _ok(await repository.setup());
+      expect(setup.cityCode, '');
+      expect(setup.cTribNac, '');
+      await repository.save(setup);
+      expect(_sent(dio, 1), {
+        'kind': 'MUNICIPAL',
+        'city': 'Cidade Exemplo',
+        'municipalRegistration': '123',
+        'serviceCode': '01.07',
+      });
     });
 
     test('no issuer saved yet reads as blank', () async {
