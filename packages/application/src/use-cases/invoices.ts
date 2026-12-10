@@ -394,6 +394,13 @@ export function makeIssueInvoice(
   ): Promise<Invoice> {
     const loaded = await draftToIssue(deps, tenantId, invoiceId)
     const byDps = deps.issuer.numbering === 'DPS'
+    // A DPS reserved under the Sefin may already be there; sending the draft
+    // through an issuer that numbers by itself could issue it twice.
+    if (!byDps && loaded.dps) {
+      throw new ValidationError(
+        'This draft already holds a DPS number; issue it with the national issuer.',
+      )
+    }
     if (byDps) {
       // Refuse before reserving: a draft holding a DPS number is locked. What
       // changes before the reservation is checked again below, after it.
