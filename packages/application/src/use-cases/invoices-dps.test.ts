@@ -163,6 +163,37 @@ describe('editing a draft with a DPS reservation', () => {
     })
   })
 
+  it('refuses an edit that read the draft before an approve reserved its number', async () => {
+    const base = fullDeps()
+    await draftsIn(base, 'a')
+    const { deps, seen, state } = scriptedIssuer(base, 'DPS')
+    const findClient = base.invoices.findClient.bind(base.invoices)
+    const held: { release?: () => void } = {}
+    base.invoices.findClient = async (tenantId, id) => {
+      await new Promise<void>(resolve => {
+        held.release = resolve
+      })
+      return findClient(tenantId, id)
+    }
+    const edit = makeInvoiceDrafts(base).update(TENANT, 'a', {
+      amountCents: 5,
+    })
+    await Promise.resolve()
+    base.invoices.findClient = findClient
+    state.fail = true
+    await expect(makeIssueInvoice(deps)(TENANT, 'a')).rejects.toThrow(
+      'sefin unavailable',
+    )
+    held.release?.()
+    await expect(edit).rejects.toBeInstanceOf(ValidationError)
+    state.fail = false
+    await makeIssueInvoice(deps)(TENANT, 'a')
+    expect(seen.map(s => [s.draft.dps?.number, s.draft.amountCents])).toEqual([
+      [1, 100000],
+      [1, 100000],
+    ])
+  })
+
   it('still edits a draft that has no reservation', async () => {
     const deps = fullDeps()
     await draftsIn(deps, 'a', 'b')

@@ -248,6 +248,8 @@ export interface InvoiceRepository {
     name: string,
   ): Promise<InvoiceClient | null>
   saveClient(client: InvoiceClient): Promise<void>
+  // Writes the content only while the row is a DRAFT with no DPS number.
+  saveDraft(invoice: Invoice): Promise<boolean>
   // Returns the invoice's reservation when it has one; save never writes it.
   reserveDpsNumber(
     tenantId: string,

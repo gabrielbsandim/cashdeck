@@ -298,6 +298,15 @@ export class InMemoryInvoiceRepository
     })
   }
 
+  async saveDraft(invoice: Invoice): Promise<boolean> {
+    const stored = this.rows.get(key(invoice.tenantId, invoice.id))
+    if (stored?.status !== 'DRAFT' || stored.dps) {
+      return false
+    }
+    await this.save(invoice)
+    return true
+  }
+
   async reserveDpsNumber(
     tenantId: string,
     invoiceId: string,

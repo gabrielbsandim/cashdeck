@@ -255,6 +255,21 @@ export function makeListInvoices(deps: Pick<Deps, 'entities' | 'invoices'>) {
   }
 }
 
+async function draftToIssue(
+  deps: Pick<Deps, 'invoices'>,
+  tenantId: string,
+  invoiceId: string,
+): Promise<Invoice> {
+  const invoice = required(
+    await deps.invoices.findById(tenantId, invoiceId),
+    'Invoice',
+  )
+  if (invoice.status !== 'DRAFT') {
+    throw new ValidationError('Only a draft invoice can be issued.')
+  }
+  return invoice
+}
+
 export function makeIssueInvoice(
   deps: Pick<
     Deps,
@@ -267,13 +282,13 @@ export function makeIssueInvoice(
     tenantId: string,
     invoiceId: string,
   ): Promise<Invoice> {
-    const invoice = required(
-      await deps.invoices.findById(tenantId, invoiceId),
-      'Invoice',
-    )
-    if (invoice.status !== 'DRAFT') {
-      throw new ValidationError('Only a draft invoice can be issued.')
-    }
+    const loaded = await draftToIssue(deps, tenantId, invoiceId)
+    const dps =
+      deps.issuer.numbering === 'DPS'
+        ? await deps.invoices.reserveDpsNumber(tenantId, loaded.id, DPS_SERIES)
+        : null
+    // Read again: an edit that landed before the reservation is what goes out.
+    const invoice = dps ? await draftToIssue(deps, tenantId, invoiceId) : loaded
     const client = required(
       await deps.invoices.findClient(tenantId, invoice.clientId),
       'Invoice client',
@@ -281,10 +296,6 @@ export function makeIssueInvoice(
     const quote = invoice.isExport
       ? null
       : await issQuote(deps, tenantId, invoice.entityId, invoice.competence)
-    const dps =
-      deps.issuer.numbering === 'DPS'
-        ? await deps.invoices.reserveDpsNumber(tenantId, invoice.id, DPS_SERIES)
-        : null
     const issued = await deps.issuer.issue(
       {
         tenantId,

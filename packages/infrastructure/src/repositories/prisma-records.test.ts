@@ -465,6 +465,24 @@ describe('invoices', () => {
     })
   })
 
+  it('saves a draft only where it is still an unreserved draft', async () => {
+    const { db, repos } = mockClient()
+    db.invoice.updateMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 })
+    expect(await repos.invoices.saveDraft(invoice)).toBe(true)
+    expect(await repos.invoices.saveDraft(invoice)).toBe(false)
+    const call = db.invoice.updateMany.mock.calls[0]?.[0]
+    expect(call.where).toEqual({
+      id: 'i1',
+      tenantId: TENANT,
+      status: 'DRAFT',
+      dpsNumber: null,
+    })
+    expect(call.data).not.toHaveProperty('id')
+    expect(call.data).not.toHaveProperty('dpsNumber')
+  })
+
   it('saves, finds, pages and lists invoices and clients', async () => {
     const { db, repos } = mockClient()
     await repos.invoices.save(invoice)
