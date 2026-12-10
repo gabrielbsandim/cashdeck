@@ -16,6 +16,12 @@ import {
 } from '@/use-cases/invoices'
 import { makePayroll } from '@/use-cases/payroll'
 
+const EXPECTED = {
+  serviceCode: '01.01',
+  competence: '2026-09',
+  isExport: false,
+}
+
 const client = {
   id: 'client',
   tenantId: TENANT,
@@ -145,7 +151,8 @@ describe('issuing with a DPS issuer', () => {
     expect(seen).toHaveLength(0)
     await base.invoices.save(invoice({ id: 'next', status: 'DRAFT' }))
     expect(
-      (await base.invoices.reserveDpsNumber(TENANT, 'next', '1')).number,
+      (await base.invoices.reserveDpsNumber(TENANT, 'next', '1', EXPECTED))
+        ?.number,
     ).toBe(1)
   })
 })
@@ -160,7 +167,8 @@ describe('issuing with an issuer that numbers by itself', () => {
     expect(seen[0]?.storedDps ?? null).toBeNull()
     expect(issued.dps).toBeNull()
     expect(
-      (await base.invoices.reserveDpsNumber(TENANT, 'b', '1')).number,
+      (await base.invoices.reserveDpsNumber(TENANT, 'b', '1', EXPECTED))
+        ?.number,
     ).toBe(1)
   })
 })
@@ -169,7 +177,7 @@ describe('editing a draft with a DPS reservation', () => {
   it('refuses the edit with a validation error and leaves the draft alone', async () => {
     const deps = fullDeps()
     await draftsIn(deps, 'a')
-    await deps.invoices.reserveDpsNumber(TENANT, 'a', '1')
+    await deps.invoices.reserveDpsNumber(TENANT, 'a', '1', EXPECTED)
     const drafts = makeInvoiceDrafts(deps)
     await expect(
       drafts.update(TENANT, 'a', { amountCents: 5 }),
@@ -220,7 +228,7 @@ describe('editing a draft with a DPS reservation', () => {
   it('still edits a draft that has no reservation', async () => {
     const deps = fullDeps()
     await draftsIn(deps, 'a', 'b')
-    await deps.invoices.reserveDpsNumber(TENANT, 'b', '1')
+    await deps.invoices.reserveDpsNumber(TENANT, 'b', '1', EXPECTED)
     const edited = await makeInvoiceDrafts(deps).update(TENANT, 'a', {
       amountCents: 5,
     })

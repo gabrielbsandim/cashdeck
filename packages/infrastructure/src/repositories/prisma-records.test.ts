@@ -898,3 +898,37 @@ describe('recurrences', () => {
     expect(await repos.recurrences.findById(TENANT, 'x')).toBeNull()
   })
 })
+
+describe('the guarded DPS reservation statement', () => {
+  const expected = {
+    serviceCode: '01.07',
+    competence: '2026-10',
+    isExport: true,
+  }
+
+  async function statement() {
+    const queryRaw = vi.fn().mockResolvedValue([{ series: '1', number: 1 }])
+    const records = createPrismaRecords({
+      $queryRaw: queryRaw,
+    } as unknown as PrismaClient)
+    await records.invoices.reserveDpsNumber(TENANT, 'i1', '1', expected)
+    const [strings, ...values] = queryRaw.mock.calls[0] as [
+      readonly string[],
+      ...unknown[],
+    ]
+    return { queryRaw, sql: strings.join('?'), values }
+  }
+
+  it('runs as one statement that binds what the caller expected', async () => {
+    const { queryRaw, values } = await statement()
+    expect(queryRaw).toHaveBeenCalledTimes(1)
+    expect(values).toEqual(expect.arrayContaining(['01.07', '2026-10', true]))
+  })
+
+  it('compares the service code, the competence and the export flag', async () => {
+    const { sql } = await statement()
+    expect(sql).toMatch(/service_code\s*=/)
+    expect(sql).toMatch(/competence\s*=/)
+    expect(sql).toMatch(/is_export\s*=/)
+  })
+})
