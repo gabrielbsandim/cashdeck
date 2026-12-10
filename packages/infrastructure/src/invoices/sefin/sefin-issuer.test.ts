@@ -1245,3 +1245,26 @@ describe('defensive reads', () => {
     expect(sefin.calls).toHaveLength(0)
   })
 })
+
+describe('criterion 7: renderPdf', () => {
+  const bytesOf = (xml: string) => new TextEncoder().encode(xml)
+  const magic = (pdf: Uint8Array) => new TextDecoder().decode(pdf.slice(0, 4))
+
+  it('returns a PDF out of the stored xml and never calls the sefin', async () => {
+    const { issuer, sefin } = setup()
+    const pdf = await issuer.renderPdf!(bytesOf(nfseXml(KEY)), {
+      cancelled: false,
+    })
+    expect(magic(pdf)).toBe('%PDF')
+    expect(sefin.calls).toHaveLength(0)
+  })
+
+  it('returns a PDF for a cancelled invoice with no network call either', async () => {
+    const { issuer, sefin } = setup()
+    const pdf = await issuer.renderPdf!(bytesOf(nfseXml(KEY)), {
+      cancelled: true,
+    })
+    expect(magic(pdf)).toBe('%PDF')
+    expect(sefin.calls).toHaveLength(0)
+  })
+})

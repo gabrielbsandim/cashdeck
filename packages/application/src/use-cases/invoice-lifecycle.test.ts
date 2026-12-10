@@ -6,7 +6,9 @@ import {
   type IssuedInvoice,
   type IssuerScope,
 } from '@/ports/providers'
+import { type InvoiceFile } from '@/ports/records'
 import { fullDeps, invoice } from '@/testing/deps.test-helpers'
+import { FakeInvoiceIssuer } from '@/testing/providers'
 import { TENANT } from '@/testing/scenario.test-helpers'
 import { makeInvoiceLifecycle } from '@/use-cases/invoice-lifecycle'
 import { makeIssueInvoice } from '@/use-cases/invoices'
@@ -555,5 +557,144 @@ describe('criterion 5: an unknown issuer id falls back to the selected issuer', 
     const file = await lifecycle.file(TENANT, 'a', 'PDF')
     expect(text(file.bytes)).toBe('sefin:https://x.test/a.pdf')
     expect(sefin.calls).toEqual(['download'])
+  })
+})
+
+describe('the DANFSe of an invoice the issuer renders on demand', () => {
+  const XML_URL = 'https://sefin.test/nfse/key-1'
+  const STORED_XML = '<NFSe>stored</NFSe>'
+
+  function renderingSetup() {
+    const deps = fullDeps()
+    const issuer = new FakeInvoiceIssuer('DPS', { renders: true })
+    const saved: InvoiceFile[] = []
+    const saveFile = deps.invoices.saveFile.bind(deps.invoices)
+    deps.invoices.saveFile = async file => {
+      saved.push(file)
+      await saveFile(file)
+    }
+    return {
+      deps,
+      issuer,
+      saved,
+      lifecycle: makeInvoiceLifecycle({ ...deps, issuer }),
+    }
+  }
+
+  async function storeXml(deps: ReturnType<typeof fullDeps>, id: string) {
+    const bytes = new TextEncoder().encode(STORED_XML)
+    await deps.invoices.saveFile({
+      tenantId: TENANT,
+      invoiceId: id,
+      kind: 'XML',
+      fileName: `nfse-${id}.xml`,
+      mimeType: 'application/xml',
+      size: bytes.length,
+      bytes,
+      createdAt: new Date('2026-12-10T12:00:00.000Z'),
+    })
+  }
+
+  it('criterion 1: renders the stored XML as a PDF and stores no PDF', async () => {
+    const { deps, issuer, saved, lifecycle } = renderingSetup()
+    await deps.invoices.save(invoice({ id: 'a', number: '7', xmlUrl: XML_URL }))
+    await storeXml(deps, 'a')
+    const pdf = await lifecycle.file(TENANT, 'a', 'PDF')
+    expect(pdf.mimeType).toBe('application/pdf')
+    expect(text(pdf.bytes).startsWith('%PDF')).toBe(true)
+    expect(issuer.rendered).toEqual([{ xml: STORED_XML, cancelled: false }])
+    expect(saved.filter(file => file.kind === 'PDF')).toEqual([])
+    expect(await deps.invoices.findFile(TENANT, 'a', 'PDF')).toBeNull()
+  })
+
+  it('criterion 1: renders again on every request, never from a stored copy', async () => {
+    const { deps, issuer, lifecycle } = renderingSetup()
+    await deps.invoices.save(invoice({ id: 'a', xmlUrl: XML_URL }))
+    await storeXml(deps, 'a')
+    await lifecycle.file(TENANT, 'a', 'PDF')
+    await lifecycle.file(TENANT, 'a', 'PDF')
+    expect(issuer.rendered).toHaveLength(2)
+  })
+
+  it('criterion 2: downloads the XML when none is stored, saves it and renders it', async () => {
+    const { deps, issuer, saved, lifecycle } = renderingSetup()
+    await deps.invoices.save(invoice({ id: 'a', xmlUrl: XML_URL }))
+    const pdf = await lifecycle.file(TENANT, 'a', 'PDF')
+    expect(text(pdf.bytes).startsWith('%PDF')).toBe(true)
+    expect(issuer.rendered).toEqual([
+      { xml: `document:${XML_URL}`, cancelled: false },
+    ])
+    expect(saved.map(file => file.kind)).toEqual(['XML'])
+    const stored = await deps.invoices.findFile(TENANT, 'a', 'XML')
+    expect(text(stored?.bytes as Uint8Array)).toBe(`document:${XML_URL}`)
+  })
+
+  it('criterion 2: a failed XML download fails the request', async () => {
+    const { deps, issuer, lifecycle } = renderingSetup()
+    issuer.download = async () => {
+      throw new Error('offline')
+    }
+    await deps.invoices.save(invoice({ id: 'a', xmlUrl: XML_URL }))
+    await expect(lifecycle.file(TENANT, 'a', 'PDF')).rejects.toThrow('offline')
+    expect(issuer.rendered).toEqual([])
+  })
+
+  it('criterion 2: an invoice with no stored XML and no XML url is not found', async () => {
+    const { deps, lifecycle } = renderingSetup()
+    await deps.invoices.save(invoice({ id: 'a' }))
+    await expect(lifecycle.file(TENANT, 'a', 'PDF')).rejects.toThrow(
+      NotFoundError,
+    )
+  })
+
+  it('criterion 3: a cancelled invoice is rendered with the cancelled mark', async () => {
+    const { deps, issuer, lifecycle } = renderingSetup()
+    await deps.invoices.save(
+      invoice({ id: 'a', status: 'CANCELLED', xmlUrl: XML_URL }),
+    )
+    await storeXml(deps, 'a')
+    await lifecycle.file(TENANT, 'a', 'PDF')
+    expect(issuer.rendered).toEqual([{ xml: STORED_XML, cancelled: true }])
+  })
+
+  it('criterion 3: a cancelled invoice without a stored XML fetches it and does not save it', async () => {
+    const { deps, issuer, saved, lifecycle } = renderingSetup()
+    await deps.invoices.save(
+      invoice({ id: 'a', status: 'CANCELLED', xmlUrl: XML_URL }),
+    )
+    const pdf = await lifecycle.file(TENANT, 'a', 'PDF')
+    expect(text(pdf.bytes).startsWith('%PDF')).toBe(true)
+    expect(issuer.rendered).toEqual([
+      { xml: `document:${XML_URL}`, cancelled: true },
+    ])
+    expect(saved).toEqual([])
+    expect(await deps.invoices.findFile(TENANT, 'a', 'XML')).toBeNull()
+  })
+
+  it('criterion 4: an issuer that cannot render and an invoice with no pdfUrl is not found', async () => {
+    const { deps, lifecycle } = setup()
+    await deps.invoices.save(invoice({ id: 'a', xmlUrl: XML_URL }))
+    await expect(lifecycle.file(TENANT, 'a', 'PDF')).rejects.toThrow(
+      NotFoundError,
+    )
+  })
+
+  it('criterion 4: an invoice with a pdfUrl keeps the download path, rendering nothing', async () => {
+    const { deps, issuer, saved, lifecycle } = renderingSetup()
+    const pdfUrl = 'https://notaas.test/a.pdf'
+    await deps.invoices.save(invoice({ id: 'a', pdfUrl, xmlUrl: XML_URL }))
+    const pdf = await lifecycle.file(TENANT, 'a', 'PDF')
+    expect(text(pdf.bytes)).toBe(`document:${pdfUrl}`)
+    expect(issuer.rendered).toEqual([])
+    expect(saved.map(file => file.kind)).toEqual(['PDF'])
+  })
+
+  it('criterion 5: storeFiles for an invoice with no pdfUrl stores the XML only', async () => {
+    const { deps, saved, lifecycle } = renderingSetup()
+    const sefin = invoice({ id: 'a', xmlUrl: XML_URL })
+    await deps.invoices.save(sefin)
+    expect(await lifecycle.storeFiles(sefin)).toBe(1)
+    expect(saved.map(file => file.kind)).toEqual(['XML'])
+    expect(await deps.invoices.findFile(TENANT, 'a', 'PDF')).toBeNull()
   })
 })
