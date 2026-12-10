@@ -143,8 +143,8 @@ export class SefinClient {
           },
         )
       } catch {
-        // Thrown before any byte left, by a key or certificate node cannot load.
-        fail('unreachable', 'could not load the client certificate')
+        // Thrown before any byte left: a key, certificate or path node refuses.
+        fail('unreachable', 'could not build the request')
         return
       }
       req.on('timeout', () => {
