@@ -441,7 +441,32 @@ function Field(props: { label: string; value: string; strong?: boolean }) {
 // schema and a default namespace, so tags are read without a prefix.
 function readTag(xml: string, name: string): string | null {
   const match = new RegExp(`<${name}>([^<]*)</${name}>`).exec(xml)
-  return match?.[1]?.trim() || null
+  const text = match?.[1]?.trim()
+  return text ? decodeXml(text) : null
+}
+
+const ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+}
+
+// Text in the serialized NFS-e keeps its entities; names like "A &amp; B" are common.
+function decodeXml(text: string): string {
+  return text.replace(
+    /&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi,
+    (entity, hex?: string, decimal?: string, name?: string) => {
+      if (hex) {
+        return String.fromCodePoint(parseInt(hex, 16))
+      }
+      if (decimal) {
+        return String.fromCodePoint(Number(decimal))
+      }
+      return ENTITIES[name ?? ''] ?? entity
+    },
+  )
 }
 
 // The NFS-e's own valores: vBC also names the IBS/CBS base and the DPS one,
