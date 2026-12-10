@@ -222,9 +222,11 @@ export class SefinNacionalIssuer implements InvoiceIssuer {
     response: SefinResponse,
   ): Promise<IssuedInvoice> {
     const rejection = rejectionFrom(readRejections(response.body))
-    if ((await this.presence(session, id)) === 'found') {
-      return this.byDps(session, id)
-    }
+    const presence = await this.presence(session, id)
+    if (presence === 'found') return this.byDps(session, id)
+    // A refusal the HEAD cannot confirm may be a DPS the Sefin kept; REJECTED
+    // would invite a second NFS-e under a new number.
+    if (presence === 'unknown') return { ...processing(id), rejection }
     return {
       externalId: id,
       number: null,
@@ -353,8 +355,8 @@ export class SefinNacionalIssuer implements InvoiceIssuer {
     }
   }
 
-  // The resolver falls back to a tenant-wide or env certificate, so callers
-  // compare its CNPJ before using it.
+  // The resolver falls back to a tenant-wide or env certificate; issue and
+  // cancel compare its CNPJ before they send anything.
   private async certificate(scope: IssuerScope): Promise<ParsedCertificate> {
     const stored = await this.deps.credentials.get(CERTIFICATE, scope)
     if (!stored) throw new ProviderNotConfiguredError(PROVIDER)
