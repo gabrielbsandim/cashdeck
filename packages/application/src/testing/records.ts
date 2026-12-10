@@ -25,6 +25,7 @@ import {
   type InstitutionRepository,
   type InternalTransfer,
   type DpsNumber,
+  type DpsReservationGuard,
   type Invoice,
   type InvoiceClient,
   type InvoiceFile,
@@ -311,13 +312,21 @@ export class InMemoryInvoiceRepository
     tenantId: string,
     invoiceId: string,
     series: string,
-  ): Promise<DpsNumber> {
+    expected: DpsReservationGuard,
+  ): Promise<DpsNumber | null> {
     const invoice = this.rows.get(key(tenantId, invoiceId))
     if (!invoice) {
       throw new NotFoundError('Invoice')
     }
     if (invoice.dps) {
       return invoice.dps
+    }
+    const unchanged =
+      invoice.serviceCode === expected.serviceCode &&
+      invoice.competence === expected.competence &&
+      invoice.isExport === expected.isExport
+    if (!unchanged) {
+      return null
     }
     const sequence = `${tenantId}:${invoice.entityId}:${series}`
     const number = this.sequences.get(sequence) ?? 1

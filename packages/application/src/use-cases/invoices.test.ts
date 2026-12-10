@@ -161,7 +161,7 @@ describe('issuer setup', () => {
     const check = vi.fn(async () => ({ ok: true, message: null }))
     const probe = { ...deps.issuer, id: 'fake', check }
     await expect(
-      makeTestIssuer({ ...deps, issuer: probe as never })(TENANT),
+      makeTestIssuer({ ...deps, issuer: probe as never })('tenant-without-pj'),
     ).rejects.toThrow(NotFoundError)
     expect(check).not.toHaveBeenCalled()
   })

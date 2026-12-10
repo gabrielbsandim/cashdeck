@@ -275,7 +275,7 @@ describe('the issuer scope of an invoice call', () => {
       }),
     )
     await lifecycle.refreshExternal(TENANT, 'ext-2')
-    expect(scopes.download.slice(1)).toEqual([
+    expect(scopes.download?.slice(1)).toEqual([
       { tenantId: TENANT, entityId: 'ent-other' },
       { tenantId: TENANT, entityId: 'ent-other' },
     ])

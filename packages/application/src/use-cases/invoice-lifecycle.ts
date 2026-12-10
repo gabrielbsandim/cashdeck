@@ -1,5 +1,5 @@
 import { ValidationError } from '@cashdeck/domain'
-import { type IssuedInvoice } from '@/ports/providers'
+import { type IssuedInvoice, type IssuerScope } from '@/ports/providers'
 import {
   INVOICE_FILE_KINDS,
   type Invoice,
@@ -43,6 +43,10 @@ const FILES: Record<
   },
 }
 
+function scopeOf(invoice: Invoice): IssuerScope {
+  return { tenantId: invoice.tenantId, entityId: invoice.entityId }
+}
+
 export function makeInvoiceLifecycle(deps: LifecycleDeps) {
   async function audit(
     invoice: Invoice,
@@ -67,7 +71,7 @@ export function makeInvoiceLifecycle(deps: LifecycleDeps) {
     if (invoice.status !== 'ISSUED' || !url) {
       return null
     }
-    const bytes = await deps.issuer.download(url)
+    const bytes = await deps.issuer.download(url, scopeOf(invoice))
     const file: InvoiceFile = {
       tenantId: invoice.tenantId,
       invoiceId: invoice.id,
@@ -105,6 +109,8 @@ export function makeInvoiceLifecycle(deps: LifecycleDeps) {
   ): Promise<Invoice> {
     const updated: Invoice = {
       ...invoice,
+      // A Sefin send answered late is stored by its DPS id until the access key.
+      externalId: issued.externalId,
       status: issued.status,
       number: issued.number ?? invoice.number,
       pdfUrl: issued.pdfUrl ?? invoice.pdfUrl,
@@ -132,7 +138,10 @@ export function makeInvoiceLifecycle(deps: LifecycleDeps) {
     if (!invoice.externalId) {
       return invoice
     }
-    return apply(invoice, await deps.issuer.get(invoice.externalId))
+    return apply(
+      invoice,
+      await deps.issuer.get(invoice.externalId, scopeOf(invoice)),
+    )
   }
 
   async function refreshExternal(
@@ -162,6 +171,7 @@ export function makeInvoiceLifecycle(deps: LifecycleDeps) {
     const issued = await deps.issuer.cancel(
       invoice.externalId as string,
       reason,
+      scopeOf(invoice),
     )
     return { ...invoice, status: issued.status }
   }

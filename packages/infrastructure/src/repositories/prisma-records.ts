@@ -9,6 +9,7 @@ import {
   type ConnectionRepository,
   type DocumentStore,
   type DpsNumber,
+  type DpsReservationGuard,
   type Institution,
   type InstitutionRepository,
   type InternalTransfer,
@@ -589,17 +590,24 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
     tenantId: string,
     invoiceId: string,
     series: string,
-  ): Promise<DpsNumber> {
-    const rows = await this.db.$queryRaw<DpsNumber[]>`
+    expected: DpsReservationGuard,
+  ): Promise<DpsNumber | null> {
+    const rows = await this.db.$queryRaw<
+      { series: string | null; number: number | null }[]
+    >`
       WITH target AS (
-        SELECT entity_id, dps_series, dps_number FROM invoices
+        SELECT entity_id, dps_series, dps_number,
+          service_code = ${expected.serviceCode}
+            AND competence = ${expected.competence}
+            AND is_export = ${expected.isExport} AS unchanged
+        FROM invoices
         WHERE tenant_id = ${tenantId} AND id = ${invoiceId}
         FOR UPDATE
       ),
       taken AS (
         INSERT INTO dps_sequences (tenant_id, entity_id, series, next_number)
         SELECT ${tenantId}, entity_id, ${series}, 2 FROM target
-        WHERE dps_number IS NULL
+        WHERE dps_number IS NULL AND unchanged
         ON CONFLICT (tenant_id, entity_id, series)
         DO UPDATE SET next_number = dps_sequences.next_number + 1
         RETURNING next_number - 1 AS number
@@ -613,10 +621,13 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
       SELECT series, number FROM written
       UNION ALL
       SELECT dps_series AS series, dps_number AS number FROM target
-      WHERE dps_number IS NOT NULL`
+      WHERE dps_number IS NOT NULL OR NOT unchanged`
     const [reserved] = rows
     if (!reserved) {
       throw new NotFoundError('Invoice')
+    }
+    if (reserved.series === null || reserved.number === null) {
+      return null
     }
     return { series: reserved.series, number: Number(reserved.number) }
   }
