@@ -5,6 +5,7 @@ import type { InvoiceDraft, IssuerFiscalProfile } from '@cashdeck/application'
 import { serializeCanonical } from '@/invoices/sefin/canonical-xml'
 import {
   dpsInputFrom,
+  layoutEnvironment,
   sefinIssuedAt,
   sefinPayload,
 } from '@/invoices/sefin/dps-draft'
@@ -442,5 +443,15 @@ describe('criterion 11: sefinPayload', () => {
       Buffer.from(sefinPayload(xml).dpsXmlGZipB64, 'base64'),
     ).toString('utf8')
     expect(verifyEnvelopedSignature(raw, 'infDPS')).toBe(true)
+  })
+})
+
+describe('layoutEnvironment (criterion 15)', () => {
+  it('maps production to production', () => {
+    expect(layoutEnvironment('production')).toBe('production')
+  })
+
+  it('maps restricted to homologation', () => {
+    expect(layoutEnvironment('restricted')).toBe('homologation')
   })
 })

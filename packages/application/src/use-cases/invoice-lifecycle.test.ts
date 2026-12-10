@@ -104,6 +104,54 @@ describe('invoice lifecycle', () => {
     expect(await lifecycle.refreshExternal(TENANT, 'unknown')).toBeNull()
   })
 
+  it('criterion 16: audits the Sefin rejection on a status change to REJECTED', async () => {
+    const { deps, lifecycle } = setup()
+    const rejection = { code: 'E0314', message: 'E0314: Invalid amount' }
+    deps.issuer.issued.set(
+      'ext-1',
+      issued({
+        status: 'REJECTED',
+        number: null,
+        pdfUrl: null,
+        xmlUrl: null,
+        rejection,
+      }),
+    )
+    await deps.invoices.save(
+      invoice({ id: 'a', status: 'PROCESSING', externalId: 'ext-1' }),
+    )
+    await lifecycle.poll(TENANT)
+    expect(deps.audit.events).toHaveLength(1)
+    expect(deps.audit.events[0]).toMatchObject({
+      action: 'invoice.status',
+      result: 'REJECTED',
+      details: { from: 'PROCESSING', externalId: 'ext-1', rejection },
+    })
+  })
+
+  it('criterion 16: a status change without a rejection leaves no rejection key', async () => {
+    const { deps, lifecycle } = setup()
+    deps.issuer.issued.set('ext-1', issued())
+    await deps.invoices.save(
+      invoice({ id: 'a', status: 'PROCESSING', externalId: 'ext-1' }),
+    )
+    await lifecycle.poll(TENANT)
+    expect(deps.audit.events[0]?.details).toEqual({
+      from: 'PROCESSING',
+      externalId: 'ext-1',
+    })
+  })
+
+  it('criterion 16: a null rejection leaves no rejection key either', async () => {
+    const { deps, lifecycle } = setup()
+    deps.issuer.issued.set('ext-1', issued({ rejection: null }))
+    await deps.invoices.save(
+      invoice({ id: 'a', status: 'PROCESSING', externalId: 'ext-1' }),
+    )
+    await lifecycle.poll(TENANT)
+    expect(deps.audit.events[0]?.details).not.toHaveProperty('rejection')
+  })
+
   it('keeps going when a document download fails', async () => {
     const { deps, lifecycle } = setup()
     deps.issuer.download = async () => {

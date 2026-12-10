@@ -2,6 +2,7 @@ import { gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import {
   hasCancellationEvent,
+  readDpsAnswer,
   readNfse,
   readRejections,
 } from '@/invoices/sefin/sefin-response'
@@ -201,5 +202,42 @@ describe('hasCancellationEvent (criterion 7)', () => {
       eventos: [{ arquivoXml: pack('<evento><e1011019/></evento>') }],
     })
     expect(hasCancellationEvent(body)).toBe(false)
+  })
+})
+
+describe('readDpsAnswer (criterion 15)', () => {
+  it('reads the NFS-e envelope into the key and the nota', () => {
+    const body = JSON.stringify({
+      chaveAcesso: ACCESS_KEY,
+      nfseXmlGZipB64: pack(NFSE_XML),
+    })
+    expect(readDpsAnswer(body)).toEqual({
+      accessKey: ACCESS_KEY,
+      nfse: { accessKey: ACCESS_KEY, number: '123', xml: NFSE_XML },
+    })
+  })
+
+  it('reads an answer that carries only the access key', () => {
+    const body = JSON.stringify({ chaveAcesso: ACCESS_KEY })
+    expect(readDpsAnswer(body)).toEqual({ accessKey: ACCESS_KEY, nfse: null })
+  })
+
+  it('reads an object with neither as no key and no nota', () => {
+    expect(readDpsAnswer('{}')).toEqual({ accessKey: null, nfse: null })
+  })
+
+  it.each(['', 'not json', '[]', '"text"', 'null', '42'])(
+    'throws on a body that is not a JSON object (%j)',
+    body => {
+      expect(readDpsAnswer).toBeTypeOf('function')
+      expect(throwsOf(() => readDpsAnswer(body))).toBeInstanceOf(Error)
+    },
+  )
+
+  it('does not echo the body when it throws', () => {
+    const body = `<html>${BODY_MARKER}</html>`
+    expect(readDpsAnswer).toBeTypeOf('function')
+    expect(throwsOf(() => readDpsAnswer(body))).toBeInstanceOf(Error)
+    expect(messageOf(() => readDpsAnswer(body))).not.toContain(BODY_MARKER)
   })
 })

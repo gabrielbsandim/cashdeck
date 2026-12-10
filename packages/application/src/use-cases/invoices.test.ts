@@ -217,6 +217,54 @@ describe('invoices', () => {
     await expect(issue(TENANT, 'orphan')).rejects.toThrow(NotFoundError)
   })
 
+  it('criterion 16: audits the Sefin rejection of an issue', async () => {
+    const deps = fullDeps()
+    await deps.invoices.saveClient(client)
+    await deps.invoices.save(invoice({ id: 'd', status: 'DRAFT' }))
+    const rejection = { code: 'E0314', message: 'E0314: Invalid amount' }
+    deps.issuer.issued.set('invoice:d', {
+      externalId: 'DPS-1',
+      number: null,
+      status: 'REJECTED',
+      pdfUrl: null,
+      xmlUrl: null,
+      rejection,
+    })
+    await makeIssueInvoice(deps)(TENANT, 'd')
+    expect(deps.audit.events.at(-1)).toMatchObject({
+      action: 'invoice.issue',
+      result: 'REJECTED',
+      details: { externalId: 'DPS-1', issuer: 'fake', rejection },
+    })
+  })
+
+  it('criterion 16: an issue without a rejection leaves no rejection key', async () => {
+    const deps = fullDeps()
+    await deps.invoices.saveClient(client)
+    await deps.invoices.save(invoice({ id: 'd', status: 'DRAFT' }))
+    await makeIssueInvoice(deps)(TENANT, 'd')
+    expect(deps.audit.events.at(-1)?.details).toEqual({
+      externalId: 'invoice:d',
+      issuer: 'fake',
+    })
+  })
+
+  it('criterion 16: a null rejection leaves no rejection key either', async () => {
+    const deps = fullDeps()
+    await deps.invoices.saveClient(client)
+    await deps.invoices.save(invoice({ id: 'd', status: 'DRAFT' }))
+    deps.issuer.issued.set('invoice:d', {
+      externalId: 'invoice:d',
+      number: '1',
+      status: 'ISSUED',
+      pdfUrl: null,
+      xmlUrl: null,
+      rejection: null,
+    })
+    await makeIssueInvoice(deps)(TENANT, 'd')
+    expect(deps.audit.events.at(-1)?.details).not.toHaveProperty('rejection')
+  })
+
   it('invoices a company income for its payer', async () => {
     const deps = fullDeps()
     await deps.accounts.save(account({ id: 'op' }))
