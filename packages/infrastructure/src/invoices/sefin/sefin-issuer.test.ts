@@ -520,14 +520,24 @@ describe('criterion 5: issue is rejected by the Sefin', () => {
     expect(issued).toMatchObject({ status: 'ISSUED', externalId: KEY })
   })
 
-  it('answers REJECTED when the confirming HEAD itself fails', async () => {
-    const { issuer, sefin } = setup()
-    sefin
-      .on(HEAD_DPS, res(404), transport('timeout'))
-      .on(POST_NFSE, res(400, body))
-    const issued = await issuer.issue(draft(), 'invoice:1')
-    expect(issued).toMatchObject({ status: 'REJECTED', externalId: DPS_ID })
-  })
+  it.each([
+    ['a transport failure', transport('timeout')],
+    ['a 500', res(500)],
+  ])(
+    'answers PROCESSING with the reason when the confirming HEAD fails with %s',
+    async (_name, answer) => {
+      const { issuer, sefin } = setup()
+      sefin.on(HEAD_DPS, res(404), answer).on(POST_NFSE, res(400, body))
+      const issued = await issuer.issue(draft(), 'invoice:1')
+      expect(issued).toMatchObject({
+        status: 'PROCESSING',
+        externalId: DPS_ID,
+        number: null,
+        rejection: { code: 'E0314' },
+      })
+      expect(sefin.count(POST_NFSE)).toBe(1)
+    },
+  )
 
   it.each(['E1229', 'E0008'])(
     'ends %s as REJECTED, with no duplicate list',

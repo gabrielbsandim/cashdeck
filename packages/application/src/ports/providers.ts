@@ -264,7 +264,7 @@ export type IssuedInvoice = {
   status: 'PROCESSING' | 'ISSUED' | 'REJECTED' | 'CANCELLED'
   pdfUrl: string | null
   xmlUrl: string | null
-  // Why the authority refused it, so the user knows what to fix.
+  // Why the authority refused it, kept in the audit log.
   rejection?: InvoiceRejection | null
 }
 

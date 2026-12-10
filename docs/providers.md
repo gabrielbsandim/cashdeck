@@ -338,8 +338,8 @@ build it yet.
   issues twice. After a 4xx, a 5xx, a timeout or an unreadable 2xx it asks
   HEAD again: found is read through `GET /dps/{id}`, a 4xx not found ends
   `REJECTED` with the Sefin code and message in `rejection` (audited, and the
-  DPS number stays used), a lost answer the HEAD cannot settle stays
-  `PROCESSING` under the DPS id. `get` takes a DPS id (`GET /dps`, 404 stays
+  DPS number stays used), and a refusal or lost answer the HEAD cannot
+  settle stays `PROCESSING` under the DPS id. `get` takes a DPS id (`GET /dps`, 404 stays
   `PROCESSING`) or an access key (`GET /nfse`, then the ADN events say
   whether it is `CANCELLED`); any other id is refused. A failed or unsure
   cancellation event is checked against the ADN events before it throws.
