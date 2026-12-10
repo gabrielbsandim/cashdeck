@@ -65,7 +65,7 @@ The ports live in `packages/application/src/ports`. The main ones:
 | `ReserveFunder`                     | `ManualTopUpFunder` (the Asaas balance is topped up by hand)            |
 | `BillSource`                        | `GmailBillSource`, `C6DdaBillSource`                                    |
 | `PixLocationResolver`               | `JwsPixLocationResolver` for dynamic Pix codes                          |
-| `InvoiceIssuer`                     | `NotaasIssuer`                                                          |
+| `InvoiceIssuer`                     | `NotaasIssuer`, `SefinNacionalIssuer` (picked by `NFSE_ISSUER`)         |
 | `Notifier`                          | `FcmNotifier` (Firebase Cloud Messaging)                                |
 | `LlmProvider`                       | Vercel AI Gateway, Gemini direct, a fake                                |
 | `SecretVault`                       | `EnvelopeSecretVault` (AES-256-GCM, key from `CASHDECK_MASTER_KEY`)     |

@@ -27,6 +27,8 @@ import { CredentialResolver } from '@/credentials/credential-resolver'
 import { type MtlsFactory, BankClients } from '@/rails/bank-client'
 import { fetchTransport, type Transport } from '@/http/transport'
 import { NotaasIssuer } from '@/invoices/notaas-issuer'
+import { type SefinTarget } from '@/invoices/sefin/dps-draft'
+import { SefinNacionalIssuer } from '@/invoices/sefin/sefin-issuer'
 import { FipeVehiclePrices } from '@/market/fipe-vehicle-prices'
 import { PublicMarketData } from '@/market/public-market-data'
 import { type DeviceTokens, FcmNotifier } from '@/notify/fcm-notifier'
@@ -48,6 +50,8 @@ import { createWebhookReaders } from '@/webhooks/webhook-readers'
 
 // Credential name suffixes of each Pluggy account, the first one unsuffixed.
 const PLUGGY_LOGINS = ['', '_2']
+// verAplic of every DPS and event, at most 20 characters.
+const SEFIN_APP_VERSION = 'Cashdeck 0.1'
 
 export type CreateProvidersInput = {
   env: Record<string, string | undefined>
@@ -62,6 +66,9 @@ export type CreateProvidersInput = {
   onInvalidToken?: (tenantId: string, token: string) => Promise<void>
   darfDetails?: DarfDetailsLookup
   now?: () => Date
+  nfseIssuer?: 'notaas' | 'sefin'
+  sefinEnvironment?: SefinTarget
+  report?: (error: unknown, context: string) => void
 }
 
 export type Providers = {
@@ -74,6 +81,7 @@ export type Providers = {
   marketData: MarketData
   vehiclePrices: VehiclePrices
   invoiceIssuer: InvoiceIssuer
+  invoiceIssuers: InvoiceIssuer[]
   billSources: BillSource[]
   pixLocations: PixLocationResolver
   recipientDirectory: RecipientDirectory
@@ -106,6 +114,16 @@ export function createProviders(input: CreateProvidersInput): Providers {
     }),
     new C6EmpresasRail({ credentials, clients }),
   ]
+  const nfse = {
+    notaas: new NotaasIssuer({ credentials, transport, now }),
+    sefin: new SefinNacionalIssuer({
+      credentials,
+      environment: input.sefinEnvironment ?? 'restricted',
+      appVersion: SEFIN_APP_VERSION,
+      now,
+      report: input.report,
+    }),
+  }
   return {
     credentials,
     rails,
@@ -124,7 +142,8 @@ export function createProviders(input: CreateProvidersInput): Providers {
     preview: new PierreProvider({ credentials, transport }),
     marketData: new PublicMarketData({ transport }),
     vehiclePrices: new FipeVehiclePrices({ transport }),
-    invoiceIssuer: new NotaasIssuer({ credentials, transport, now }),
+    invoiceIssuer: nfse[input.nfseIssuer ?? 'notaas'],
+    invoiceIssuers: [nfse.notaas, nfse.sefin],
     billSources: [
       new GmailBillSource({
         credentials,

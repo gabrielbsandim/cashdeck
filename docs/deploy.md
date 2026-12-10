@@ -81,6 +81,7 @@ read from are in [providers.md](providers.md).
 | `C6_CLIENT_ID`, `C6_CLIENT_SECRET`, `C6_CERT`, `C6_KEY`, `C6_TOKEN_URL`, `C6_UPLOADER_NAME`, `C6_ENVIRONMENT` | no | Tenant-wide C6 fallback and DDA |
 | `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REDIRECT_URI` | for Gmail capture | Google OAuth client |
 | `NOTAAS_API_KEY`, `NOTAAS_WEBHOOK_SECRET`, `NOTAAS_ALIQUOTA_ISS`, `NOTAAS_LOCAL_PRESTACAO`, `NOTAAS_EXPORT_COUNTRY` | for invoices | NFS-e issuer |
+| `NFSE_ISSUER`, `SEFIN_ENVIRONMENT` | no | `notaas` (default) or `sefin` for new invoices; Sefin `restricted` (default) or `production`. The A1 is saved per company in the app; a bad value fails the boot |
 | `ASAAS_WEBHOOK_TOKEN`, `INTER_WEBHOOK_TOKEN`, `PLUGGY_WEBHOOK_SECRET` | for webhooks | Shared secrets of each provider webhook; without one that webhook answers 401 |
 | `FCM_SERVICE_ACCOUNT_JSON` | for push | Firebase service account |
 

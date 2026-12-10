@@ -71,6 +71,15 @@ const envSchema = z.object({
     value => (value === '' ? undefined : value),
     z.string().min(16).optional(),
   ),
+  // Which issuer takes new invoices; an empty variable reads as unset.
+  NFSE_ISSUER: z.preprocess(
+    value => (value === '' ? undefined : value),
+    z.enum(['notaas', 'sefin']).default('notaas'),
+  ),
+  SEFIN_ENVIRONMENT: z.preprocess(
+    value => (value === '' ? undefined : value),
+    z.enum(['production', 'restricted']).default('restricted'),
+  ),
   CASHDECK_SERVER_NAME: z.string().min(1).default('Cashdeck'),
   CASHDECK_APP_SCHEME: z.string().min(1).default('cashdeck'),
   ...providerEnv,

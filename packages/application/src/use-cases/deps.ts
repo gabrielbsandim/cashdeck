@@ -103,6 +103,8 @@ export type Deps = {
   openFinance: OpenFinanceProvider
   preview: PreviewProvider
   issuer: InvoiceIssuer
+  // By id, so an invoice keeps reaching the issuer that issued it.
+  issuers?: ReadonlyMap<string, InvoiceIssuer>
   billSources: ReadonlyMap<string, BillSource>
   pixLocations: PixLocationResolver
   recipientDirectory: RecipientDirectory
