@@ -169,21 +169,27 @@ describe('editing a draft with a DPS reservation', () => {
     const { deps, seen, state } = scriptedIssuer(base, 'DPS')
     const findClient = base.invoices.findClient.bind(base.invoices)
     const held: { release?: () => void } = {}
+    let entered: () => void = () => undefined
+    const reached = new Promise<void>(resolve => {
+      entered = resolve
+    })
     base.invoices.findClient = async (tenantId, id) => {
       await new Promise<void>(resolve => {
         held.release = resolve
+        entered()
       })
       return findClient(tenantId, id)
     }
     const edit = makeInvoiceDrafts(base).update(TENANT, 'a', {
       amountCents: 5,
     })
-    await Promise.resolve()
+    await reached
     base.invoices.findClient = findClient
     state.fail = true
     await expect(makeIssueInvoice(deps)(TENANT, 'a')).rejects.toThrow(
       'sefin unavailable',
     )
+    expect(held.release).toBeDefined()
     held.release?.()
     await expect(edit).rejects.toBeInstanceOf(ValidationError)
     state.fail = false
