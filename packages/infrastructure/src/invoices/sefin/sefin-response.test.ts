@@ -196,8 +196,10 @@ describe('hasCancellationEvent (criterion 7)', () => {
   })
 
   it('is false for an event code that merely starts with 101101', () => {
-    expect(hasCancellationEvent(pack('<evento><e1011019/></evento>'))).toBe(
-      false,
-    )
+    expect(hasCancellationEvent('<evento><e1011019/></evento>')).toBe(false)
+    const body = JSON.stringify({
+      eventos: [{ arquivoXml: pack('<evento><e1011019/></evento>') }],
+    })
+    expect(hasCancellationEvent(body)).toBe(false)
   })
 })

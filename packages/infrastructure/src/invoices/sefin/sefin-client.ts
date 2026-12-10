@@ -113,33 +113,40 @@ export class SefinClient {
         settled = true
         reject(new SefinTransportError(kind, method, path, detail))
       }
-      const req = send(
-        {
-          hostname: service.hosts[environment],
-          port: 443,
-          method,
-          path: `${service.root}${path}`,
-          key: certificate.key,
-          cert: certificate.cert,
-          timeout,
-          headers,
-        },
-        res => {
-          const chunks: Buffer[] = []
-          res.on('data', (chunk: Buffer) => chunks.push(chunk))
-          res.on('error', () =>
-            fail('indeterminate', 'lost the connection while answering'),
-          )
-          res.on('end', () => {
-            if (settled) return
-            settled = true
-            resolve({
-              status: res.statusCode ?? 0,
-              body: Buffer.concat(chunks).toString('utf8'),
+      let req: ReturnType<typeof send>
+      try {
+        req = send(
+          {
+            hostname: service.hosts[environment],
+            port: 443,
+            method,
+            path: `${service.root}${path}`,
+            key: certificate.key,
+            cert: certificate.cert,
+            timeout,
+            headers,
+          },
+          res => {
+            const chunks: Buffer[] = []
+            res.on('data', (chunk: Buffer) => chunks.push(chunk))
+            res.on('error', () =>
+              fail('indeterminate', 'lost the connection while answering'),
+            )
+            res.on('end', () => {
+              if (settled) return
+              settled = true
+              resolve({
+                status: res.statusCode ?? 0,
+                body: Buffer.concat(chunks).toString('utf8'),
+              })
             })
-          })
-        },
-      )
+          },
+        )
+      } catch {
+        // Thrown before any byte left, by a key or certificate node cannot load.
+        fail('unreachable', 'could not load the client certificate')
+        return
+      }
       req.on('timeout', () => {
         fail('timeout', `got no answer within ${timeout} ms`)
         req.destroy()
