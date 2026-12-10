@@ -321,8 +321,9 @@ adapter comes next.
   `sefin.producaorestrita.nfse.gov.br` (restricted), and to the ADN
   `/contribuintes` for the events of a key, over `node:https` with the A1 as
   the client certificate and a 30 s timeout. A failure is a
-  `SefinTransportError`: `unreachable` only for the codes that mean the
-  request never left (refused, DNS, TLS handshake), `timeout`, or
+  `SefinTransportError`: `unreachable` only when the request never left
+  (refused, DNS, TLS handshake, or a key, certificate or path node refuses
+  before connecting), `timeout`, or
   `indeterminate` for anything else, which a caller must check with
   `HEAD /dps/{id}` before sending again. Messages name the method and path,
   never the certificate or the body.
