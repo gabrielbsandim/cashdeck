@@ -296,8 +296,12 @@ HTTP client, the DPS numbering and the `InvoiceIssuer` adapter come next.
 - `signDps` builds the DPS in layout 1.01 as of NT 009 (`finNFSe` at the root),
   domestic or export (`comExt`, tomador by NIF or `cNaoNIF`, `endExt`,
   `tribISSQN` 3 with `cPaisResult`), and signs `infDPS` with enveloped XMLDSig
-  (RSA-SHA256, C14N). The XML is written in canonical form directly, so the
-  digested bytes are the sent bytes.
+  (RSA-SHA256, C14N). The XML is written in canonical form directly; the
+  digest covers `infDPS` with the namespace it inherits from `DPS`, which is
+  what C14N of the sent subtree yields.
+- An export without a result country (foreign tomador address or
+  `placeOfServiceCountryCode`) is refused; a missing place of service falls
+  back to the provider's city.
 - `dpsIdFor` is `DPS` + IBGE city (7) + `2` + CNPJ (14) + series (5) + number
   (15), knowable before signing, which is what makes a retry idempotent.
 - `signCancellationEvent` builds `pedRegEvento` 101101 (reason 15 to 255
