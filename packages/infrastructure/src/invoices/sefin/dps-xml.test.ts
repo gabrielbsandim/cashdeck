@@ -358,3 +358,43 @@ describe('dpsIdFor (acceptance 4)', () => {
     expect(xml).toContain(`Id="${dpsIdFor(domestic())}"`)
   })
 })
+
+describe('resultCountryCode', () => {
+  const abroad = {
+    currencyCode: '220',
+    amountForeignCents: 100_000,
+    mode: 1,
+    link: 0,
+  }
+
+  it('sets cPaisResult and tribISSQN 3 while the place of service stays the provider city', () => {
+    const input = domestic({
+      export: abroad,
+      resultCountryCode: 'US',
+      service: {
+        cTribNac: '010101',
+        description: 'Software development services',
+      },
+    })
+    const xml = serializeCanonical(buildDps(input, OPTIONS))
+    expect(xmlText(xml, 'tribISSQN')).toBe('3')
+    expect(xmlText(xml, 'cPaisResult')).toBe('US')
+    expect(xmlText(xml, 'cLocPrestacao')).toBe('3550308')
+    expect(xml).not.toContain('cPaisPrestacao')
+  })
+
+  it('wins over placeOfServiceCountryCode without moving the place of service', () => {
+    const input = domestic({
+      export: abroad,
+      resultCountryCode: 'US',
+      service: {
+        cTribNac: '010101',
+        description: 'Remote support',
+        placeOfServiceCountryCode: 'DE',
+      },
+    })
+    const xml = serializeCanonical(buildDps(input, OPTIONS))
+    expect(xmlText(xml, 'cPaisResult')).toBe('US')
+    expect(xmlText(xml, 'cPaisPrestacao')).toBe('DE')
+  })
+})
