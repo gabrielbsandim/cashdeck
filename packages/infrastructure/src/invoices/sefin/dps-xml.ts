@@ -63,6 +63,9 @@ export type DpsInput = {
     placeOfServiceCityCode?: string | null
     placeOfServiceCountryCode?: string | null
   }
+  // Where an export's result is used; unlike placeOfServiceCountryCode it
+  // leaves the service rendered at the provider's city.
+  resultCountryCode?: string | null
   amountCents: number
   // Kept on the record only: rules E0625 and E0631 forbid pAliq unless the
   // tomador withholds the ISS, and withholding is not supported.
@@ -172,7 +175,8 @@ function buildTomador(tomador: DpsInput['tomador']): XmlNode {
 }
 
 function tomadorId(tomador: DpsInput['tomador']): XmlNode {
-  if (tomador.cnpj) return { name: 'CNPJ', text: digits(tomador.cnpj) }
+  // A CNPJ may carry letters, so only the mask comes off.
+  if (tomador.cnpj) return { name: 'CNPJ', text: unmasked(tomador.cnpj) }
   if (tomador.cpf) return { name: 'CPF', text: digits(tomador.cpf) }
   if (tomador.nif) return { name: 'NIF', text: tomador.nif }
   return { name: 'cNaoNIF', text: String(tomador.noNifReason ?? 0) }
@@ -297,6 +301,7 @@ function buildTribMun(input: DpsInput): XmlNode {
 
 function exportCountry(input: DpsInput): string | null {
   if (!input.export) return null
+  if (input.resultCountryCode) return input.resultCountryCode
   const address = input.tomador.address
   if (address && 'countryCode' in address) return address.countryCode
   const country = input.service.placeOfServiceCountryCode
@@ -330,6 +335,10 @@ function money(cents: number): string {
 
 function optional(name: string, text: string | null): XmlNode | null {
   return text ? { name, text } : null
+}
+
+export function unmasked(taxId: string): string {
+  return taxId.replace(/[./\-\s]/g, '')
 }
 
 function digits(value: string): string {
