@@ -318,6 +318,25 @@ describe('SefinClient error classification (criterion 3)', () => {
 })
 
 describe('SefinClient secrets in errors (invariant)', () => {
+  it('rejects unreachable, without the PEM, when the certificate cannot be loaded', async () => {
+    const request = (() => {
+      throw Object.assign(new Error(`bad key ${KEY_PEM}`), {
+        code: 'ERR_OSSL_PEM_NO_START_LINE',
+      })
+    }) as unknown as typeof httpsRequest
+    const error = (await failureOf(
+      new SefinClient({
+        environment: 'restricted',
+        certificate: CERTIFICATE,
+        request,
+      }).send('POST', '/nfse', {}),
+    )) as SefinTransportError
+    expect(error).toBeInstanceOf(SefinTransportError)
+    expect(error.kind).toBe('unreachable')
+    expect(error.message).toContain('POST /nfse')
+    expect(error.message).not.toContain('BEGIN')
+  })
+
   it('never puts the PEM or the socket error text in the message', async () => {
     const leaky = `handshake failed with ${KEY_PEM} and ${CERT_PEM}`
     for (const code of ['ECONNREFUSED', 'ECONNRESET']) {
