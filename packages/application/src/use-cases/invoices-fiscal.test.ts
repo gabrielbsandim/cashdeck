@@ -78,6 +78,7 @@ async function scenario(options: Options = {}) {
     invoice({
       id: 'd',
       status: 'DRAFT',
+      serviceCode: '01.07',
       competence: options.competence ?? '2026-10',
       isExport: options.isExport ?? false,
     }),
@@ -285,5 +286,93 @@ describe('an issuer that numbers by itself', () => {
     expect(issuer.drafts).toHaveLength(1)
     expect(fiscalOf(issuer.drafts[0]) ?? null).toBeNull()
     expect(reserved).toEqual([])
+  })
+})
+
+describe('the invoice service against the national service code', () => {
+  it('refuses a draft whose service is not the cTribNac item, before reserving', async () => {
+    const { deps, wired, reserved } = await scenario()
+    const draft = await deps.invoices.findById(TENANT, 'd')
+    await deps.invoices.save({ ...draft!, serviceCode: '01.02' })
+    const attempt = makeIssueInvoice(wired)(TENANT, 'd')
+    await expect(attempt).rejects.toBeInstanceOf(ValidationError)
+    await expect(attempt).rejects.toThrow(/01\.02.*010701/)
+    expect(reserved).toEqual([])
+  })
+
+  it.each(['1.07', '010701'])(
+    'accepts the service written as %s',
+    async code => {
+      const { deps, wired, issuer } = await scenario()
+      const draft = await deps.invoices.findById(TENANT, 'd')
+      await deps.invoices.save({ ...draft!, serviceCode: code })
+      await makeIssueInvoice(wired)(TENANT, 'd')
+      expect(issuer.drafts).toHaveLength(1)
+    },
+  )
+
+  it('refuses a service code too short to name an item', async () => {
+    const { deps, wired } = await scenario()
+    const draft = await deps.invoices.findById(TENANT, 'd')
+    await deps.invoices.save({ ...draft!, serviceCode: '01' })
+    await expect(makeIssueInvoice(wired)(TENANT, 'd')).rejects.toBeInstanceOf(
+      ValidationError,
+    )
+  })
+})
+
+describe('the Simples rate of each market', () => {
+  it('prices an export from export revenue, not from domestic revenue', async () => {
+    const { deps, wired, issuer } = await scenario({
+      country: 'US',
+      isExport: true,
+    })
+    await deps.invoices.save(
+      invoice({
+        id: 'domestic',
+        competence: '2026-05',
+        amount: Money.of(25_000_000),
+      }),
+    )
+    await makeIssueInvoice(wired)(TENANT, 'd')
+    expect(fiscalOf(issuer.drafts[0])?.simplesRatePercent).toBe(6)
+  })
+
+  it('prices a domestic invoice from domestic revenue', async () => {
+    const { deps, wired, issuer } = await scenario()
+    await deps.invoices.save(
+      invoice({
+        id: 'domestic',
+        competence: '2026-05',
+        amount: Money.of(25_000_000),
+      }),
+    )
+    await makeIssueInvoice(wired)(TENANT, 'd')
+    expect(fiscalOf(issuer.drafts[0])?.simplesRatePercent).toBe(7.46)
+  })
+})
+
+describe('a profile that changes while the number is reserved', () => {
+  it('keeps the number when the rate turns unknown and issues it once the annex is back', async () => {
+    const { deps, wired, issuer } = await scenario()
+    const reserve = deps.invoices.reserveDpsNumber.bind(deps.invoices)
+    let cleared = false
+    deps.invoices.reserveDpsNumber = async (tenantId, id, series) => {
+      const number = await reserve(tenantId, id, series)
+      if (!cleared) {
+        cleared = true
+        await makePayroll(deps).declare(TENANT, { annex: null })
+      }
+      return number
+    }
+    await expect(makeIssueInvoice(wired)(TENANT, 'd')).rejects.toThrow(
+      /annex|payroll/i,
+    )
+    const held = await deps.invoices.findById(TENANT, 'd')
+    expect(held?.dps).not.toBeNull()
+
+    await makePayroll(deps).declare(TENANT, { annex: 'III' })
+    await makeIssueInvoice(wired)(TENANT, 'd')
+    expect(issuer.drafts[0]?.dps).toEqual(held?.dps)
   })
 })

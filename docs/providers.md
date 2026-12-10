@@ -316,11 +316,14 @@ adapter comes next.
   without ISS withholding); an ME or EPP must send `pTotTribSN` (E0712 forbids
   `indTotTrib`), so the use case refuses one without its Simples rate.
 - Before reserving a DPS number, issuing refuses with 422 a setup without the
-  municipal registration, `cityCode` or `cTribNac`, and a Simples Nacional
+  municipal registration, `cityCode` or `cTribNac`, an invoice service code
+  that is not the LC 116 item `cTribNac` opens with, and a Simples Nacional
   company whose rate is unknown (no declared annex and under twelve months of
-  payroll). The rate is the effective one of the invoice's market, from that
-  market's RBT12 (LC 123/2006 art. 3, par. 15), and the draft carries it in
-  `fiscal`.
+  payroll). The check runs again after the reservation; a setup or annex change
+  that lands in between is refused then, and the draft keeps its number for
+  the retry once fixed. The rate is the effective one of the invoice's market,
+  from that market's RBT12 (LC 123/2006 art. 3, par. 15), and the draft
+  carries it in `fiscal`.
 - The DANFSe is the emitter's to render since NT 008/2026; the Sefin serves
   no PDF.
 - `SefinClient` talks to `sefin.nfse.gov.br/SefinNacional` (production) or
