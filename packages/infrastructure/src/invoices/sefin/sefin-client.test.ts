@@ -106,7 +106,7 @@ describe('sefinBaseUrl (criterion 1: host and path per environment and service)'
     )
   })
 
-  it('points the sefin service at the restricted production host and the /v2 root', () => {
+  it('points the sefin service at the restricted production host and the /SefinNacional root', () => {
     expect(sefinBaseUrl('restricted', 'sefin')).toBe(
       'https://sefin.producaorestrita.nfse.gov.br/SefinNacional',
     )
