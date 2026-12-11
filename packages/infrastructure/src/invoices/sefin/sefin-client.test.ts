@@ -100,16 +100,23 @@ function hostOf(options: RequestOptions | undefined): unknown {
 }
 
 describe('sefinBaseUrl (criterion 1: host and path per environment and service)', () => {
-  it('points the sefin service at the production host and root', () => {
+  it('points the sefin service at the production host and the /v2 root', () => {
     expect(sefinBaseUrl('production', 'sefin')).toBe(
-      'https://sefin.nfse.gov.br/SefinNacional',
+      'https://sefin.nfse.gov.br/v2',
     )
   })
 
-  it('points the sefin service at the restricted production host and root', () => {
+  it('points the sefin service at the restricted production host and the /v2 root', () => {
     expect(sefinBaseUrl('restricted', 'sefin')).toBe(
       'https://sefin.producaorestrita.nfse.gov.br/SefinNacional',
     )
+  })
+
+  it.each([
+    ['production', 'https://adn.nfse.gov.br/contribuintes'],
+    ['restricted', 'https://adn.producaorestrita.nfse.gov.br/contribuintes'],
+  ] as const)('roots the adn service at /contribuintes in %s', (env, url) => {
+    expect(sefinBaseUrl(env, 'adn')).toBe(url)
   })
 
   it('serves the adn service from the adn hosts, not the sefin ones', () => {
@@ -130,7 +137,7 @@ describe('SefinClient host and path (criterion 1)', () => {
     h.respond(200, '{}')
     await pending
     expect(hostOf(h.calls[0])).toBe('sefin.nfse.gov.br')
-    expect(h.calls[0]?.path).toBe('/SefinNacional/nfse/ABC')
+    expect(h.calls[0]?.path).toBe('/v2/nfse/ABC')
     expect(h.calls[0]?.method).toBe('GET')
   })
 
@@ -150,6 +157,28 @@ describe('SefinClient host and path (criterion 1)', () => {
     h.respond(200, '')
     await pending
     expect(hostOf(h.calls[0])).toBe('adn.producaorestrita.nfse.gov.br')
+  })
+
+  it.each(['production', 'restricted'] as const)(
+    'prefixes /contribuintes to adn paths in %s',
+    async environment => {
+      const h = harness()
+      const pending = clientWith(h, { service: 'adn', environment }).send(
+        'GET',
+        '/NFSe/ABC',
+      )
+      h.respond(200, '{}')
+      await pending
+      expect(h.calls[0]?.path).toBe('/contribuintes/NFSe/ABC')
+    },
+  )
+
+  it('never sends /v2 to the restricted sefin host', async () => {
+    const h = harness()
+    const pending = clientWith(h).send('GET', '/nfse/ABC')
+    h.respond(200, '{}')
+    await pending
+    expect(h.calls[0]?.path).not.toContain('/v2')
   })
 })
 
