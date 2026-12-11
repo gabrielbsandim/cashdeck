@@ -28,6 +28,7 @@ import {
   type SefinService,
   SefinTransportError,
   sefinBaseUrl,
+  sefinRootUrls,
 } from '@/invoices/sefin/sefin-client'
 import {
   hasCancellationEvent,
@@ -342,13 +343,19 @@ export class SefinNacionalIssuer implements InvoiceIssuer {
 
   private target(url: string): { service: SefinService; path: string } {
     const parsed = URL.canParse(url) ? new URL(url) : null
-    for (const service of SERVICES) {
-      const root = new URL(sefinBaseUrl(this.deps.environment, service))
-      if (parsed && isUnder(parsed, root)) {
-        return { service, path: parsed.pathname.slice(root.pathname.length) }
-      }
+    const match = SERVICES.flatMap(service =>
+      sefinRootUrls(this.deps.environment, service).map(root => ({
+        service,
+        root: new URL(root),
+      })),
+    ).find(({ root }) => parsed !== null && isUnder(parsed, root))
+    if (!parsed || !match) {
+      throw new ValidationError('This document is not on the Sefin or the ADN.')
     }
-    throw new ValidationError('This document is not on the Sefin or the ADN.')
+    return {
+      service: match.service,
+      path: parsed.pathname.slice(match.root.pathname.length),
+    }
   }
 
   private async session(scope: IssuerScope): Promise<Session> {

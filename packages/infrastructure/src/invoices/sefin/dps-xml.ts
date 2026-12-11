@@ -7,7 +7,7 @@ import type { ParsedCertificate } from '@/invoices/sefin/pkcs12'
 import { signElement } from '@/invoices/sefin/xml-dsig'
 
 export const NFSE_NAMESPACE = 'http://www.sped.fazenda.gov.br/nfse'
-export const DPS_VERSION = '1.01'
+export const DPS_VERSION = '1.02'
 
 export type SefinEnvironment = 'homologation' | 'production'
 
@@ -113,6 +113,8 @@ export function buildDps(input: DpsInput, options: DpsOptions): XmlNode {
       },
       buildPrestador(input.prestador),
       buildTomador(input.tomador),
+      // The tomador is always the recipient: Cashdeck has no separate dest group.
+      { name: 'indDest', text: '0' },
       buildServico(input),
       buildValores(input),
     ],
@@ -262,7 +264,7 @@ function buildComExt(exportInfo: DpsInput['export']): XmlNode | null {
       { name: 'mdPrestacao', text: String(exportInfo.mode) },
       { name: 'vincPrest', text: String(exportInfo.link) },
       { name: 'tpMoeda', text: exportInfo.currencyCode },
-      { name: 'vServMoeda', text: money(exportInfo.amountForeignCents) },
+      { name: 'vFatura', text: money(exportInfo.amountForeignCents) },
       { name: 'mecAFComexP', text: '01' },
       { name: 'mecAFComexT', text: '01' },
       { name: 'movTempBens', text: '1' },
