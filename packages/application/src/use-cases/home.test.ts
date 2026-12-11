@@ -266,6 +266,22 @@ describe('company summary', () => {
     ])
   })
 
+  it('criterion 6: bills an issued USD export at its typed BRL total', async () => {
+    const deps = fullDeps()
+    deps.clock.set(new Date('2026-10-25T12:00:00Z'))
+    await deps.invoices.save(
+      invoice({
+        id: 'usd',
+        competence: '2026-10',
+        isExport: true,
+        amount: Money.of(239900, 'USD'),
+        brlAmountCents: 1205815,
+      }),
+    )
+    const summary = await makeCompanySummary(deps)(TENANT)
+    expect(summary.billed.cents).toBe(1205815)
+  })
+
   it('leaves the INSS out until a pro-labore is entered', async () => {
     const deps = fullDeps()
     deps.clock.set(new Date('2026-10-25T12:00:00Z'))

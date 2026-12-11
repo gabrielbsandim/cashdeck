@@ -178,6 +178,76 @@ describe('invoices', () => {
     ).toBe(0)
   })
 
+  it('criterion 5: a BRL invoice counts its amount, a USD one its typed BRL total', () => {
+    expect(brlOf(invoice({ id: 'a', amount: Money.of(777) })).cents).toBe(777)
+    const typed = brlOf(
+      invoice({
+        id: 'b',
+        amount: Money.of(239900, 'USD'),
+        brlAmountCents: 1205815,
+      }),
+    )
+    expect(typed).toEqual(Money.of(1205815, 'BRL'))
+  })
+
+  it('criterion 5: the typed BRL total wins over a stored rate', () => {
+    const both = invoice({
+      id: 'c',
+      amount: Money.of(1000, 'USD'),
+      fxRate: 5,
+      brlAmountCents: 5123,
+    })
+    expect(brlOf(both).cents).toBe(5123)
+  })
+
+  it('criterion 1: issuing sends the typed BRL total to the issuer untouched', async () => {
+    const deps = fullDeps()
+    await deps.invoices.saveClient(client)
+    await deps.invoices.save(
+      invoice({
+        id: 'usd',
+        status: 'DRAFT',
+        amount: Money.of(239900, 'USD'),
+        isExport: true,
+        brlAmountCents: 1205815,
+      }),
+    )
+    await makeIssueInvoice(deps)(TENANT, 'usd')
+    expect(deps.issuer.drafts).toHaveLength(1)
+    expect(deps.issuer.drafts[0]).toMatchObject({
+      amountCents: 239900,
+      currency: 'USD',
+      brlAmountCents: 1205815,
+    })
+  })
+
+  it('criterion 2: a USD draft without a BRL total is refused before the issuer', async () => {
+    const deps = fullDeps()
+    await deps.invoices.saveClient(client)
+    await deps.invoices.save(
+      invoice({
+        id: 'usd',
+        status: 'DRAFT',
+        amount: Money.of(239900, 'USD'),
+        isExport: true,
+        brlAmountCents: null,
+      }),
+    )
+    await expect(makeIssueInvoice(deps)(TENANT, 'usd')).rejects.toThrow(
+      'A foreign currency invoice needs its BRL total before issuing.',
+    )
+    expect(deps.issuer.drafts).toHaveLength(0)
+    expect((await deps.invoices.findById(TENANT, 'usd'))?.status).toBe('DRAFT')
+  })
+
+  it('criterion 2 boundary: a BRL draft needs no BRL total to issue', async () => {
+    const deps = fullDeps()
+    await deps.invoices.saveClient(client)
+    await deps.invoices.save(invoice({ id: 'brl', status: 'DRAFT' }))
+    await makeIssueInvoice(deps)(TENANT, 'brl')
+    expect(deps.issuer.drafts[0]).toMatchObject({ brlAmountCents: 100000 })
+  })
+
   it('lists the company invoices with the client name', async () => {
     const deps = fullDeps()
     await deps.invoices.saveClient(client)

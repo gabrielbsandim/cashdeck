@@ -75,6 +75,7 @@ const invoice: Invoice = {
   status: 'DRAFT',
   amount: Money.of(1000, 'USD'),
   fxRate: 5.4,
+  brlAmountCents: 1205815,
   isExport: true,
   competence: '2026-10',
   issueOn: '2026-10-08',
@@ -90,6 +91,7 @@ const invoice: Invoice = {
 const invoiceRow = {
   ...invoiceToRow(invoice),
   fxRate: { toString: () => '5.4' },
+  brlAmountCents: 1205815n,
   dpsSeries: null,
   dpsNumber: null,
 }
@@ -463,6 +465,20 @@ describe('invoices', () => {
       currency: 'USD',
       issueOn: new Date('2026-10-08T00:00:00.000Z'),
     })
+  })
+
+  it('criterion 7: round-trips the BRL total between a bigint column and a number', () => {
+    expect(invoiceToRow(invoice).brlAmountCents).toBe(1205815n)
+    expect(invoiceFromRow(invoiceRow).brlAmountCents).toBe(1205815)
+  })
+
+  it('criterion 7 boundary: a missing BRL total stays null both ways', () => {
+    expect(
+      invoiceToRow({ ...invoice, brlAmountCents: null }).brlAmountCents,
+    ).toBeNull()
+    expect(
+      invoiceFromRow({ ...invoiceRow, brlAmountCents: null }).brlAmountCents,
+    ).toBeNull()
   })
 
   it('saves a draft only where it is still an unreserved draft', async () => {

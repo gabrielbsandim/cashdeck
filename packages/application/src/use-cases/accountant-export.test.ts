@@ -221,6 +221,28 @@ describe('accountant export', () => {
     )
   })
 
+  it('criterion 6: the invoices csv carries the typed BRL total of a USD export', async () => {
+    const deps = await seeded()
+    await deps.invoices.save(
+      invoice({
+        id: 'i3',
+        number: '9',
+        isExport: true,
+        amount: Money.of(239900, 'USD'),
+        brlAmountCents: 1205815,
+      }),
+    )
+    const exporter = makeAccountantExport(deps)
+    const record = await exporter.generate(TENANT, {
+      period: 'LAST_MONTH',
+      items: ['INVOICES', 'RECONCILIATION'],
+    })
+    await exporter.download(TENANT, record.id)
+    const [invoices, reconciliation] = deps.archives.archives[0] ?? []
+    expect(invoices?.content).toContain('2399.00,USD,12058.15,yes')
+    expect(reconciliation?.content).toContain('2026-09,3,13108.15,')
+  })
+
   it('skips an attachment that disappeared', async () => {
     const deps = await seeded()
     deps.attachments.find = async () => null

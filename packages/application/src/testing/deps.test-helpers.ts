@@ -198,6 +198,7 @@ export function invoice(overrides: Partial<Invoice> & { id: string }): Invoice {
     status: 'ISSUED',
     amount: Money.of(100000),
     fxRate: null,
+    brlAmountCents: null,
     isExport: false,
     competence: '2026-09',
     issueOn: '2026-09-30',
