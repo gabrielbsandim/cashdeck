@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { Money, ValidationError } from '@cashdeck/domain'
-import { updateInvoiceDraftSchema } from '@/dtos/invoices'
+import {
+  invoiceDetailViewSchema,
+  updateInvoiceDraftSchema,
+} from '@/dtos/invoices'
 import { NotFoundError } from '@/errors/errors'
 import { fullDeps, invoice } from '@/testing/deps.test-helpers'
 import { TENANT } from '@/testing/scenario.test-helpers'
@@ -141,5 +144,109 @@ describe('invoice drafts', () => {
     expect(
       updateInvoiceDraftSchema.safeParse({ issueOn: '2026-10-05' }).success,
     ).toBe(true)
+  })
+})
+
+describe('the BRL total of a foreign currency draft', () => {
+  async function withUsd(brlAmountCents: number | null = null) {
+    const ctx = await setup()
+    await ctx.deps.invoices.save(
+      invoice({
+        id: 'usd',
+        status: 'DRAFT',
+        amount: Money.of(239900, 'USD'),
+        isExport: true,
+        brlAmountCents,
+      }),
+    )
+    const stored = async () =>
+      (await ctx.deps.invoices.findById(TENANT, 'usd'))?.brlAmountCents
+    return { ...ctx, stored }
+  }
+
+  it('criterion 1: a patch with the BRL total stores it and the view returns it', async () => {
+    const { drafts, stored } = await withUsd()
+    const edited = await drafts.update(TENANT, 'usd', {
+      brlAmountCents: 1205815,
+    })
+    expect(edited.brlAmountCents).toBe(1205815)
+    expect(await stored()).toBe(1205815)
+    expect((await drafts.get(TENANT, 'usd')).brlAmountCents).toBe(1205815)
+  })
+
+  it('criterion 1: the detail view schema keeps the BRL total, null or typed', async () => {
+    const { drafts } = await withUsd(1205815)
+    const typed = await drafts.get(TENANT, 'usd')
+    expect(invoiceDetailViewSchema.parse(typed).brlAmountCents).toBe(1205815)
+    const domestic = await drafts.get(TENANT, 'draft')
+    expect(invoiceDetailViewSchema.parse(domestic).brlAmountCents).toBeNull()
+  })
+
+  it('criterion 1: the patch schema accepts a positive integer BRL total only', () => {
+    const parse = (brlAmountCents: number) =>
+      updateInvoiceDraftSchema.safeParse({ brlAmountCents }).success
+    expect(parse(1205815)).toBe(true)
+    expect(parse(0)).toBe(false)
+    expect(parse(10.5)).toBe(false)
+  })
+
+  it('criterion 3: a new amount without a new BRL total clears it', async () => {
+    const { drafts, stored } = await withUsd(1205815)
+    const edited = await drafts.update(TENANT, 'usd', { amountCents: 250000 })
+    expect(edited.brlAmountCents).toBeNull()
+    expect(await stored()).toBeNull()
+  })
+
+  it('criterion 3: a new currency without a new BRL total clears it', async () => {
+    const { drafts, stored } = await withUsd(1205815)
+    const edited = await drafts.update(TENANT, 'usd', { currency: 'EUR' })
+    expect(edited.brlAmountCents).toBeNull()
+    expect(await stored()).toBeNull()
+  })
+
+  it('criterion 3: an amount and a BRL total in one patch keeps the new total', async () => {
+    const { drafts, stored } = await withUsd(1205815)
+    await drafts.update(TENANT, 'usd', {
+      amountCents: 250000,
+      brlAmountCents: 1300000,
+    })
+    expect(await stored()).toBe(1300000)
+  })
+
+  it('criterion 3 boundary: the same amount or the same currency keeps the total', async () => {
+    const { drafts, stored } = await withUsd(1205815)
+    await drafts.update(TENANT, 'usd', { amountCents: 239900 })
+    expect(await stored()).toBe(1205815)
+    await drafts.update(TENANT, 'usd', { currency: 'USD' })
+    expect(await stored()).toBe(1205815)
+    await drafts.update(TENANT, 'usd', { description: 'Maintenance' })
+    expect(await stored()).toBe(1205815)
+  })
+
+  it('criterion 4: a BRL total on a BRL draft is refused and nothing is saved', async () => {
+    const { deps, drafts } = await setup()
+    await expect(
+      drafts.update(TENANT, 'draft', { brlAmountCents: 500000 }),
+    ).rejects.toBeInstanceOf(ValidationError)
+    expect(
+      (await deps.invoices.findById(TENANT, 'draft'))?.brlAmountCents,
+    ).toBeNull()
+  })
+
+  it('criterion 4: moving a draft to BRL together with a BRL total is refused', async () => {
+    const { drafts, stored } = await withUsd(1205815)
+    await expect(
+      drafts.update(TENANT, 'usd', {
+        currency: 'BRL',
+        brlAmountCents: 1205815,
+      }),
+    ).rejects.toBeInstanceOf(ValidationError)
+    expect(await stored()).toBe(1205815)
+  })
+
+  it('criterion 4: moving a draft to BRL alone drops the total', async () => {
+    const { drafts, stored } = await withUsd(1205815)
+    await drafts.update(TENANT, 'usd', { currency: 'BRL' })
+    expect(await stored()).toBeNull()
   })
 })

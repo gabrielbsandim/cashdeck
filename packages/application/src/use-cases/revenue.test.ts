@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { Money } from '@cashdeck/domain'
 import { fullDeps, invoice } from '@/testing/deps.test-helpers'
 import { TENANT } from '@/testing/scenario.test-helpers'
 import { makeIssueInvoice } from '@/use-cases/invoices'
@@ -47,6 +48,26 @@ describe('revenue', () => {
     expect(sheet.domesticRbt12.cents).toBe(100000)
     expect(sheet.exportRbt12.cents).toBe(100000)
     expect([sheet.annex, sheet.issRatePercent]).toEqual(['V', null])
+  })
+
+  it('criterion 6: an issued USD export counts at its typed BRL total, not at a rate', async () => {
+    const deps = fullDeps()
+    await deps.invoices.save(
+      invoice({
+        id: 'usd',
+        competence: '2026-09',
+        isExport: true,
+        amount: Money.of(239900, 'USD'),
+        brlAmountCents: 1205815,
+      }),
+    )
+    const sheet = await makeRevenue(deps).sheet(TENANT)
+    expect(sheet.months[0]).toMatchObject({
+      month: '2026-09-01',
+      exports: { cents: 1205815 },
+      domestic: { cents: 0 },
+    })
+    expect(sheet.exportRbt12.cents).toBe(1205815)
   })
 
   it('prices ISS from the domestic RBT12 of entered months and invoices', async () => {

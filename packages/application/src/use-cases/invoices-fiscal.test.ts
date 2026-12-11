@@ -474,3 +474,52 @@ describe('a draft that already holds its number', () => {
     ).toBe(2)
   })
 })
+
+describe('the BRL total of an export reaches a DPS issuer', () => {
+  async function usdScenario(brlAmountCents: number | null) {
+    const ctx = await scenario({ country: 'US', isExport: true })
+    const held = await ctx.deps.invoices.findById(TENANT, 'd')
+    await ctx.deps.invoices.save({
+      ...(held as Invoice),
+      amount: Money.of(239900, 'USD'),
+      brlAmountCents,
+    })
+    return ctx
+  }
+
+  it('criterion 1: the typed BRL total goes out with the reserved draft', async () => {
+    const { wired, issuer, reserved } = await usdScenario(1205815)
+    await makeIssueInvoice(wired)(TENANT, 'd')
+    expect(reserved).toEqual(['d'])
+    expect(issuer.drafts[0]).toMatchObject({
+      amountCents: 239900,
+      currency: 'USD',
+      brlAmountCents: 1205815,
+    })
+  })
+
+  it('criterion 2: no BRL total reserves nothing and sends nothing', async () => {
+    const { wired, issuer, reserved } = await usdScenario(null)
+    await expect(makeIssueInvoice(wired)(TENANT, 'd')).rejects.toThrow(
+      'A foreign currency invoice needs its BRL total before issuing.',
+    )
+    expect(reserved).toEqual([])
+    expect(issuer.drafts).toHaveLength(0)
+  })
+
+  it('review focus: a total cleared between the check and the re-read never goes out', async () => {
+    const { deps, wired, issuer, reserved } = await usdScenario(1205815)
+    const reserve = deps.invoices.reserveDpsNumber.bind(deps.invoices)
+    deps.invoices.reserveDpsNumber = async (tenantId, id, series, expected) => {
+      const dps = await reserve(tenantId, id, series, expected)
+      const held = await deps.invoices.findById(tenantId, id)
+      await deps.invoices.save({ ...(held as Invoice), brlAmountCents: null })
+      return dps
+    }
+    await expect(makeIssueInvoice(wired)(TENANT, 'd')).rejects.toBeInstanceOf(
+      ValidationError,
+    )
+    expect(reserved).toEqual(['d'])
+    expect(issuer.drafts).toHaveLength(0)
+  })
+})

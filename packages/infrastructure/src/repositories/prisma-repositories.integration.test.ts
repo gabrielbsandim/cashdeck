@@ -184,6 +184,7 @@ describe.skipIf(!url)('Prisma repositories against a database', () => {
       status: 'DRAFT',
       amount: Money.of(100000),
       fxRate: null,
+      brlAmountCents: null,
       isExport: false,
       competence: '2026-10',
       issueOn: '2026-10-01',
