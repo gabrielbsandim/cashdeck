@@ -3,11 +3,13 @@ import { ValidationError } from '@cashdeck/domain'
 import { serializeCanonical } from '@/invoices/sefin/canonical-xml'
 import {
   buildCancellationEvent,
+  EVENT_VERSION,
   signCancellationEvent,
 } from '@/invoices/sefin/evento-xml'
 import { readPkcs12, type ParsedCertificate } from '@/invoices/sefin/pkcs12'
 import { buildCertificateFixture } from '../../../test/sefin/certificate-fixture'
 import { verifyEnvelopedSignature } from '../../../test/sefin/enveloped-signature'
+import { validateEventAgainstXsd } from '../../../test/sefin/xsd-validator'
 import { textOf, xmlText } from '../../../test/sefin/xml-tree'
 
 const ACCESS_KEY = '35262911222333000181000000000000000000000000000001'
@@ -36,6 +38,27 @@ function input(
   }
 }
 
+describe('cancellation event layout 1.02 (acceptance 4)', () => {
+  it('exports EVENT_VERSION 1.02', () => {
+    expect(EVENT_VERSION).toBe('1.02')
+  })
+
+  it.each(['homologation', 'production'] as const)(
+    'passes pedRegEvento_v1.02.xsd in %s',
+    async environment => {
+      const { xml } = await signCancellationEvent(input({ environment }), cert)
+      expect(await validateEventAgainstXsd(xml)).toEqual([])
+    },
+  )
+
+  it('is not vacuous: the validator rejects the event without xMotivo', async () => {
+    const { xml } = await signCancellationEvent(input(), cert)
+    const broken = xml.replace(/<xMotivo>[^<]*<\/xMotivo>/, '')
+    expect(broken).not.toBe(xml)
+    expect((await validateEventAgainstXsd(broken)).length).toBeGreaterThan(0)
+  })
+})
+
 describe('cancellation event structure (acceptance 6)', () => {
   it('builds the Id as PRE + the 50 digit access key + 101101, 59 characters', async () => {
     const { id, xml } = await signCancellationEvent(input(), cert)
@@ -48,7 +71,7 @@ describe('cancellation event structure (acceptance 6)', () => {
   it('wraps the request in a versioned pedRegEvento in the national namespace', async () => {
     const { xml } = await signCancellationEvent(input(), cert)
     expect(xml).toMatch(
-      /<pedRegEvento xmlns="http:\/\/www\.sped\.fazenda\.gov\.br\/nfse" versao="1\.01">/,
+      /<pedRegEvento xmlns="http:\/\/www\.sped\.fazenda\.gov\.br\/nfse" versao="1\.02">/,
     )
   })
 

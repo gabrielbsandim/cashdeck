@@ -416,8 +416,15 @@ describe('criterion 14: environment', () => {
     const issued = await issuer.issue(draft(), 'invoice:1')
     expect(sefin.configs.every(c => c.environment === 'production')).toBe(true)
     expect(dpsXmlOf(sefin.calls[1]?.json)).toContain('<tpAmb>1</tpAmb>')
+    expect(issued.xmlUrl).toBe(`https://sefin.nfse.gov.br/v2/nfse/${KEY}`)
+  })
+
+  it('keeps the restricted xml url under /SefinNacional', async () => {
+    const { issuer, sefin } = setup({ environment: 'restricted' })
+    sefin.on(HEAD_DPS, res(404)).on(POST_NFSE, res(200, envelope(KEY)))
+    const issued = await issuer.issue(draft(), 'invoice:1')
     expect(issued.xmlUrl).toBe(
-      `${sefinBaseUrl('production', 'sefin')}/nfse/${KEY}`,
+      `https://sefin.producaorestrita.nfse.gov.br/SefinNacional/nfse/${KEY}`,
     )
   })
 
@@ -994,6 +1001,89 @@ describe('criterion 12: download', () => {
     const bytes = await issuer.download(url, SCOPE)
     expect(new TextDecoder().decode(bytes)).toBe(nfseXml(KEY))
     expect(sefin.calls[0]).toMatchObject({ service: 'adn' })
+  })
+
+  it('downloads a production url under /v2', async () => {
+    const { issuer, sefin } = setup({ environment: 'production' })
+    sefin.on(getNfse(KEY), res(200, envelope(KEY)))
+    const bytes = await issuer.download(
+      `https://sefin.nfse.gov.br/v2/nfse/${KEY}`,
+      SCOPE,
+    )
+    expect(new TextDecoder().decode(bytes)).toBe(nfseXml(KEY))
+    expect(sefin.calls).toHaveLength(1)
+    expect(sefin.calls[0]).toMatchObject({
+      service: 'sefin',
+      method: 'GET',
+      path: `/nfse/${KEY}`,
+    })
+  })
+
+  it('still downloads a legacy production url stored under /SefinNacional', async () => {
+    const { issuer, sefin } = setup({ environment: 'production' })
+    sefin.on(getNfse(KEY), res(200, envelope(KEY)))
+    const bytes = await issuer.download(
+      `https://sefin.nfse.gov.br/SefinNacional/nfse/${KEY}`,
+      SCOPE,
+    )
+    expect(new TextDecoder().decode(bytes)).toBe(nfseXml(KEY))
+    expect(sefin.calls).toHaveLength(1)
+    expect(sefin.calls[0]).toMatchObject({
+      service: 'sefin',
+      method: 'GET',
+      path: `/nfse/${KEY}`,
+    })
+  })
+
+  it.each([
+    [
+      'a path that merely starts with /v2',
+      `https://sefin.nfse.gov.br/v2Evil/nfse/${KEY}`,
+    ],
+    [
+      'a path that climbs out of /v2',
+      `https://sefin.nfse.gov.br/v2/../other/${KEY}`,
+    ],
+    [
+      'the legacy root on another port',
+      `https://sefin.nfse.gov.br:8443/SefinNacional/nfse/${KEY}`,
+    ],
+    [
+      'the legacy root on a lookalike host',
+      `https://sefin.nfse.gov.br.evil.test/SefinNacional/nfse/${KEY}`,
+    ],
+    [
+      'the adn root on the production sefin host',
+      `https://sefin.nfse.gov.br/contribuintes/NFSe/${KEY}`,
+    ],
+    [
+      'the restricted host while in production',
+      `https://sefin.producaorestrita.nfse.gov.br/SefinNacional/nfse/${KEY}`,
+    ],
+  ])('refuses %s in production with zero calls', async (_name, url) => {
+    const { issuer, sefin } = setup({ environment: 'production' })
+    expect(await failureOf(issuer.download(url, SCOPE))).toBeInstanceOf(
+      ValidationError,
+    )
+    expect(sefin.calls).toHaveLength(0)
+  })
+
+  it('never resolves a restricted invoice to /v2', async () => {
+    const { issuer, sefin } = setup({ environment: 'restricted' })
+    expect(
+      await failureOf(
+        issuer.download(
+          `https://sefin.producaorestrita.nfse.gov.br/v2/nfse/${KEY}`,
+          SCOPE,
+        ),
+      ),
+    ).toBeInstanceOf(ValidationError)
+    expect(
+      await failureOf(
+        issuer.download(`https://sefin.nfse.gov.br/v2/nfse/${KEY}`, SCOPE),
+      ),
+    ).toBeInstanceOf(ValidationError)
+    expect(sefin.calls).toHaveLength(0)
   })
 
   it('accepts only the production hosts in production', async () => {

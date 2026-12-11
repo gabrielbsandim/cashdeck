@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { serializeCanonical } from '@/invoices/sefin/canonical-xml'
 import {
   buildDps,
+  DPS_VERSION,
   dpsIdFor,
   signDps,
   type DpsInput,
@@ -94,9 +95,43 @@ function exported(overrides: Partial<DpsInput> = {}): DpsInput {
   })
 }
 
+describe('DPS layout version 1.02', () => {
+  it.each([
+    ['domestic', () => domestic()],
+    ['export', () => exported()],
+  ])('stamps versao 1.02 on the %s DPS root', async (_name, make) => {
+    const { xml } = await signDps(make(), cert, OPTIONS)
+    expect(xml).toMatch(/<DPS [^>]*versao="1\.02"/)
+    expect(xml).not.toContain('versao="1.01"')
+  })
+
+  it('exports DPS_VERSION 1.02', () => {
+    expect(DPS_VERSION).toBe('1.02')
+  })
+})
+
+describe('indDest position (acceptance 2)', () => {
+  it('sits immediately after </toma> on a domestic DPS', async () => {
+    const { xml } = await signDps(domestic(), cert, OPTIONS)
+    expect(xml).toContain('</toma><indDest>0</indDest>')
+  })
+
+  it('sits immediately after </toma> with a NIF tomador and a foreign address', async () => {
+    const { xml } = await signDps(exported(), cert, OPTIONS)
+    expect(xml).toContain('<NIF>NIF-123456789</NIF>')
+    expect(xml).toContain('</toma><indDest>0</indDest>')
+  })
+
+  it('appears once, before the service group', async () => {
+    const { xml } = await signDps(exported(), cert, OPTIONS)
+    expect(xml.match(/<indDest>/g)).toHaveLength(1)
+    expect(xml.indexOf('<indDest>')).toBeLessThan(xml.indexOf('<serv>'))
+  })
+})
+
 describe('signed domestic DPS (acceptance 1)', () => {
   it.each(['homologation', 'production'] as const)(
-    'passes DPS_v1.01.xsd in %s',
+    'passes DPS_v1.02.xsd in %s',
     async environment => {
       const { xml } = await signDps(domestic({ environment }), cert, OPTIONS)
       expect(await validateDpsAgainstXsd(xml)).toEqual([])
@@ -202,16 +237,21 @@ describe('amounts from integer cents', () => {
 })
 
 describe('signed export DPS (acceptance 2)', () => {
-  it('passes DPS_v1.01.xsd with a NIF tomador, a foreign address and comExt', async () => {
+  it('passes DPS_v1.02.xsd with a NIF tomador, a foreign address and comExt', async () => {
     const { xml } = await signDps(exported(), cert, OPTIONS)
     expect(await validateDpsAgainstXsd(xml)).toEqual([])
   })
 
-  it('carries tpMoeda 220 and vServMoeda from integer cents', async () => {
+  it('carries tpMoeda 220 and vFatura from integer cents', async () => {
     const { xml } = await signDps(exported(), cert, OPTIONS)
     expect(xmlText(xml, 'tpMoeda')).toBe('220')
-    expect(xmlText(xml, 'vServMoeda')).toBe('1000.00')
+    expect(xmlText(xml, 'vFatura')).toBe('1000.00')
     expect(xmlText(xml, 'vServ')).toBe('5400.00')
+  })
+
+  it('emits no vServMoeda element anywhere in the export DPS', async () => {
+    const { xml } = await signDps(exported(), cert, OPTIONS)
+    expect(xml).not.toContain('vServMoeda')
   })
 
   it('writes the comExt block in the order the XSD sequence fixes', async () => {
@@ -222,7 +262,7 @@ describe('signed export DPS (acceptance 2)', () => {
       'mdPrestacao',
       'vincPrest',
       'tpMoeda',
-      'vServMoeda',
+      'vFatura',
       'mecAFComexP',
       'mecAFComexT',
       'movTempBens',
