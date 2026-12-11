@@ -63,3 +63,6 @@ Thumbs.db
 
 # Local-only docs
 *.local.md
+
+# Local code graph cache
+graphify-out/
