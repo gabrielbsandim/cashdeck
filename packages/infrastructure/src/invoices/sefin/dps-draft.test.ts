@@ -355,7 +355,7 @@ describe('criterion 9: export to a country without an address', () => {
     expect(xmlText(xml, 'cLocPrestacao')).toBe('3550308')
     expect(xml).not.toContain('cPaisPrestacao')
     expect(xmlText(xml, 'vServ')).toBe('5400.00')
-    expect(xmlText(xml, 'vServMoeda')).toBe('1000.00')
+    expect(xmlText(xml, 'vFatura')).toBe('1000.00')
     expect(xmlText(xml, 'NIF')).toBe('NIF-123456789')
   })
 

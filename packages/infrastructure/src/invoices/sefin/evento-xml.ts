@@ -13,7 +13,7 @@ import type { ParsedCertificate } from '@/invoices/sefin/pkcs12'
 import { signElement } from '@/invoices/sefin/xml-dsig'
 
 export const EVENT_CANCELLATION = '101101'
-export const EVENT_VERSION = '1.01'
+export const EVENT_VERSION = '1.02'
 
 const MIN_REASON = 15
 const MAX_REASON = 255

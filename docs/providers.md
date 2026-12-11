@@ -309,7 +309,8 @@ it, so Notaas invoices keep working after the switch.
 - `readPkcs12` opens the A1 (`.pfx` in base64 plus password) and returns the
   key, the leaf certificate, the CNPJ from the e-CNPJ subject and the expiry.
   Errors are `ValidationError` with fixed messages, never the password.
-- `signDps` builds the DPS in layout 1.01 as of NT 009 (`finNFSe` at the root),
+- `signDps` builds the DPS in layout 1.02 (NT 009 releases 1 to 3:
+  `finNFSe` at the root, `indDest` 0 after `toma`, `vFatura` in `comExt`),
   domestic or export (`comExt`, tomador by NIF or `cNaoNIF`, `endExt`,
   `tribISSQN` 3 with `cPaisResult`), and signs `infDPS` with enveloped XMLDSig
   (RSA-SHA256, C14N). The XML is written in canonical form directly; the
@@ -348,7 +349,8 @@ it, so Notaas invoices keep working after the switch.
   whether it is `CANCELLED`); any other id is refused. A failed or unsure
   cancellation event is checked against the ADN events before it throws.
   `download` reaches only the Sefin and ADN hosts of the configured
-  environment and returns the NFS-e XML; `pdfUrl` stays null and `renderPdf`
+  environment (in production also the 1.01 root `/SefinNacional`, for urls
+  stored before the move) and returns the NFS-e XML; `pdfUrl` stays null and `renderPdf`
   draws the DANFSe from that XML.
 - Rules the builder follows: `pAliq` is never sent (E0625 and E0631 forbid it
   without ISS withholding); an ME or EPP must send `pTotTribSN` (E0712 forbids
@@ -369,8 +371,10 @@ it, so Notaas invoices keep working after the switch.
   It also prints the IBS/CBS block when the note has one, the "no legal
   value" stamp on a restricted note and the Lei 12.741 line from
   `pTotTribSN`.
-- `SefinClient` talks to `sefin.nfse.gov.br/SefinNacional` (production) or
-  `sefin.producaorestrita.nfse.gov.br` (restricted), and to the ADN
+- `SefinClient` talks to `sefin.nfse.gov.br/v2` (production, the layout 1.02
+  endpoints; `/SefinNacional` there serves only 1.01 during the transition) or
+  `sefin.producaorestrita.nfse.gov.br/SefinNacional` (restricted, already
+  1.02), and to the ADN
   `/contribuintes` for the events of a key, over `node:https` with the A1 as
   the client certificate and a 30 s timeout. A failure is a
   `SefinTransportError`: `unreachable` only when the request never left
@@ -383,8 +387,9 @@ it, so Notaas invoices keep working after the switch.
   decompressed) with its `nNFSe`; `readRejections` lists the `erros` or
   `erro` entries; `hasCancellationEvent` reads the ADN events list for a
   cancellation or substitution (101101, 105102, 105104, 305101).
-- Schemas: the production-restricted XSD set vendored in
-  `packages/infrastructure/test/xsd` validates every built DPS in the tests.
+- Schemas: the official 1.02 XSD set (esquemas-xsd-v1.02-20261208) vendored in
+  `packages/infrastructure/test/xsd` validates every built DPS and the
+  cancellation event in the tests. The cancellation event also declares 1.02.
 
 ### Notaas (`NotaasIssuer`, InvoiceIssuer)
 

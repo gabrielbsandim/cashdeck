@@ -19,24 +19,33 @@ export type SefinClientConfig = {
   request?: typeof httpsRequest
 }
 
-const SERVICES: Record<
-  SefinService,
-  { hosts: Record<SefinEnvironment, string>; root: string }
-> = {
+type ServiceAddress = {
+  hosts: Record<SefinEnvironment, string>
+  roots: Record<SefinEnvironment, string>
+}
+
+// Production serves layout 1.02 only under /v2; restricted moved /SefinNacional itself to 1.02.
+const SERVICES: Record<SefinService, ServiceAddress> = {
   sefin: {
     hosts: {
       production: 'sefin.nfse.gov.br',
       restricted: 'sefin.producaorestrita.nfse.gov.br',
     },
-    root: '/SefinNacional',
+    roots: { production: '/v2', restricted: '/SefinNacional' },
   },
   adn: {
     hosts: {
       production: 'adn.nfse.gov.br',
       restricted: 'adn.producaorestrita.nfse.gov.br',
     },
-    root: '/contribuintes',
+    roots: { production: '/contribuintes', restricted: '/contribuintes' },
   },
+}
+
+// Invoices issued under layout 1.01 keep a stored url under this root.
+const LEGACY_ROOTS: Record<SefinService, readonly string[]> = {
+  sefin: ['/SefinNacional'],
+  adn: [],
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000
@@ -75,8 +84,18 @@ export function sefinBaseUrl(
   environment: SefinEnvironment,
   service: SefinService,
 ): string {
-  const { hosts, root } = SERVICES[service]
-  return `https://${hosts[environment]}${root}`
+  const { hosts, roots } = SERVICES[service]
+  return `https://${hosts[environment]}${roots[environment]}`
+}
+
+// Every root a stored document url may sit under, the current one first.
+export function sefinRootUrls(
+  environment: SefinEnvironment,
+  service: SefinService,
+): string[] {
+  const { hosts, roots } = SERVICES[service]
+  const all = new Set([roots[environment], ...LEGACY_ROOTS[service]])
+  return [...all].map(root => `https://${hosts[environment]}${root}`)
 }
 
 function classify(error: unknown): SefinFailure {
@@ -120,7 +139,7 @@ export class SefinClient {
             hostname: service.hosts[environment],
             port: 443,
             method,
-            path: `${service.root}${path}`,
+            path: `${service.roots[environment]}${path}`,
             key: certificate.key,
             cert: certificate.cert,
             timeout,
