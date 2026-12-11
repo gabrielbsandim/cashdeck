@@ -33,17 +33,17 @@
     "c6:roteiro": "tsx scripts/c6-sandbox-roteiro.ts"
   },
   "dependencies": {
-    "@ai-sdk/gateway": "3.0.133",
-    "@ai-sdk/provider": "3.0.10",
+    "@ai-sdk/gateway": "3.0.250",
+    "@ai-sdk/provider": "3.0.19",
     "@cashdeck/application": "workspace:*",
     "@cashdeck/domain": "workspace:*",
     "@neondatabase/serverless": "1.0.2",
     "@prisma/adapter-neon": "7.9.1",
     "@prisma/adapter-pg": "7.9.1",
-    "@prisma/client": "7.9.1",
+    "@prisma/client": "7.10.1",
     "@prisma/driver-adapter-utils": "7.9.1",
     "@react-pdf/renderer": "4.5.1",
-    "ai": "6.0.208",
+    "ai": "6.0.345",
     "node-forge": "1.4.4",
     "qrcode": "1.5.4",
     "react": "19.2.9",
@@ -54,13 +54,13 @@
     "@types/node-forge": "1.3.14",
     "@types/qrcode": "1.5.6",
     "@types/react": "19.2.0",
-    "@vitest/coverage-v8": "4.1.7",
+    "@vitest/coverage-v8": "4.1.12",
     "eslint": "9.39.4",
-    "prisma": "7.9.1",
+    "prisma": "7.10.1",
     "tsup": "8.5.0",
     "tsx": "4.21.0",
     "typescript": "5.9.3",
-    "vitest": "4.1.7",
+    "vitest": "4.1.12",
     "xmllint-wasm": "5.3.0"
   }
 }
