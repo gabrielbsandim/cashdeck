@@ -264,7 +264,7 @@ export class SefinNacionalIssuer implements InvoiceIssuer {
   }
 
   private async presence(session: Session, id: string): Promise<Presence> {
-    const path = `/dps/${id}`
+    const path = dpsPath(id)
     try {
       const { status } = await session.sefin.send('HEAD', path)
       if (status === 200) return 'found'
@@ -278,7 +278,7 @@ export class SefinNacionalIssuer implements InvoiceIssuer {
   }
 
   private async byDps(session: Session, id: string): Promise<IssuedInvoice> {
-    const path = `/dps/${id}`
+    const path = dpsPath(id)
     const response = await session.sefin.send('GET', path)
     if (response.status === 404) return processing(id)
     expectSuccess(response, 'GET', path)
@@ -384,6 +384,11 @@ export class SefinNacionalIssuer implements InvoiceIssuer {
     const report = this.deps.report ?? logFailure
     report(error, context)
   }
+}
+
+// The DPS routes take the 42 characters after the "DPS" prefix (E2400 otherwise).
+function dpsPath(id: string): string {
+  return `/dps/${id.slice('DPS'.length)}`
 }
 
 function logFailure(error: unknown, context: string): void {

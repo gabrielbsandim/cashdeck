@@ -114,8 +114,8 @@ const res = (status: number, body = ''): SefinResponse => ({ status, body })
 const transport = (kind: 'unreachable' | 'indeterminate' | 'timeout') =>
   new SefinTransportError(kind, 'POST', '/nfse', 'failed')
 
-const HEAD_DPS = `sefin HEAD /dps/${DPS_ID}`
-const GET_DPS = `sefin GET /dps/${DPS_ID}`
+const HEAD_DPS = `sefin HEAD /dps/${DPS_ID.slice(3)}`
+const GET_DPS = `sefin GET /dps/${DPS_ID.slice(3)}`
 const POST_NFSE = 'sefin POST /nfse'
 const getNfse = (key: string) => `sefin GET /nfse/${key}`
 const postEvent = (key: string) => `sefin POST /nfse/${key}/eventos`
@@ -348,7 +348,7 @@ describe('criterion 1: issue compares the certificate CNPJ with the issuer CNPJ'
   it('issues for a CNPJ with letters end to end', async () => {
     const { issuer, sefin } = setup({ fixture: fixtures.letters })
     sefin
-      .on(`sefin HEAD /dps/${LETTER_DPS_ID}`, res(404))
+      .on(`sefin HEAD /dps/${LETTER_DPS_ID.slice(3)}`, res(404))
       .on(POST_NFSE, res(201, envelope(LETTER_KEY)))
     const issued = await issuer.issue(
       draft({ fiscal: { ...FISCAL, cnpj: LETTERS } }),
@@ -468,7 +468,7 @@ describe('criterion 4: issue cannot tell whether the DPS exists', () => {
       await expect(issuer.issue(draft(), 'invoice:1')).rejects.toThrow()
       expect(sefin.count(POST_NFSE)).toBe(0)
       expect(report).toHaveBeenCalledTimes(1)
-      expect(report.mock.calls[0]?.[1]).toContain(DPS_ID)
+      expect(report.mock.calls[0]?.[1]).toContain(DPS_ID.slice(3))
     },
   )
 
@@ -480,7 +480,7 @@ describe('criterion 4: issue cannot tell whether the DPS exists', () => {
       await expect(issuer.issue(draft(), 'invoice:1')).rejects.toThrow()
       expect(sefin.count(POST_NFSE)).toBe(0)
       expect(report).toHaveBeenCalledTimes(1)
-      expect(report.mock.calls[0]?.[1]).toContain(DPS_ID)
+      expect(report.mock.calls[0]?.[1]).toContain(DPS_ID.slice(3))
     },
   )
 })
@@ -632,7 +632,7 @@ describe('criterion 6: issue is answered late or not at all', () => {
       expect(report).toHaveBeenCalled()
       expect(
         report.mock.calls.some(([, context]) =>
-          String(context).includes(DPS_ID),
+          String(context).includes(DPS_ID.slice(3)),
         ),
       ).toBe(true)
       expect(sefin.count(POST_NFSE)).toBe(1)
@@ -730,7 +730,7 @@ describe('criterion 8: get by DPS id', () => {
 
   it('accepts a DPS id with letters in the CNPJ', async () => {
     const { issuer, sefin } = setup({ fixture: fixtures.letters })
-    sefin.on(`sefin GET /dps/${LETTER_DPS_ID}`, res(404))
+    sefin.on(`sefin GET /dps/${LETTER_DPS_ID.slice(3)}`, res(404))
     expect((await issuer.get(LETTER_DPS_ID, SCOPE)).externalId).toBe(
       LETTER_DPS_ID,
     )
@@ -1205,7 +1205,7 @@ describe('invariants: reports and secrets', () => {
         arg instanceof Error ? `${arg.message} ${arg.stack}` : String(arg),
       )
       .join(' ')
-    expect(text).toContain(DPS_ID)
+    expect(text).toContain(DPS_ID.slice(3))
     expect(text).not.toContain(MARKER)
     expect(text).not.toContain(PASSWORD)
   })

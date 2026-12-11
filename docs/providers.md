@@ -338,7 +338,8 @@ it, so Notaas invoices keep working after the switch.
   CNPJ is not the draft's `fiscal.cnpj` or, on cancel, the one inside the
   access key: the resolver may fall back to a tenant-wide certificate.
   `issue` asks `HEAD /dps/{id}` before every POST, so a retried draft never
-  issues twice. After a 4xx, a 5xx, a timeout or an unreadable 2xx it asks
+  issues twice. Both DPS routes take the 42 characters after the `DPS`
+  prefix; the full id answers 400 `E2400`. After a 4xx, a 5xx, a timeout or an unreadable 2xx it asks
   HEAD again: found is read through `GET /dps/{id}`, a 4xx not found ends
   `REJECTED` with the Sefin code and message in `rejection` (audited, and the
   DPS number stays used), and a refusal or lost answer the HEAD cannot
