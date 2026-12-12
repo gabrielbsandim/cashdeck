@@ -31,6 +31,15 @@ NewInvoiceDraft _draft({
   issueOn: const CalendarDate(2026, 10, 12),
 );
 
+const _partial = ClientAddress(
+  street: 'Market Street',
+  number: '100',
+  district: '',
+  city: 'San Francisco',
+  state: 'CA',
+  postalCode: '94105',
+);
+
 void main() {
   group('NewInvoiceDraft.problem', () {
     test('a complete export has no problem', () {
@@ -51,22 +60,13 @@ void main() {
       }
     });
 
-    test('an export without an address, or with a partial one, is refused', () {
+    test('an export without a typed address has no problem', () {
+      expect(_draft(address: null).problem, isNull);
+    });
+
+    test('an export with a partial address is refused', () {
       expect(
-        _draft(address: null).problem,
-        NewInvoiceProblem.addressIncomplete,
-      );
-      expect(
-        _draft(
-          address: const ClientAddress(
-            street: 'Market Street',
-            number: '100',
-            district: '',
-            city: 'San Francisco',
-            state: 'CA',
-            postalCode: '94105',
-          ),
-        ).problem,
+        _draft(address: _partial).problem,
         NewInvoiceProblem.addressIncomplete,
       );
     });
@@ -118,7 +118,7 @@ void main() {
       );
       expect(
         _draft(
-          address: null,
+          address: _partial,
           description: '',
           serviceCode: '',
           amount: zero,
