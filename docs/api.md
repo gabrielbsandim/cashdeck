@@ -222,7 +222,8 @@ Issues the draft through the configured invoice issuer. When the issuer takes
 a DPS number from the application, the draft reserves one (series `1`) before
 the call and keeps it if the call fails, so approving again resends the same
 number. A draft whose service code, competence or export flag changed while
-being approved gets no number and answers 409.
+being approved gets no number and answers 409. A foreign currency draft
+without its `brlAmountCents` answers 422 before any number is reserved.
 Returns the company summary (same shape as `GET /home/company`).
 
 ### POST /home/company/unbilled/{transactionId}/invoice
@@ -1102,15 +1103,20 @@ as an authorized redirect URI of the Google OAuth client.
   `PROVIDER_ERROR` with the issuer's message.
 - `GET /invoices?status=&month=&cursor=&limit=`: `[{ id, client: string, amount: Money, status: "DRAFT"|"PROCESSING"|"ISSUED"|"REJECTED"|"CANCELLED", number: string | null, competence: month, issueOn: date, recurring: bool, isExport: bool, pdfUrl: string | null }]`.
 - `GET /invoices/{id}`: the invoice view plus `clientTaxId`, `clientCountry`,
-  `description` and `serviceCode`, for the draft editor. 404 for an invoice of
+  `description`, `serviceCode` and `brlAmountCents: int | null`, for the draft
+  editor. 404 for an invoice of
   another entity.
 - `PATCH /invoices/{id}`: body, any non-empty subset of
-  `{ client: { name, taxId?, country? }, description, serviceCode, amountCents, currency, issueOn: date, competence: month }`.
+  `{ client: { name, taxId?, country? }, description, serviceCode, amountCents, currency, brlAmountCents: int > 0, issueOn: date, competence: month }`.
   Only a `DRAFT` without a reserved DPS number can be edited (anything else
   answers 422). The client is
-  matched or created as on a template, `isExport` follows the client's
-  country, and an FX rate is kept only while the currency stays the same.
-  Writes an `invoice.update` audit event. Returns the detail view.
+  matched or created as on a template and `isExport` follows the client's
+  country. `brlAmountCents` is the BRL actually received for a foreign
+  currency invoice: it is the value the invoice is issued and counted at, a
+  patch that changes the amount or the currency without it clears it, and a
+  BRL invoice refuses it with 422. Issuing a foreign currency invoice without
+  it answers 422. Writes an `invoice.update` audit event. Returns the detail
+  view.
 - `POST /invoices/{id}/cancel`: body `{ reason: string }` (15 to 255
   characters). A `DRAFT` is cancelled locally; an `ISSUED` invoice is cancelled
   at the issuer and takes the status it reports. Any other status answers 422.

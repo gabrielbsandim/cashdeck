@@ -122,6 +122,7 @@ export const updateInvoiceDraftSchema = z
     serviceCode: templateFields.serviceCode,
     amountCents: templateFields.amountCents,
     currency: templateFields.currency,
+    brlAmountCents: z.number().int().positive(),
     issueOn: isoDate,
     competence: isoMonth,
   })
@@ -135,6 +136,7 @@ export const invoiceDetailViewSchema = invoiceViewSchema.extend({
   clientCountry: z.string(),
   description: z.string(),
   serviceCode: z.string(),
+  brlAmountCents: z.number().int().nullable(),
 })
 
 export type InvoiceDetailView = z.infer<typeof invoiceDetailViewSchema>

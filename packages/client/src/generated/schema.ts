@@ -9412,6 +9412,7 @@ export interface operations {
                             clientCountry: string;
                             description: string;
                             serviceCode: string;
+                            brlAmountCents: number | null;
                         };
                     };
                 };
@@ -9448,6 +9449,7 @@ export interface operations {
                     serviceCode?: string;
                     amountCents?: number;
                     currency?: string;
+                    brlAmountCents?: number;
                     issueOn?: string;
                     competence?: string;
                 };
@@ -9480,6 +9482,7 @@ export interface operations {
                             clientCountry: string;
                             description: string;
                             serviceCode: string;
+                            brlAmountCents: number | null;
                         };
                     };
                 };
