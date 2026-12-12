@@ -1491,6 +1491,8 @@
   "draftCustomer": "Customer",
   "draftDescription": "Service description",
   "draftAmount": "Amount",
+  "draftBrlTotal": "Total received in BRL",
+  "draftBrlTotalRetype": "The amount changed: type the BRL total received again.",
   "draftIssueOn": "Issued on {date}",
   "draftSave": "Save draft",
   "draftSavedToast": "Draft saved.",

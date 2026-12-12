@@ -55,7 +55,10 @@ void main() {
     final approve = ApproveInvoiceDraft(repository);
     final issue = IssueInvoiceForReceipt(repository);
 
-    expect(valueOf(await approve('draft-pomar')).drafts, isEmpty);
+    expect(
+      [for (final d in valueOf(await approve('draft-pomar')).drafts) d.id],
+      ['draft-harbor'],
+    );
     expect(valueOf(await issue('receipt-pix-lia')).unbilled, isEmpty);
     expect(
       await approve('draft-pomar'),
@@ -67,6 +70,30 @@ void main() {
     );
   });
 
+  test(
+    'a foreign draft is approved only once its BRL total is typed',
+    () async {
+      final approve = ApproveInvoiceDraft(repository);
+
+      expect(
+        await approve('draft-harbor'),
+        const Err<CompanySummary>(
+          ValidationFailure(
+            'A foreign currency invoice needs its BRL total before issuing.',
+          ),
+        ),
+      );
+      await UpdateInvoiceDraft(repository)(
+        'draft-harbor',
+        const InvoiceDraftEdit(brlTotal: Money(1_205_815)),
+      );
+      expect(
+        [for (final d in valueOf(await approve('draft-harbor')).drafts) d.id],
+        ['draft-pomar'],
+      );
+    },
+  );
+
   test('a draft opens, saves what changed and skips an empty edit', () async {
     final load = LoadInvoiceDraft(repository);
     final update = UpdateInvoiceDraft(repository);
@@ -76,7 +103,7 @@ void main() {
     final unchanged = valueOf(
       await update('missing', const InvoiceDraftEdit()),
     );
-    expect(unchanged.drafts.single.customer, 'Pomar Digital');
+    expect(unchanged.drafts.first.customer, 'Pomar Digital');
 
     final saved = valueOf(
       await update(
@@ -84,8 +111,8 @@ void main() {
         const InvoiceDraftEdit(customer: 'Pomar Studio', amount: Money(900)),
       ),
     );
-    expect(saved.drafts.single.customer, 'Pomar Studio');
-    expect(saved.drafts.single.amount, const Money(900));
+    expect(saved.drafts.first.customer, 'Pomar Studio');
+    expect(saved.drafts.first.amount, const Money(900));
     expect(valueOf(await load('draft-pomar')).description, draft.description);
     expect(
       await update('missing', const InvoiceDraftEdit(customer: 'X')),

@@ -1,3 +1,4 @@
+import 'package:cashdeck/core/money/money.dart';
 import 'package:cashdeck/core/network/json_reader.dart';
 import 'package:cashdeck/features/home/domain/home_summary.dart';
 import 'package:cashdeck/features/home/domain/invoice_draft_edit.dart';
@@ -164,6 +165,10 @@ InvoiceDraftDetail invoiceDraftFromJson(JsonMap json) => InvoiceDraftDetail(
   description: readString(json, 'description'),
   amount: readMoney(json, 'amount'),
   issueOn: readDate(json, 'issueOn'),
+  brlTotal: switch (readOptionalInt(json, 'brlAmountCents')) {
+    final int cents => Money(cents),
+    null => null,
+  },
 );
 
 /// Only what changed travels; a new customer name is matched to a client by
@@ -173,4 +178,5 @@ Map<String, Object?> invoiceDraftEditToJson(InvoiceDraftEdit edit) => {
   'description': ?edit.description,
   if (edit.amount case final amount?) 'amountCents': amount.cents,
   if (edit.issueOn case final day?) 'issueOn': day.iso,
+  if (edit.brlTotal case final total?) 'brlAmountCents': total.cents,
 };

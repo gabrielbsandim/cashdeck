@@ -215,9 +215,20 @@ final class FakeHomeRepository implements HomeRepository {
     return Ok(_company());
   }
 
+  // Mirrors the server: a foreign draft is issued only with its BRL total.
   @override
-  Future<Result<CompanySummary>> approveDraft(String id) =>
-      _settle(id, [for (final draft in _company().drafts) draft.id]);
+  Future<Result<CompanySummary>> approveDraft(String id) async {
+    final draft = _drafts().where((draft) => draft.id == id).firstOrNull;
+    if (draft != null && draft.amount.isForeign && draft.brlTotal == null) {
+      await _wait();
+      return const Err(
+        ValidationFailure(
+          'A foreign currency invoice needs its BRL total before issuing.',
+        ),
+      );
+    }
+    return await _settle(id, [for (final draft in _company().drafts) draft.id]);
+  }
 
   @override
   Future<Result<CompanySummary>> issueInvoiceFor(String receiptId) =>
@@ -231,6 +242,13 @@ final class FakeHomeRepository implements HomeRepository {
         description: 'Desenvolvimento de software',
         amount: const Money(800_000),
         issueOn: _today.addDays(2),
+      ),
+      InvoiceDraftDetail(
+        id: 'draft-harbor',
+        customer: 'Harbor Labs',
+        description: 'Software development services',
+        amount: const Money(239_900, currency: 'USD'),
+        issueOn: _today.addDays(3),
       ),
     ])
       _saved[draft.id] ?? draft,

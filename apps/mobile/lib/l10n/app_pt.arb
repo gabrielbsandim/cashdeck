@@ -3692,6 +3692,8 @@
   "draftCustomer": "Cliente",
   "draftDescription": "Descrição do serviço",
   "draftAmount": "Valor",
+  "draftBrlTotal": "Total recebido em R$",
+  "draftBrlTotalRetype": "O valor mudou: digite o total recebido em R$ de novo.",
   "draftIssueOn": "Emissão em {date}",
   "@draftIssueOn": {
     "placeholders": {
