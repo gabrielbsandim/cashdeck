@@ -292,6 +292,15 @@ async function draftToIssue(
   return invoice
 }
 
+// A foreign client with no tax id goes out as cNaoNIF, which needs its address.
+function requireForeignAddress(invoice: Invoice, client: InvoiceClient | null) {
+  if (!invoice.isExport || !client) return
+  if (client.taxId?.trim() || client.address) return
+  throw new ValidationError(
+    'An export to a client without a tax id needs the client address.',
+  )
+}
+
 async function reserveDps(
   deps: Pick<Deps, 'invoices'>,
   tenantId: string,
@@ -417,6 +426,10 @@ export function makeIssueInvoice(
         loaded,
         await quoteFor(deps, tenantId, loaded),
       )
+      requireForeignAddress(
+        loaded,
+        await deps.invoices.findClient(tenantId, loaded.clientId),
+      )
     }
     const dps = byDps ? await reserveDps(deps, tenantId, loaded) : null
     // Read again: an edit the reservation did not compare is what goes out.
@@ -445,6 +458,7 @@ export function makeIssueInvoice(
         dps,
         competence: invoice.competence,
         clientCountry: client.country,
+        clientAddress: client.address,
         fiscal,
       },
       `invoice:${invoice.id}`,
@@ -573,6 +587,7 @@ async function clientNamed(
     name,
     taxId: null,
     country: 'BR',
+    address: null,
   }
   await deps.invoices.saveClient(client)
   return client

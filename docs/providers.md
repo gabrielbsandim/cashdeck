@@ -324,9 +324,12 @@ it, so Notaas invoices keep working after the switch.
   after the issue month, opSimpNac is 3 for Simples, 2 for MEI and 1
   otherwise. The tomador is the client's CPF or CNPJ, check digits verified
   and letters kept, or for an export its tax id as the NIF with the client
-  country as result country and the provider's city as place of service. A
-  draft without a valid tax id, an export to BR, a currency without a BACEN
-  code or a foreign total without its BRL amount is refused. `sefinIssuedAt`
+  country as result country and the provider's city as place of service. An
+  export to a client without a tax id goes as `cNaoNIF` 2 with the stored
+  client address as `endExt`, the client country as `cPais`; a client with a
+  NIF and an address sends both. A domestic draft without a valid tax id, an
+  export with neither a tax id nor an address, an export to BR, a currency
+  without a BACEN code or a foreign total without its BRL amount is refused. `sefinIssuedAt`
   backs `dhEmi` off 60 s but not past midnight, and `sefinPayload` gzips the
   XML declaration plus the signed DPS into `dpsXmlGZipB64`.
 - `dpsIdFor` is `DPS` + IBGE city (7) + `2` + CNPJ (14, letters kept) +

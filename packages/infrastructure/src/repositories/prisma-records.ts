@@ -14,6 +14,7 @@ import {
   type InstitutionRepository,
   type InternalTransfer,
   type Invoice,
+  type ClientAddress,
   type InvoiceClient,
   type InvoiceFile,
   type InvoiceFileKind,
@@ -490,9 +491,29 @@ function invoiceWhere(tenantId: string, filter: InvoiceFilter) {
 
 const NEWEST_INVOICE = [{ issueOn: 'desc' as const }, { id: 'asc' as const }]
 
-type ClientRow = Omit<InvoiceClient, 'country'> & {
-  country: string
+type ClientRow = Omit<InvoiceClient, 'address'> & {
   email: string | null
+  addressStreet: string | null
+  addressNumber: string | null
+  addressComplement: string | null
+  addressDistrict: string | null
+  addressCity: string | null
+  addressState: string | null
+  addressPostalCode: string | null
+}
+
+// The address is written whole, so a row without a street has none.
+function addressFromRow(row: ClientRow): ClientAddress | null {
+  if (!row.addressStreet) return null
+  return {
+    street: row.addressStreet,
+    number: row.addressNumber ?? '',
+    complement: row.addressComplement,
+    district: row.addressDistrict ?? '',
+    city: row.addressCity ?? '',
+    state: row.addressState ?? '',
+    postalCode: row.addressPostalCode ?? '',
+  }
 }
 
 const clientFromRow = (row: ClientRow): InvoiceClient => ({
@@ -502,7 +523,21 @@ const clientFromRow = (row: ClientRow): InvoiceClient => ({
   name: row.name,
   taxId: row.taxId,
   country: row.country,
+  address: addressFromRow(row),
 })
+
+function clientToRow({ address, ...client }: InvoiceClient) {
+  return {
+    ...client,
+    addressStreet: address?.street ?? null,
+    addressNumber: address?.number ?? null,
+    addressComplement: address?.complement ?? null,
+    addressDistrict: address?.district ?? null,
+    addressCity: address?.city ?? null,
+    addressState: address?.state ?? null,
+    addressPostalCode: address?.postalCode ?? null,
+  }
+}
 
 type TemplateRow = Omit<InvoiceTemplate, 'amount' | 'billing' | 'hours'> & {
   amountCents: bigint
@@ -663,10 +698,11 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
   }
 
   async saveClient(client: InvoiceClient): Promise<void> {
+    const row = clientToRow(client)
     await this.db.invoiceClient.upsert({
       where: { id: client.id, tenantId: client.tenantId },
-      create: client,
-      update: client,
+      create: row,
+      update: row,
     })
   }
 

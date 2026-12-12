@@ -9410,6 +9410,15 @@ export interface operations {
                             pdfUrl: string | null;
                             clientTaxId: string | null;
                             clientCountry: string;
+                            clientAddress: {
+                                street: string;
+                                number: string;
+                                complement: string | null;
+                                district: string;
+                                city: string;
+                                state: string;
+                                postalCode: string;
+                            } | null;
                             description: string;
                             serviceCode: string;
                             brlAmountCents: number | null;
@@ -9444,6 +9453,15 @@ export interface operations {
                         name: string;
                         taxId?: string | null;
                         country?: string;
+                        address?: {
+                            street: string;
+                            number: string;
+                            complement?: string | null;
+                            district: string;
+                            city: string;
+                            state: string;
+                            postalCode: string;
+                        } | null;
                     };
                     description?: string;
                     serviceCode?: string;
@@ -9480,6 +9498,15 @@ export interface operations {
                             pdfUrl: string | null;
                             clientTaxId: string | null;
                             clientCountry: string;
+                            clientAddress: {
+                                street: string;
+                                number: string;
+                                complement: string | null;
+                                district: string;
+                                city: string;
+                                state: string;
+                                postalCode: string;
+                            } | null;
                             description: string;
                             serviceCode: string;
                             brlAmountCents: number | null;
@@ -9637,6 +9664,15 @@ export interface operations {
                                 name: string;
                                 taxId: string | null;
                                 country: string;
+                                address: {
+                                    street: string;
+                                    number: string;
+                                    complement: string | null;
+                                    district: string;
+                                    city: string;
+                                    state: string;
+                                    postalCode: string;
+                                } | null;
                             };
                             description: string;
                             serviceCode: string;
@@ -9682,6 +9718,15 @@ export interface operations {
                         name: string;
                         taxId?: string | null;
                         country?: string;
+                        address?: {
+                            street: string;
+                            number: string;
+                            complement?: string | null;
+                            district: string;
+                            city: string;
+                            state: string;
+                            postalCode: string;
+                        } | null;
                     };
                     description: string;
                     serviceCode: string;
@@ -9716,6 +9761,15 @@ export interface operations {
                                 name: string;
                                 taxId: string | null;
                                 country: string;
+                                address: {
+                                    street: string;
+                                    number: string;
+                                    complement: string | null;
+                                    district: string;
+                                    city: string;
+                                    state: string;
+                                    postalCode: string;
+                                } | null;
                             };
                             description: string;
                             serviceCode: string;
@@ -9772,6 +9826,15 @@ export interface operations {
                                 name: string;
                                 taxId: string | null;
                                 country: string;
+                                address: {
+                                    street: string;
+                                    number: string;
+                                    complement: string | null;
+                                    district: string;
+                                    city: string;
+                                    state: string;
+                                    postalCode: string;
+                                } | null;
                             };
                             description: string;
                             serviceCode: string;
@@ -9854,6 +9917,15 @@ export interface operations {
                         name: string;
                         taxId?: string | null;
                         country?: string;
+                        address?: {
+                            street: string;
+                            number: string;
+                            complement?: string | null;
+                            district: string;
+                            city: string;
+                            state: string;
+                            postalCode: string;
+                        } | null;
                     };
                     description?: string;
                     serviceCode?: string;
@@ -9882,6 +9954,15 @@ export interface operations {
                                 name: string;
                                 taxId: string | null;
                                 country: string;
+                                address: {
+                                    street: string;
+                                    number: string;
+                                    complement: string | null;
+                                    district: string;
+                                    city: string;
+                                    state: string;
+                                    postalCode: string;
+                                } | null;
                             };
                             description: string;
                             serviceCode: string;

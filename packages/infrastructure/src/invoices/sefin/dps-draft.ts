@@ -26,6 +26,8 @@ const SIMPLES_OPTION: Record<TaxRegime, number> = {
 // A remote service sold abroad: cross-border mode, no link with the tomador.
 const EXPORT_MODE = 1
 const EXPORT_LINK = 0
+// cNaoNIF 2: the client country does not require a NIF.
+const NIF_NOT_REQUIRED = 2
 
 export function dpsInputFrom(
   draft: InvoiceDraft,
@@ -34,7 +36,7 @@ export function dpsInputFrom(
   const fiscal = draft.fiscal
   if (!fiscal)
     throw new ValidationError('A DPS needs the issuer fiscal profile.')
-  const tomador = { name: draft.clientName, ...tomadorId(draft) }
+  const tomador = tomadorFrom(draft)
   const dps = draft.dps
   if (!dps) throw new ValidationError('A DPS needs its reserved number.')
   return {
@@ -89,14 +91,32 @@ function prestadorFrom(fiscal: IssuerFiscalProfile): DpsInput['prestador'] {
   }
 }
 
-// cNaoNIF needs a foreign address the draft does not carry, so an id is required.
+// cNaoNIF stands in for a missing id only together with the client address.
+function tomadorFrom(draft: InvoiceDraft): DpsInput['tomador'] {
+  const name = draft.clientName
+  if (!draft.export) return { name, ...domesticId(draft) }
+  const taxId = draft.clientTaxId?.trim()
+  const address = draft.clientAddress
+  if (!taxId && !address) {
+    throw new ValidationError(
+      'An export to a client without a tax id needs the client address.',
+    )
+  }
+  const id = taxId ? { nif: taxId } : { noNifReason: NIF_NOT_REQUIRED }
+  if (!address) return { name, ...id }
+  return {
+    name,
+    ...id,
+    address: { countryCode: exportCountry(draft), ...address },
+  }
+}
+
 // TaxId.parse checks the digits, so a typo never spends a DPS number at the Sefin.
-function tomadorId(
+function domesticId(
   draft: InvoiceDraft,
-): Pick<DpsInput['tomador'], 'cnpj' | 'cpf' | 'nif'> {
+): Pick<DpsInput['tomador'], 'cnpj' | 'cpf'> {
   const taxId = draft.clientTaxId?.trim()
   if (!taxId) throw new ValidationError('A DPS needs the client tax id.')
-  if (draft.export) return { nif: taxId }
   const parsed = TaxId.parse(taxId)
   return parsed.kind === 'CPF' ? { cpf: parsed.value } : { cnpj: parsed.value }
 }

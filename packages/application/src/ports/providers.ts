@@ -11,7 +11,7 @@ import {
   type ProviderInvestment,
   type ProviderMovement,
 } from '@/ports/investments'
-import { type DpsNumber } from '@/ports/records'
+import { type ClientAddress, type DpsNumber } from '@/ports/records'
 
 export type OpenFinanceConnection = { provider: string; itemId: string }
 
@@ -254,6 +254,7 @@ export type InvoiceDraft = {
   dps?: DpsNumber | null
   competence: string
   clientCountry: string
+  clientAddress?: ClientAddress | null
   // Set only for an issuer that numbers by DPS.
   fiscal?: IssuerFiscalProfile | null
 }

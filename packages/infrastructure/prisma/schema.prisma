@@ -593,13 +593,20 @@ model PaymentSettings {
 }
 
 model InvoiceClient {
-  id       String  @id
-  tenantId String  @map("tenant_id")
-  entityId String  @map("entity_id")
-  name     String
-  taxId    String? @map("tax_id")
-  country  String  @default("BR") @db.Char(2)
-  email    String?
+  id                String  @id
+  tenantId          String  @map("tenant_id")
+  entityId          String  @map("entity_id")
+  name              String
+  taxId             String? @map("tax_id")
+  country           String  @default("BR") @db.Char(2)
+  email             String?
+  addressStreet     String? @map("address_street")
+  addressNumber     String? @map("address_number")
+  addressComplement String? @map("address_complement")
+  addressDistrict   String? @map("address_district")
+  addressCity       String? @map("address_city")
+  addressState      String? @map("address_state")
+  addressPostalCode String? @map("address_postal_code")
 
   @@index([tenantId, entityId])
   @@map("invoice_clients")
