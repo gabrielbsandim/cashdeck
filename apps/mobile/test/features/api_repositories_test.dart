@@ -10,6 +10,7 @@ import 'package:cashdeck/core/network/file_transfer.dart';
 import 'package:cashdeck/core/network/json_reader.dart';
 import 'package:cashdeck/core/result/result.dart';
 import 'package:cashdeck/core/time/calendar_date.dart';
+import 'package:cashdeck/core/time/year_month.dart';
 import 'package:cashdeck/features/accountant_export/accountant_export_providers.dart';
 import 'package:cashdeck/features/accountant_export/data/api_accountant_export_repository.dart';
 import 'package:cashdeck/features/accountant_export/domain/accountant_export.dart';
@@ -29,6 +30,7 @@ import 'package:cashdeck/features/home/data/api_home_repository.dart';
 import 'package:cashdeck/features/home/data/home_dtos.dart';
 import 'package:cashdeck/features/home/domain/home_summary.dart';
 import 'package:cashdeck/features/home/domain/invoice_draft_edit.dart';
+import 'package:cashdeck/features/home/domain/new_invoice_draft.dart';
 import 'package:cashdeck/features/home/home_providers.dart';
 import 'package:cashdeck/features/invoices/data/api_issuer_repository.dart';
 import 'package:cashdeck/features/invoices/domain/issuer_setup.dart';
@@ -76,6 +78,39 @@ JsonMap _sent(Dio dio, int index) =>
     adapterOf(dio).requests[index].data as JsonMap;
 
 T _ok<T>(Result<T> result) => (result as Ok<T>).value;
+
+const _usAddress = {
+  'street': 'Market Street',
+  'number': '100',
+  'district': 'Financial District',
+  'city': 'San Francisco',
+  'state': 'CA',
+  'postalCode': '94105',
+};
+
+NewInvoiceDraft _newExport({
+  String country = 'US',
+  Money amount = const Money(239900, currency: 'USD'),
+  Money? brlTotal = const Money(1205815),
+  ClientAddress? address = const ClientAddress(
+    street: 'Market Street',
+    number: '100',
+    district: 'Financial District',
+    city: 'San Francisco',
+    state: 'CA',
+    postalCode: '94105',
+  ),
+}) => NewInvoiceDraft(
+  customer: 'Harbor Labs',
+  country: country,
+  address: address,
+  description: 'Software development services',
+  serviceCode: '1.07',
+  amount: amount,
+  brlTotal: brlTotal,
+  competence: const YearMonth(2026, 10),
+  issueOn: const CalendarDate(2026, 10, 12),
+);
 
 final _pfx = LocalFile(name: 'cert.pfx', bytes: Uint8List.fromList([1, 2, 3]));
 
@@ -454,6 +489,116 @@ void main() {
         'PATCH /api/v1/invoices/d%201',
         'GET /api/v1/home/company',
       ]);
+    });
+
+    test('a USD export serialises as the invoices contract', () {
+      expect(newInvoiceDraftToJson(_newExport()), {
+        'client': {
+          'name': 'Harbor Labs',
+          'country': 'US',
+          'address': _usAddress,
+        },
+        'description': 'Software development services',
+        'serviceCode': '1.07',
+        'amountCents': 239900,
+        'currency': 'USD',
+        'brlAmountCents': 1205815,
+        'competence': '2026-10',
+        'issueOn': '2026-10-12',
+      });
+    });
+
+    test('an address complement travels only when typed', () {
+      final json = newInvoiceDraftToJson(
+        _newExport(
+          address: const ClientAddress(
+            street: 'Market Street',
+            number: '100',
+            complement: 'Suite 4',
+            district: 'Financial District',
+            city: 'San Francisco',
+            state: 'CA',
+            postalCode: '94105',
+          ),
+        ),
+      );
+
+      expect((json['client'] as JsonMap)['address'], {
+        ..._usAddress,
+        'complement': 'Suite 4',
+      });
+    });
+
+    test('a BR draft sends no address and no BRL total', () {
+      final json = newInvoiceDraftToJson(
+        _newExport(
+          country: 'BR',
+          amount: const Money(50000),
+          brlTotal: const Money(1205815),
+        ),
+      );
+
+      expect(json['client'], {'name': 'Harbor Labs', 'country': 'BR'});
+      expect(json['amountCents'], 50000);
+      expect(json['currency'], 'BRL');
+      expect(json.containsKey('brlAmountCents'), isFalse);
+    });
+
+    test('a USD draft without a positive BRL total sends none', () {
+      for (final total in [null, const Money(0)]) {
+        final json = newInvoiceDraftToJson(_newExport(brlTotal: total));
+
+        expect(json.containsKey('brlAmountCents'), isFalse);
+        expect(json['currency'], 'USD');
+      }
+    });
+
+    test('a new draft never sends a tax id', () {
+      final json = newInvoiceDraftToJson(_newExport());
+
+      expect((json['client'] as JsonMap).containsKey('taxId'), isFalse);
+      expect(json.containsKey('taxId'), isFalse);
+    });
+
+    test('creates a draft, then reads the company summary', () async {
+      final dio = _api({
+        'POST /api/v1/invoices': const StubResponse(201, {
+          'data': <String, Object?>{},
+        }),
+        'GET /api/v1/home/company': _company,
+      });
+
+      final result = await ApiHomeRepository(dio).createDraft(_newExport());
+
+      expect(result, isA<Ok<CompanySummary>>());
+      expect(_ok(result).drafts.single.recurring, isTrue);
+      expect(_sent(dio, 0), newInvoiceDraftToJson(_newExport()));
+      expect(_calls(dio), [
+        'POST /api/v1/invoices',
+        'GET /api/v1/home/company',
+      ]);
+    });
+
+    test('a refused new draft answers the server message and stops', () async {
+      final dio = _api({
+        'POST /api/v1/invoices': const StubResponse(422, {
+          'error': {
+            'code': 'VALIDATION_ERROR',
+            'message': 'The client address is incomplete.',
+          },
+        }),
+        'GET /api/v1/home/company': _company,
+      });
+
+      final result = await ApiHomeRepository(dio).createDraft(_newExport());
+
+      expect(
+        result,
+        const Err<CompanySummary>(
+          ValidationFailure('The client address is incomplete.'),
+        ),
+      );
+      expect(_calls(dio), ['POST /api/v1/invoices']);
     });
 
     test('reads the BRL total of a draft, null stays null', () async {
