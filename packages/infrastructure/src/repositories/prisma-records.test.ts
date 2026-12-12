@@ -920,6 +920,7 @@ describe('the guarded DPS reservation statement', () => {
     serviceCode: '01.07',
     competence: '2026-10',
     isExport: true,
+    brlAmountCents: 1205815,
   }
 
   async function statement() {
@@ -938,14 +939,17 @@ describe('the guarded DPS reservation statement', () => {
   it('runs as one statement that binds what the caller expected', async () => {
     const { queryRaw, values } = await statement()
     expect(queryRaw).toHaveBeenCalledTimes(1)
-    expect(values).toEqual(expect.arrayContaining(['01.07', '2026-10', true]))
+    expect(values).toEqual(
+      expect.arrayContaining(['01.07', '2026-10', true, 1205815n]),
+    )
   })
 
-  it('compares the service code, the competence and the export flag', async () => {
+  it('compares the service code, the competence, the export flag and the BRL total', async () => {
     const { sql } = await statement()
     expect(sql).toMatch(/service_code\s*=/)
     expect(sql).toMatch(/competence\s*=/)
     expect(sql).toMatch(/is_export\s*=/)
+    expect(sql).toMatch(/brl_amount_cents IS NOT DISTINCT FROM/)
   })
 })
 
@@ -954,6 +958,7 @@ describe('the guarded DPS reservation answer', () => {
     serviceCode: '01.07',
     competence: '2026-10',
     isExport: false,
+    brlAmountCents: null,
   }
 
   function answering(rows: unknown[]) {
@@ -992,6 +997,7 @@ describe('the final select of the guarded reservation', () => {
       serviceCode: '01.07',
       competence: '2026-10',
       isExport: false,
+      brlAmountCents: null,
     })
     const [strings] = queryRaw.mock.calls[0] as [readonly string[]]
     expect(strings.join('?')).toMatch(

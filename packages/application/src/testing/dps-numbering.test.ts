@@ -8,6 +8,7 @@ const EXPECTED = {
   serviceCode: '01.01',
   competence: '2026-09',
   isExport: false,
+  brlAmountCents: null,
 }
 
 async function repoWith(...ids: string[]) {
@@ -129,6 +130,7 @@ describe('guarded in-memory DPS number reservation', () => {
         serviceCode: '01.07',
         competence: '2026-10',
         isExport: true,
+        brlAmountCents: null,
       }),
     )
     expect(
@@ -136,6 +138,7 @@ describe('guarded in-memory DPS number reservation', () => {
         serviceCode: '01.07',
         competence: '2026-10',
         isExport: true,
+        brlAmountCents: null,
       }),
     ).toEqual({ series: '1', number: 1 })
   })

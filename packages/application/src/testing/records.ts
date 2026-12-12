@@ -324,7 +324,8 @@ export class InMemoryInvoiceRepository
     const unchanged =
       invoice.serviceCode === expected.serviceCode &&
       invoice.competence === expected.competence &&
-      invoice.isExport === expected.isExport
+      invoice.isExport === expected.isExport &&
+      invoice.brlAmountCents === expected.brlAmountCents
     if (!unchanged) {
       return null
     }

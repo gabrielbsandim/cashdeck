@@ -20,6 +20,7 @@ const EXPECTED = {
   serviceCode: '01.01',
   competence: '2026-09',
   isExport: false,
+  brlAmountCents: null,
 }
 
 const client = {
