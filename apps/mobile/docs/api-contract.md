@@ -232,9 +232,10 @@ The "new invoice" button creates a one-off draft with `POST /api/v1/invoices`:
 `client: { name, country, address? }`, `description`, `serviceCode`,
 `amountCents`, `currency` (BRL, USD or EUR), `brlAmountCents?`, `competence`
 (`YYYY-MM`) and `issueOn`. The service code starts as the issuer's own
-(`GET /api/v1/invoices/issuer`). `address` is sent only for a country other
-than BR and only when typed in full; left blank, the server keeps the address
-stored for a known client. `brlAmountCents` goes only with a foreign currency.
+(`GET /api/v1/invoices/issuer`). The country starts blank and a blank one is
+left out, since a sent country replaces the client's stored one. `address` is
+sent only for a country other than BR and only when typed in full; left blank,
+the server keeps the address stored for a known client. `brlAmountCents` goes only with a foreign currency.
 No tax id is sent. After the 201 the app reloads `GET /api/v1/home/company`.
 
 ## Transactions and categories
