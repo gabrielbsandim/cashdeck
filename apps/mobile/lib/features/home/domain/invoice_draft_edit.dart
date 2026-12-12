@@ -35,8 +35,8 @@ final class InvoiceDraftDetail extends Equatable {
 
 enum InvoiceDraftProblem { customerMissing, descriptionMissing, amountMissing }
 
-/// What the user changed in a draft; a null field stays as it was, so the
-/// server only rewrites what was touched.
+/// What the user changed in a draft; a null field stays as it was, except a
+/// stored BRL total, which the server drops when the amount moves.
 final class InvoiceDraftEdit extends Equatable {
   const new({
     this.customer,
