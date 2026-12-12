@@ -1103,6 +1103,13 @@ as an authorized redirect URI of the Google OAuth client.
 - `POST /invoices/issuer/test`: `{ protocol: string, elapsedMs: int }`, or 502
   `PROVIDER_ERROR` with the issuer's message.
 - `GET /invoices?status=&month=&cursor=&limit=`: `[{ id, client: string, amount: Money, status: "DRAFT"|"PROCESSING"|"ISSUED"|"REJECTED"|"CANCELLED", number: string | null, competence: month, issueOn: date, recurring: bool, isExport: bool, pdfUrl: string | null }]`.
+- `POST /invoices`: body
+  `{ client: { name, taxId?, country?, address? }, description, serviceCode, amountCents, currency, brlAmountCents?: int > 0, competence: month, issueOn: date }`.
+  Creates a one-off `DRAFT` with no template (`recurring: false`), approved
+  through the drafts approve route. The client is matched or created as on a
+  template, `isExport` follows the client's country, and a client may take
+  several drafts in one month. A BRL invoice refuses `brlAmountCents` with
+  422. Writes an `invoice.create` audit event. Returns 201 with the detail view.
 - `GET /invoices/{id}`: the invoice view plus `clientTaxId`, `clientCountry`,
   `clientAddress: ClientAddress | null`, `description`, `serviceCode` and `brlAmountCents: int | null`, for the draft
   editor. 404 for an invoice of

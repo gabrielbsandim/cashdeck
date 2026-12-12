@@ -1521,7 +1521,8 @@ export interface paths {
         /** Invoices of a month */
         get: operations["listInvoices"];
         put?: never;
-        post?: never;
+        /** Create a one-off draft invoice with no template */
+        post: operations["createInvoiceDraft"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9133,6 +9134,92 @@ export interface operations {
                             pdfUrl: string | null;
                         }[];
                         nextCursor: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    createInvoiceDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    client: {
+                        name: string;
+                        taxId?: string | null;
+                        country?: string;
+                        address?: {
+                            street: string;
+                            number: string;
+                            complement?: string | null;
+                            district: string;
+                            city: string;
+                            state: string;
+                            postalCode: string;
+                        } | null;
+                    };
+                    description: string;
+                    serviceCode: string;
+                    amountCents: number;
+                    currency: string;
+                    brlAmountCents?: number;
+                    competence: string;
+                    issueOn: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Create a one-off draft invoice with no template */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            id: string;
+                            client: string;
+                            amount: {
+                                cents: number;
+                                currency: string;
+                            };
+                            /** @enum {string} */
+                            status: "DRAFT" | "PROCESSING" | "ISSUED" | "REJECTED" | "CANCELLED";
+                            number: string | null;
+                            competence: string;
+                            issueOn: string;
+                            recurring: boolean;
+                            isExport: boolean;
+                            pdfUrl: string | null;
+                            clientTaxId: string | null;
+                            clientCountry: string;
+                            clientAddress: {
+                                street: string;
+                                number: string;
+                                complement: string | null;
+                                district: string;
+                                city: string;
+                                state: string;
+                                postalCode: string;
+                            } | null;
+                            description: string;
+                            serviceCode: string;
+                            brlAmountCents: number | null;
+                        };
                     };
                 };
             };

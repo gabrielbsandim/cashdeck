@@ -1,6 +1,7 @@
 import { Money, ValidationError } from '@cashdeck/domain'
 import { type z } from 'zod'
 import {
+  type createInvoiceDraftSchema,
   type InvoiceDetailView,
   type updateInvoiceDraftSchema,
 } from '@/dtos/invoices'
@@ -10,17 +11,25 @@ import { toInvoiceView } from '@/use-cases/invoices'
 import { isExportFor, saveClientFor } from '@/use-cases/invoice-templates'
 import { required, requireEntity } from '@/use-cases/shared'
 
-type DraftDeps = Pick<Deps, 'entities' | 'invoices' | 'audit' | 'clock' | 'ids'>
+type DraftDeps = Pick<
+  Deps,
+  'entities' | 'invoices' | 'audit' | 'clock' | 'ids' | 'issuer'
+>
 
 type DraftPatch = z.infer<typeof updateInvoiceDraftSchema>
+type DraftInput = z.infer<typeof createInvoiceDraftSchema>
 
-// A typed BRL total belongs to one foreign amount, so a new amount needs it again.
-function brlTotalOf(invoice: Invoice, amount: Money, typed?: number) {
+function refuseBrlTotalOnBrl(amount: Money, typed?: number) {
   if (amount.currency === 'BRL' && typed !== undefined) {
     throw new ValidationError(
       'Only a foreign currency invoice takes a BRL total.',
     )
   }
+}
+
+// A typed BRL total belongs to one foreign amount, so a new amount needs it again.
+function brlTotalOf(invoice: Invoice, amount: Money, typed?: number) {
+  refuseBrlTotalOnBrl(amount, typed)
   if (amount.currency === 'BRL') {
     return null
   }
@@ -114,5 +123,51 @@ export function makeInvoiceDrafts(deps: DraftDeps) {
     return view(updated)
   }
 
-  return { get, update }
+  async function create(
+    tenantId: string,
+    input: DraftInput,
+  ): Promise<InvoiceDetailView> {
+    const entity = await requireEntity(deps.entities, tenantId, 'PJ')
+    const amount = Money.of(input.amountCents, input.currency)
+    refuseBrlTotalOnBrl(amount, input.brlAmountCents)
+    const client = await saveClientFor(deps, entity, input.client)
+    const now = deps.clock.now()
+    const draft: Invoice = {
+      id: deps.ids.next(),
+      tenantId,
+      entityId: entity.id,
+      clientId: client.id,
+      templateId: null,
+      issuer: deps.issuer.id,
+      externalId: null,
+      number: null,
+      status: 'DRAFT',
+      amount,
+      fxRate: null,
+      brlAmountCents: input.brlAmountCents ?? null,
+      isExport: isExportFor(client),
+      competence: input.competence,
+      issueOn: input.issueOn,
+      description: input.description,
+      serviceCode: input.serviceCode,
+      pdfUrl: null,
+      xmlUrl: null,
+      createdAt: now,
+    }
+    await deps.invoices.save(draft)
+    await deps.audit.record({
+      id: deps.ids.next(),
+      tenantId,
+      actor: 'USER',
+      action: 'invoice.create',
+      subjectId: draft.id,
+      rail: null,
+      result: 'DRAFT',
+      details: { clientId: client.id },
+      at: now,
+    })
+    return view(draft)
+  }
+
+  return { get, create, update }
 }
