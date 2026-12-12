@@ -2,6 +2,7 @@ import 'package:cashdeck/core/money/money.dart';
 import 'package:cashdeck/core/network/json_reader.dart';
 import 'package:cashdeck/features/home/domain/home_summary.dart';
 import 'package:cashdeck/features/home/domain/invoice_draft_edit.dart';
+import 'package:cashdeck/features/home/domain/new_invoice_draft.dart';
 
 const Map<String, BudgetCategory> _categories = {
   'transport': BudgetCategory.transport,
@@ -179,4 +180,31 @@ Map<String, Object?> invoiceDraftEditToJson(InvoiceDraftEdit edit) => {
   if (edit.amount case final amount?) 'amountCents': amount.cents,
   if (edit.issueOn case final day?) 'issueOn': day.iso,
   if (edit.brlTotal case final total?) 'brlAmountCents': total.cents,
+};
+
+// A BRL invoice refuses a BRL total, and a BR client has no address to send.
+JsonMap newInvoiceDraftToJson(NewInvoiceDraft draft) => {
+  'client': {
+    'name': draft.customer,
+    'country': draft.country,
+    if (draft.address case final address? when draft.isExport)
+      'address': {
+        'street': address.street,
+        'number': address.number,
+        'complement': ?address.complement,
+        'district': address.district,
+        'city': address.city,
+        'state': address.state,
+        'postalCode': address.postalCode,
+      },
+  },
+  'description': draft.description,
+  'serviceCode': draft.serviceCode,
+  'amountCents': draft.amount.cents,
+  'currency': draft.amount.currency,
+  if (draft.brlTotal case final total?
+      when draft.amount.isForeign && total.cents > 0)
+    'brlAmountCents': total.cents,
+  'competence': draft.competence.iso,
+  'issueOn': draft.issueOn.iso,
 };

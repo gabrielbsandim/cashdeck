@@ -4,6 +4,7 @@ import 'package:cashdeck/core/result/result.dart';
 import 'package:cashdeck/features/entities/presentation/entity_scope_controller.dart';
 import 'package:cashdeck/features/home/domain/home_summary.dart';
 import 'package:cashdeck/features/home/domain/invoice_draft_edit.dart';
+import 'package:cashdeck/features/home/domain/new_invoice_draft.dart';
 import 'package:cashdeck/features/home/home_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
@@ -27,6 +28,9 @@ class HomeController extends AsyncNotifier<HomeSummary> {
 
   Future<AppFailure?> updateDraft(String id, InvoiceDraftEdit edit) async =>
       _apply(await ref.read(updateInvoiceDraftProvider).call(id, edit));
+
+  Future<AppFailure?> createDraft(NewInvoiceDraft draft) async =>
+      _apply(await ref.read(createInvoiceDraftProvider).call(draft));
 
   AppFailure? _apply(Result<CompanySummary> result) {
     switch (result) {

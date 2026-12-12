@@ -163,7 +163,7 @@ void main() {
     });
 
     test('isExport is true for any country but BR', () {
-      expect(_draft(country: 'US').isExport, isTrue);
+      expect(_draft().isExport, isTrue);
       expect(_draft(country: 'BR').isExport, isFalse);
     });
   });

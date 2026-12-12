@@ -3,6 +3,7 @@ import 'package:cashdeck/features/entities/domain/entity_scope.dart';
 import 'package:cashdeck/features/home/domain/home_repository.dart';
 import 'package:cashdeck/features/home/domain/home_summary.dart';
 import 'package:cashdeck/features/home/domain/invoice_draft_edit.dart';
+import 'package:cashdeck/features/home/domain/new_invoice_draft.dart';
 
 /// The summary Início shows for [EntityScope].
 final class LoadHome {
@@ -68,4 +69,14 @@ final class UpdateInvoiceDraft {
     if (edit.isEmpty) return _repository.company();
     return _repository.updateDraft(id, edit);
   }
+}
+
+/// A one-off draft, approved later like any other.
+final class CreateInvoiceDraft {
+  const new(this._repository);
+
+  final HomeRepository _repository;
+
+  Future<Result<CompanySummary>> call(NewInvoiceDraft draft) =>
+      _repository.createDraft(draft);
 }

@@ -5,6 +5,7 @@ import 'package:cashdeck/features/home/data/home_dtos.dart';
 import 'package:cashdeck/features/home/domain/home_repository.dart';
 import 'package:cashdeck/features/home/domain/home_summary.dart';
 import 'package:cashdeck/features/home/domain/invoice_draft_edit.dart';
+import 'package:cashdeck/features/home/domain/new_invoice_draft.dart';
 import 'package:dio/dio.dart';
 
 final class ApiHomeRepository implements HomeRepository {
@@ -81,4 +82,14 @@ final class ApiHomeRepository implements HomeRepository {
     );
     return companyFromJson(await _get('company'));
   });
+
+  @override
+  Future<Result<CompanySummary>> createDraft(NewInvoiceDraft draft) =>
+      guardRequest(() async {
+        await _dio.post<Object?>(
+          invoicesPath,
+          data: newInvoiceDraftToJson(draft),
+        );
+        return companyFromJson(await _get('company'));
+      });
 }

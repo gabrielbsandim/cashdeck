@@ -228,6 +228,15 @@ saves it as `brlAmountCents`. The server drops the stored total when
 and resends the total with the new amount. A BRL draft never sends it.
 Approving a foreign draft without it answers 422 with the server message.
 
+The "new invoice" button creates a one-off draft with `POST /api/v1/invoices`:
+`client: { name, country, address? }`, `description`, `serviceCode`,
+`amountCents`, `currency` (BRL, USD or EUR), `brlAmountCents?`, `competence`
+(`YYYY-MM`) and `issueOn`. The service code starts as the issuer's own
+(`GET /api/v1/invoices/issuer`). `address` is sent only for a country other
+than BR and only when typed in full; left blank, the server keeps the address
+stored for a known client. `brlAmountCents` goes only with a foreign currency.
+No tax id is sent. After the 201 the app reloads `GET /api/v1/home/company`.
+
 ## Transactions and categories
 
 `GET /api/v1/transactions` takes `entity`, `accountId`, `categoryId`,

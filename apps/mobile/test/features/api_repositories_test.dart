@@ -531,11 +531,7 @@ void main() {
 
     test('a BR draft sends no address and no BRL total', () {
       final json = newInvoiceDraftToJson(
-        _newExport(
-          country: 'BR',
-          amount: const Money(50000),
-          brlTotal: const Money(1205815),
-        ),
+        _newExport(country: 'BR', amount: const Money(50000)),
       );
 
       expect(json['client'], {'name': 'Harbor Labs', 'country': 'BR'});

@@ -3707,6 +3707,30 @@
   "draftCustomerMissing": "Informe o cliente.",
   "draftDescriptionMissing": "Descreva o serviço.",
   "draftAmountMissing": "Informe um valor maior que zero.",
+  "newInvoiceAction": "Nova nota",
+  "newInvoiceTitle": "Nova nota fiscal",
+  "newInvoiceCountry": "País (código de 2 letras, ex.: US)",
+  "newInvoiceServiceCode": "Código do serviço",
+  "newInvoiceAddressHint": "Em branco, mantém o endereço já salvo do cliente.",
+  "newInvoiceStreet": "Logradouro",
+  "newInvoiceNumber": "Número",
+  "newInvoiceComplement": "Complemento (opcional)",
+  "newInvoiceDistrict": "Bairro",
+  "newInvoiceCity": "Cidade",
+  "newInvoiceState": "Estado ou província",
+  "newInvoicePostalCode": "Código postal",
+  "newInvoiceCompetence": "Competência {month}",
+  "@newInvoiceCompetence": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "newInvoiceCountryInvalid": "Use o código de 2 letras do país, como US.",
+  "newInvoiceAddressIncomplete": "Preencha o endereço inteiro ou deixe tudo em branco.",
+  "newInvoiceServiceCodeMissing": "Informe o código do serviço.",
+  "newInvoiceSavedToast": "Rascunho criado. Aprove quando quiser emitir.",
   "safeToSpendPlan": "Renda típica {income}/mês, meta de investimento {savings}",
   "@safeToSpendPlan": {
     "placeholders": {

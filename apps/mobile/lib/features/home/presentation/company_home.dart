@@ -21,6 +21,7 @@ import 'package:cashdeck/features/home/presentation/home_controller.dart';
 import 'package:cashdeck/features/home/presentation/home_labels.dart';
 import 'package:cashdeck/features/home/presentation/home_sections.dart';
 import 'package:cashdeck/features/home/presentation/invoice_draft_editor.dart';
+import 'package:cashdeck/features/home/presentation/new_invoice_form.dart';
 import 'package:cashdeck/features/outlook/presentation/net_worth_card.dart';
 import 'package:cashdeck/features/outlook/presentation/safe_to_spend_card.dart';
 import 'package:cashdeck/l10n/generated/app_localizations.dart';
@@ -37,6 +38,7 @@ class CompanyHome extends ConsumerWidget {
   static Key approveKey(String id) => Key('draft-approve-$id');
   static Key editKey(String id) => Key('draft-edit-$id');
   static Key issueKey(String id) => Key('receipt-issue-$id');
+  static const newInvoiceKey = Key('company-new-invoice');
 
   final CompanySummary summary;
 
@@ -63,6 +65,21 @@ class CompanyHome extends ConsumerWidget {
       context,
       icon: Symbols.check_circle_rounded,
       message: l10n.draftSavedToast,
+    );
+  }
+
+  Future<void> _create(BuildContext context) async {
+    final l10n = AppLocalizations.of(context);
+    final created = await showCdBottomSheet<bool>(
+      context,
+      title: l10n.newInvoiceTitle,
+      builder: (_) => const NewInvoiceForm(),
+    );
+    if (created != true || !context.mounted) return;
+    await showCdToast(
+      context,
+      icon: Symbols.check_circle_rounded,
+      message: l10n.newInvoiceSavedToast,
     );
   }
 
@@ -117,6 +134,12 @@ class CompanyHome extends ConsumerWidget {
           today: today,
           title: l10n.taxesDue,
           actionLabel: l10n.calendarButton,
+        ),
+        CdButton.outlined(
+          key: newInvoiceKey,
+          icon: Symbols.add_rounded,
+          label: l10n.newInvoiceAction,
+          onPressed: () => _create(context),
         ),
         if (summary.drafts.isNotEmpty)
           Column(
