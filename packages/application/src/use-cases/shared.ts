@@ -124,6 +124,9 @@ export function brlOf(invoice: Invoice): Money {
   if (invoice.amount.currency === 'BRL') {
     return invoice.amount
   }
+  if (invoice.brlAmountCents !== null) {
+    return Money.of(invoice.brlAmountCents)
+  }
   return Money.of(Math.round(invoice.amount.cents * (invoice.fxRate ?? 0)))
 }
 

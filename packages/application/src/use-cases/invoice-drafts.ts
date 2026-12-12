@@ -14,6 +14,22 @@ type DraftDeps = Pick<Deps, 'entities' | 'invoices' | 'audit' | 'clock' | 'ids'>
 
 type DraftPatch = z.infer<typeof updateInvoiceDraftSchema>
 
+// A typed BRL total belongs to one foreign amount, so a new amount needs it again.
+function brlTotalOf(invoice: Invoice, amount: Money, typed?: number) {
+  if (amount.currency === 'BRL' && typed !== undefined) {
+    throw new ValidationError(
+      'Only a foreign currency invoice takes a BRL total.',
+    )
+  }
+  if (amount.currency === 'BRL') {
+    return null
+  }
+  if (typed !== undefined) {
+    return typed
+  }
+  return amount.equals(invoice.amount) ? invoice.brlAmountCents : null
+}
+
 export function makeInvoiceDrafts(deps: DraftDeps) {
   async function find(tenantId: string, id: string) {
     const entity = await requireEntity(deps.entities, tenantId, 'PJ')
@@ -33,6 +49,7 @@ export function makeInvoiceDrafts(deps: DraftDeps) {
       clientCountry: client?.country ?? 'BR',
       description: invoice.description,
       serviceCode: invoice.serviceCode,
+      brlAmountCents: invoice.brlAmountCents,
     }
   }
 
@@ -71,6 +88,7 @@ export function makeInvoiceDrafts(deps: DraftDeps) {
       serviceCode: patch.serviceCode ?? invoice.serviceCode,
       amount,
       fxRate: sameCurrency ? invoice.fxRate : null,
+      brlAmountCents: brlTotalOf(invoice, amount, patch.brlAmountCents),
       isExport: isExportFor(client),
       issueOn: patch.issueOn ?? invoice.issueOn,
       competence: patch.competence ?? invoice.competence,

@@ -188,6 +188,8 @@ export type Invoice = {
   amount: Money
   // BRL per unit of a foreign currency invoice.
   fxRate: number | null
+  // The BRL actually received for a foreign currency invoice, as typed.
+  brlAmountCents: number | null
   isExport: boolean
   competence: string
   issueOn: LocalDate

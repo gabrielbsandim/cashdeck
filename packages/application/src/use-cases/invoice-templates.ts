@@ -271,6 +271,7 @@ export function makeRecurringInvoices(
         status: 'DRAFT',
         amount: cycleAmount(template),
         fxRate: null,
+        brlAmountCents: null,
         isExport: isExportFor(client),
         competence: month,
         issueOn: day,

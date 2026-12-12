@@ -284,6 +284,11 @@ async function draftToIssue(
   if (invoice.status !== 'DRAFT') {
     throw new ValidationError('Only a draft invoice can be issued.')
   }
+  if (invoice.amount.currency !== 'BRL' && invoice.brlAmountCents === null) {
+    throw new ValidationError(
+      'A foreign currency invoice needs its BRL total before issuing.',
+    )
+  }
   return invoice
 }
 
@@ -529,6 +534,7 @@ export function makeInvoiceReceipt(
       status: 'DRAFT',
       amount: receipt.amount,
       fxRate: null,
+      brlAmountCents: null,
       isExport: receipt.amount.currency !== 'BRL',
       competence: monthOf(receipt.bookedOn),
       issueOn: day,

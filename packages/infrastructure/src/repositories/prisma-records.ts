@@ -420,7 +420,7 @@ export class PrismaTransferRepository implements TransferRepository {
 
 type InvoiceRow = Omit<
   Invoice,
-  'amount' | 'fxRate' | 'issueOn' | 'status' | 'dps'
+  'amount' | 'fxRate' | 'brlAmountCents' | 'issueOn' | 'status' | 'dps'
 > & {
   status: InvoiceStatus
   dpsSeries: string | null
@@ -428,6 +428,7 @@ type InvoiceRow = Omit<
   amountCents: bigint
   currency: string
   fxRate: { toString(): string } | null
+  brlAmountCents: bigint | null
   issueOn: Date
 }
 
@@ -444,6 +445,8 @@ export function invoiceFromRow(row: InvoiceRow): Invoice {
     status: row.status,
     amount: Money.of(Number(row.amountCents), row.currency),
     fxRate: row.fxRate === null ? null : Number(row.fxRate.toString()),
+    brlAmountCents:
+      row.brlAmountCents === null ? null : Number(row.brlAmountCents),
     isExport: row.isExport,
     competence: row.competence,
     issueOn: fromDbDate(row.issueOn),
@@ -466,10 +469,11 @@ function dpsFromRow(row: InvoiceRow): DpsNumber | null {
 
 // The DPS columns are left out: only reserveDpsNumber writes them.
 export function invoiceToRow(invoice: Invoice) {
-  const { amount, issueOn, dps: _dps, ...rest } = invoice
+  const { amount, issueOn, brlAmountCents, dps: _dps, ...rest } = invoice
   return {
     ...rest,
     amountCents: BigInt(amount.cents),
+    brlAmountCents: brlAmountCents === null ? null : BigInt(brlAmountCents),
     currency: amount.currency,
     issueOn: toDbDate(issueOn),
   }

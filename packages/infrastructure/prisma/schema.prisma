@@ -625,29 +625,30 @@ model InvoiceTemplate {
 }
 
 model Invoice {
-  id           String        @id
-  tenantId     String        @map("tenant_id")
-  entityId     String        @map("entity_id")
-  clientId     String        @map("client_id")
-  templateId   String?       @map("template_id")
-  issuer       String
-  externalId   String?       @map("external_id")
-  number       String?
-  status       InvoiceStatus
-  amountCents  BigInt        @map("amount_cents")
-  currency     String        @db.Char(3)
-  fxRate       Decimal?      @map("fx_rate") @db.Decimal(18, 8)
-  isExport     Boolean       @default(false) @map("is_export")
-  competence   String        @db.Char(7)
-  issueOn      DateTime      @default(dbgenerated("CURRENT_DATE")) @map("issue_on") @db.Date
-  description  String        @default("")
-  serviceCode  String        @default("") @map("service_code")
-  pdfUrl       String?       @map("pdf_url")
-  xmlUrl       String?       @map("xml_url")
-  cancelReason String?       @map("cancel_reason")
-  dpsSeries    String?       @map("dps_series")
-  dpsNumber    Int?          @map("dps_number")
-  createdAt    DateTime      @default(now()) @map("created_at")
+  id             String        @id
+  tenantId       String        @map("tenant_id")
+  entityId       String        @map("entity_id")
+  clientId       String        @map("client_id")
+  templateId     String?       @map("template_id")
+  issuer         String
+  externalId     String?       @map("external_id")
+  number         String?
+  status         InvoiceStatus
+  amountCents    BigInt        @map("amount_cents")
+  currency       String        @db.Char(3)
+  fxRate         Decimal?      @map("fx_rate") @db.Decimal(18, 8)
+  brlAmountCents BigInt?       @map("brl_amount_cents")
+  isExport       Boolean       @default(false) @map("is_export")
+  competence     String        @db.Char(7)
+  issueOn        DateTime      @default(dbgenerated("CURRENT_DATE")) @map("issue_on") @db.Date
+  description    String        @default("")
+  serviceCode    String        @default("") @map("service_code")
+  pdfUrl         String?       @map("pdf_url")
+  xmlUrl         String?       @map("xml_url")
+  cancelReason   String?       @map("cancel_reason")
+  dpsSeries      String?       @map("dps_series")
+  dpsNumber      Int?          @map("dps_number")
+  createdAt      DateTime      @default(now()) @map("created_at")
 
   @@unique([tenantId, entityId, dpsSeries, dpsNumber])
   @@index([tenantId, entityId, competence])
