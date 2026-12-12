@@ -554,6 +554,55 @@ describe('invoices', () => {
       columns,
     )
   })
+
+  it('writes and reads each address column of a client', async () => {
+    const { db, repos } = mockClient()
+    const client = {
+      id: 'c1',
+      tenantId: TENANT,
+      entityId: 'pj',
+      name: 'Acme Inc',
+      taxId: null,
+      country: 'US',
+      address: {
+        street: 'Main St',
+        number: '100',
+        complement: 'Suite 4',
+        district: 'Downtown',
+        city: 'Springfield',
+        state: 'IL',
+        postalCode: '62701',
+      },
+    }
+    const columns = {
+      addressStreet: 'Main St',
+      addressNumber: '100',
+      addressComplement: 'Suite 4',
+      addressDistrict: 'Downtown',
+      addressCity: 'Springfield',
+      addressState: 'IL',
+      addressPostalCode: '62701',
+    }
+    const { address: _address, ...rest } = client
+    db.invoiceClient.findFirst.mockResolvedValueOnce({
+      ...rest,
+      ...columns,
+      email: null,
+    })
+    expect(await repos.invoices.findClient(TENANT, 'c1')).toEqual(client)
+    await repos.invoices.saveClient(client)
+    await repos.invoices.saveClient({ ...client, address: null })
+    const [set, cleared] = db.invoiceClient.upsert.mock.calls.map(
+      call => call[0],
+    )
+    expect(set?.create).toEqual({ ...rest, ...columns })
+    expect(set?.update).toEqual({ ...rest, ...columns })
+    const nulls = Object.fromEntries(
+      Object.keys(columns).map(key => [key, null]),
+    )
+    expect(cleared?.create).toEqual({ ...rest, ...nulls })
+    expect(cleared?.update).toEqual({ ...rest, ...nulls })
+  })
 })
 
 describe('attachments and documents', () => {
