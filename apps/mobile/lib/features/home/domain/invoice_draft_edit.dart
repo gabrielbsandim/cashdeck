@@ -10,6 +10,7 @@ final class InvoiceDraftDetail extends Equatable {
     required this.description,
     required this.amount,
     required this.issueOn,
+    this.brlTotal,
   });
 
   final String id;
@@ -18,8 +19,18 @@ final class InvoiceDraftDetail extends Equatable {
   final Money amount;
   final CalendarDate issueOn;
 
+  /// The BRL received for a foreign currency amount; null until typed.
+  final Money? brlTotal;
+
   @override
-  List<Object?> get props => [id, customer, description, amount, issueOn];
+  List<Object?> get props => [
+    id,
+    customer,
+    description,
+    amount,
+    issueOn,
+    brlTotal,
+  ];
 }
 
 enum InvoiceDraftProblem { customerMissing, descriptionMissing, amountMissing }
@@ -27,7 +38,13 @@ enum InvoiceDraftProblem { customerMissing, descriptionMissing, amountMissing }
 /// What the user changed in a draft; a null field stays as it was, so the
 /// server only rewrites what was touched.
 final class InvoiceDraftEdit extends Equatable {
-  const new({this.customer, this.description, this.amount, this.issueOn});
+  const new({
+    this.customer,
+    this.description,
+    this.amount,
+    this.issueOn,
+    this.brlTotal,
+  });
 
   /// The form values against [before], blank text trimmed first.
   factory between(
@@ -36,6 +53,7 @@ final class InvoiceDraftEdit extends Equatable {
     required String description,
     required Money amount,
     required CalendarDate issueOn,
+    Money? brlTotal,
   }) {
     final name = customer.trim();
     final text = description.trim();
@@ -44,19 +62,36 @@ final class InvoiceDraftEdit extends Equatable {
       description: text == before.description ? null : text,
       amount: amount == before.amount ? null : amount,
       issueOn: issueOn == before.issueOn ? null : issueOn,
+      brlTotal: _brlTotalOf(before, amount, brlTotal),
     );
+  }
+
+  // The server drops the stored total when the amount moves, so a moved
+  // amount resends it even when it reads the same.
+  static Money? _brlTotalOf(
+    InvoiceDraftDetail before,
+    Money amount,
+    Money? typed,
+  ) {
+    if (!before.amount.isForeign || typed == null || typed.cents <= 0) {
+      return null;
+    }
+    if (amount != before.amount) return typed;
+    return typed == before.brlTotal ? null : typed;
   }
 
   final String? customer;
   final String? description;
   final Money? amount;
   final CalendarDate? issueOn;
+  final Money? brlTotal;
 
   bool get isEmpty =>
       customer == null &&
       description == null &&
       amount == null &&
-      issueOn == null;
+      issueOn == null &&
+      brlTotal == null;
 
   /// The first thing the server would refuse, checked before sending.
   InvoiceDraftProblem? get problem => switch (this) {
@@ -74,8 +109,9 @@ final class InvoiceDraftEdit extends Equatable {
     description: description ?? before.description,
     amount: amount ?? before.amount,
     issueOn: issueOn ?? before.issueOn,
+    brlTotal: brlTotal ?? (amount == null ? before.brlTotal : null),
   );
 
   @override
-  List<Object?> get props => [customer, description, amount, issueOn];
+  List<Object?> get props => [customer, description, amount, issueOn, brlTotal];
 }

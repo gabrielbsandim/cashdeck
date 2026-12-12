@@ -77,12 +77,10 @@ Future<MockHomeRepository> _open(
   final company = _company(draft);
   when(home.company).thenAnswer((_) async => Ok(company));
   when(() => home.invoiceDraft(draft.id)).thenAnswer((_) async => Ok(draft));
-  when(
-    () => home.updateDraft(any(), any()),
-  ).thenAnswer((_) async => Ok(company));
-  when(
-    () => home.approveDraft(draft.id),
-  ).thenAnswer((_) async => const Err(ValidationFailure(_serverMessage)));
+  when(() => home.updateDraft(any(), any()))
+      .thenAnswer((_) async => Ok(company));
+  when(() => home.approveDraft(draft.id))
+      .thenAnswer((_) async => const Err(ValidationFailure(_serverMessage)));
   await pumpRoute(
     tester,
     AppRoutes.home,
@@ -119,10 +117,7 @@ void main() {
     await tester.tap(find.byKey(InvoiceDraftEditor.saveKey));
     await settle(tester);
 
-    expect(
-      _savedEdit(home),
-      const InvoiceDraftEdit(brlTotal: Money(1300000)),
-    );
+    expect(_savedEdit(home), const InvoiceDraftEdit(brlTotal: Money(1300000)));
   });
 
   testWidgets('changing the amount empties the BRL total and asks to retype', (
@@ -201,26 +196,27 @@ void main() {
     expect(edit.brlTotal, isNull);
   });
 
-  testWidgets('approving a foreign draft without a total shows the server text', (
-    tester,
-  ) async {
-    final home = MockHomeRepository();
-    final company = _company(_foreign);
-    when(home.company).thenAnswer((_) async => Ok(company));
-    when(
-      () => home.approveDraft('draft-usd'),
-    ).thenAnswer((_) async => const Err(ValidationFailure(_serverMessage)));
-    await pumpRoute(
-      tester,
-      AppRoutes.home,
-      screenHeight: _homeHeight,
-      overrides: [homeRepositoryProvider.overrideWithValue(home)],
-    );
-    await pickScope(tester, EntityScope.company);
+  testWidgets(
+    'approving a foreign draft without a total shows the server text',
+    (tester) async {
+      final home = MockHomeRepository();
+      final company = _company(_foreign);
+      when(home.company).thenAnswer((_) async => Ok(company));
+      when(
+        () => home.approveDraft('draft-usd'),
+      ).thenAnswer((_) async => const Err(ValidationFailure(_serverMessage)));
+      await pumpRoute(
+        tester,
+        AppRoutes.home,
+        screenHeight: _homeHeight,
+        overrides: [homeRepositoryProvider.overrideWithValue(home)],
+      );
+      await pickScope(tester, EntityScope.company);
 
-    await tester.tap(find.byKey(CompanyHome.approveKey('draft-usd')));
-    await settle(tester);
+      await tester.tap(find.byKey(CompanyHome.approveKey('draft-usd')));
+      await settle(tester);
 
-    expect(find.text(_serverMessage), findsOneWidget);
-  });
+      expect(find.text(_serverMessage), findsOneWidget);
+    },
+  );
 }

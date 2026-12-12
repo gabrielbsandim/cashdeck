@@ -35,6 +35,7 @@ class InvoiceDraftEditor extends ConsumerWidget {
   static const descriptionKey = Key('draft-editor-description');
   static const amountKey = Key('draft-editor-amount');
   static const issueOnKey = Key('draft-editor-issue-on');
+  static const brlTotalKey = Key('draft-editor-brl-total');
   static const saveKey = Key('draft-editor-save');
   static const errorKey = Key('draft-editor-error');
 
@@ -69,6 +70,8 @@ class _DraftFormState extends ConsumerState<_DraftForm> {
   );
   late Money _amount = widget.draft.amount;
   late CalendarDate _issueOn = widget.draft.issueOn;
+  late Money? _brlTotal = widget.draft.brlTotal;
+  var _brlField = 0;
   var _saving = false;
   String? _error;
 
@@ -85,7 +88,22 @@ class _DraftFormState extends ConsumerState<_DraftForm> {
     description: _description.text,
     amount: _amount,
     issueOn: _issueOn,
+    brlTotal: _brlTotal,
   );
+
+  bool get _amountMoved => _amount != widget.draft.amount;
+
+  // The field holds the stored total only while the amount is the stored one;
+  // a new key rebuilds it with the right starting value.
+  void _changeAmount(Money value) {
+    final wasMoved = _amountMoved;
+    setState(() {
+      _amount = value;
+      if (wasMoved == _amountMoved) return;
+      _brlTotal = _amountMoved ? null : widget.draft.brlTotal;
+      _brlField++;
+    });
+  }
 
   Future<void> _pickIssueOn() async {
     final today = CalendarDate.brazilToday(ref.read(clockProvider).now());
@@ -151,8 +169,24 @@ class _DraftFormState extends ConsumerState<_DraftForm> {
           label: l10n.draftAmount,
           large: false,
           initial: widget.draft.amount,
-          onChanged: (value) => setState(() => _amount = value),
+          onChanged: _changeAmount,
         ),
+        if (widget.draft.amount.isForeign) ...[
+          const SizedBox(height: AppSpacing.md),
+          KeyedSubtree(
+            key: ValueKey(_brlField),
+            child: CdCurrencyInput(
+              key: InvoiceDraftEditor.brlTotalKey,
+              label: l10n.draftBrlTotal,
+              large: false,
+              initial: _brlTotal ?? const Money(0),
+              helperText: _amountMoved && (_brlTotal?.cents ?? 0) <= 0
+                  ? l10n.draftBrlTotalRetype
+                  : null,
+              onChanged: (value) => setState(() => _brlTotal = value),
+            ),
+          ),
+        ],
         const SizedBox(height: AppSpacing.md),
         CdButton.outlined(
           key: InvoiceDraftEditor.issueOnKey,

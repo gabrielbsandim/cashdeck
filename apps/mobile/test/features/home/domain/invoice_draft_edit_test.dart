@@ -136,10 +136,7 @@ void main() {
 
       expect(foreignEdit(amount: changed, brlTotal: stored).brlTotal, stored);
       expect(
-        foreignEdit(
-          amount: changed,
-          brlTotal: const Money(1300000),
-        ).brlTotal,
+        foreignEdit(amount: changed, brlTotal: const Money(1300000)).brlTotal,
         const Money(1300000),
       );
       expect(foreignEdit(amount: changed).brlTotal, isNull);

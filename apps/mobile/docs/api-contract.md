@@ -222,6 +222,12 @@ the fields that changed: `client: { name }`, `description`, `amountCents`,
 save the app reloads `GET /api/v1/home/company`. Only a `DRAFT` can be edited;
 the server answers 422 otherwise, and the message is shown as is.
 
+A foreign currency draft also shows `brlAmountCents`, the BRL received, and
+saves it as `brlAmountCents`. The server drops the stored total when
+`amountCents` changes, so the form empties the field when the amount moves
+and resends the total with the new amount. A BRL draft never sends it.
+Approving a foreign draft without it answers 422 with the server message.
+
 ## Transactions and categories
 
 `GET /api/v1/transactions` takes `entity`, `accountId`, `categoryId`,
