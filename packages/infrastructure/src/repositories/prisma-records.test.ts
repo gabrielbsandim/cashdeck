@@ -920,6 +920,7 @@ describe('the guarded DPS reservation statement', () => {
     serviceCode: '01.07',
     competence: '2026-10',
     isExport: true,
+    currency: 'USD',
     brlAmountCents: 1205815,
   }
 
@@ -940,7 +941,7 @@ describe('the guarded DPS reservation statement', () => {
     const { queryRaw, values } = await statement()
     expect(queryRaw).toHaveBeenCalledTimes(1)
     expect(values).toEqual(
-      expect.arrayContaining(['01.07', '2026-10', true, 1205815n]),
+      expect.arrayContaining(['01.07', '2026-10', true, 'USD', 1205815n]),
     )
   })
 
@@ -949,6 +950,7 @@ describe('the guarded DPS reservation statement', () => {
     expect(sql).toMatch(/service_code\s*=/)
     expect(sql).toMatch(/competence\s*=/)
     expect(sql).toMatch(/is_export\s*=/)
+    expect(sql).toMatch(/currency\s*=/)
     expect(sql).toMatch(/brl_amount_cents IS NOT DISTINCT FROM/)
   })
 })
@@ -958,6 +960,7 @@ describe('the guarded DPS reservation answer', () => {
     serviceCode: '01.07',
     competence: '2026-10',
     isExport: false,
+    currency: 'BRL',
     brlAmountCents: null,
   }
 
@@ -997,6 +1000,7 @@ describe('the final select of the guarded reservation', () => {
       serviceCode: '01.07',
       competence: '2026-10',
       isExport: false,
+      currency: 'BRL',
       brlAmountCents: null,
     })
     const [strings] = queryRaw.mock.calls[0] as [readonly string[]]

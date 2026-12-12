@@ -19,6 +19,7 @@ const EXPECTED = {
   serviceCode: '01.01',
   competence: '2026-10',
   isExport: false,
+  currency: 'BRL',
   brlAmountCents: null,
 }
 
@@ -315,6 +316,7 @@ describe.skipIf(!url)('Prisma repositories against a database', () => {
         ['service code', { ...EXPECTED, serviceCode: '01.07' }],
         ['competence', { ...EXPECTED, competence: '2026-11' }],
         ['export flag', { ...EXPECTED, isExport: true }],
+        ['currency', { ...EXPECTED, currency: 'USD' }],
         ['brl total', { ...EXPECTED, brlAmountCents: 1205815 }],
       ] as const
 
@@ -359,6 +361,7 @@ describe.skipIf(!url)('Prisma repositories against a database', () => {
             serviceCode: '01.07',
             competence: '2026-11',
             isExport: true,
+            currency: 'BRL',
             brlAmountCents: null,
           }),
         ).toEqual(held)

@@ -606,6 +606,7 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
           service_code = ${expected.serviceCode}
             AND competence = ${expected.competence}
             AND is_export = ${expected.isExport}
+            AND currency = ${expected.currency}
             AND brl_amount_cents IS NOT DISTINCT FROM ${brlTotal} AS unchanged
         FROM invoices
         WHERE tenant_id = ${tenantId} AND id = ${invoiceId}

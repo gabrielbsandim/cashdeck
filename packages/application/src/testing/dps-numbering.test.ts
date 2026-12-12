@@ -8,6 +8,7 @@ const EXPECTED = {
   serviceCode: '01.01',
   competence: '2026-09',
   isExport: false,
+  currency: 'BRL',
   brlAmountCents: null,
 }
 
@@ -138,6 +139,7 @@ describe('guarded in-memory DPS number reservation', () => {
         serviceCode: '01.07',
         competence: '2026-10',
         isExport: true,
+        currency: 'BRL',
         brlAmountCents: null,
       }),
     ).toEqual({ series: '1', number: 1 })
