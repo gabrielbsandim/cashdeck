@@ -1,0 +1,344 @@
+import 'package:cashdeck/app/router/app_routes.dart';
+import 'package:cashdeck/core/error/app_failure.dart';
+import 'package:cashdeck/core/money/money.dart';
+import 'package:cashdeck/core/money/money_format.dart';
+import 'package:cashdeck/core/result/result.dart';
+import 'package:cashdeck/core/time/calendar_date.dart';
+import 'package:cashdeck/core/time/year_month.dart';
+import 'package:cashdeck/features/entities/domain/entity_scope.dart';
+import 'package:cashdeck/features/home/domain/home_summary.dart';
+import 'package:cashdeck/features/home/domain/new_invoice_draft.dart';
+import 'package:cashdeck/features/home/home_providers.dart';
+import 'package:cashdeck/features/home/presentation/company_home.dart';
+import 'package:cashdeck/features/home/presentation/new_invoice_form.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+
+import '../../../support/app_harness.dart';
+import '../../../support/builders.dart';
+import '../../../support/mocks.dart';
+import '../../../support/pump_app.dart';
+
+const double _homeHeight = 6200;
+
+const _serverMessage = 'The client address is incomplete.';
+
+final _company = CompanySummary(
+  cash: const Money(100000),
+  sync: SyncInfo(accountCount: 1, syncedAt: testNow),
+  billed: const Money(0),
+  invoiceCount: 0,
+  dasEstimate: const Money(0),
+  dasDue: testToday.addDays(10),
+  inss: TaxEstimate(amount: const Money(55000), due: testToday.addDays(5)),
+  drafts: const [],
+  unbilled: const [],
+);
+
+Finder _field(Key key) =>
+    find.descendant(of: find.byKey(key), matching: find.byType(EditableText));
+
+String _text(WidgetTester tester, Key key) =>
+    tester.widget<EditableText>(_field(key)).controller.text;
+
+Future<void> _type(WidgetTester tester, Key key, String text) async {
+  await tester.enterText(_field(key), text);
+  await tester.pump();
+}
+
+Future<void> _pickCurrency(WidgetTester tester, String code) async {
+  await tester.tap(
+    find.descendant(
+      of: find.byKey(NewInvoiceForm.currencyKey),
+      matching: find.text(code),
+    ),
+  );
+  await settle(tester);
+}
+
+Future<MockHomeRepository> _open(WidgetTester tester) async {
+  registerFallbackValue(
+    const NewInvoiceDraft(
+      customer: '',
+      country: 'BR',
+      description: '',
+      serviceCode: '',
+      amount: Money(0),
+      competence: YearMonth(2026, 10),
+      issueOn: testToday,
+    ),
+  );
+  final home = MockHomeRepository();
+  when(home.company).thenAnswer((_) async => Ok(_company));
+  when(() => home.createDraft(any())).thenAnswer((_) async => Ok(_company));
+  await pumpRoute(
+    tester,
+    AppRoutes.home,
+    screenHeight: _homeHeight,
+    overrides: [homeRepositoryProvider.overrideWithValue(home)],
+  );
+  await pickScope(tester, EntityScope.company);
+  await tester.tap(find.byKey(CompanyHome.newInvoiceKey));
+  await settle(tester);
+  return home;
+}
+
+Future<void> _fillExport(WidgetTester tester) async {
+  await _type(tester, NewInvoiceForm.customerKey, 'Harbor Labs');
+  await _type(tester, NewInvoiceForm.countryKey, 'us');
+  await _type(tester, NewInvoiceForm.addressKey('street'), 'Market Street');
+  await _type(tester, NewInvoiceForm.addressKey('number'), '100');
+  await _type(
+    tester,
+    NewInvoiceForm.addressKey('district'),
+    'Financial District',
+  );
+  await _type(tester, NewInvoiceForm.addressKey('city'), 'San Francisco');
+  await _type(tester, NewInvoiceForm.addressKey('state'), 'CA');
+  await _type(tester, NewInvoiceForm.addressKey('postalCode'), '94105');
+  await _type(
+    tester,
+    NewInvoiceForm.descriptionKey,
+    'Software development services',
+  );
+  await _type(tester, NewInvoiceForm.amountKey, '239900');
+  await _pickCurrency(tester, 'USD');
+  await _type(tester, NewInvoiceForm.brlTotalKey, '1205815');
+}
+
+Future<void> _save(WidgetTester tester) async {
+  await tester.tap(find.byKey(NewInvoiceForm.saveKey));
+  await settle(tester);
+}
+
+String _error(WidgetTester tester) =>
+    tester.widget<Text>(find.byKey(NewInvoiceForm.errorKey)).data!;
+
+void main() {
+  testWidgets('the company home offers a new invoice with no drafts', (
+    tester,
+  ) async {
+    final home = MockHomeRepository();
+    when(home.company).thenAnswer((_) async => Ok(_company));
+    await pumpRoute(
+      tester,
+      AppRoutes.home,
+      screenHeight: _homeHeight,
+      overrides: [homeRepositoryProvider.overrideWithValue(home)],
+    );
+    await pickScope(tester, EntityScope.company);
+
+    expect(find.byKey(CompanyHome.newInvoiceKey), findsOneWidget);
+    expect(find.text(l10n.newInvoiceAction), findsOneWidget);
+  });
+
+  testWidgets('the form opens for a BR invoice with the issuer service code', (
+    tester,
+  ) async {
+    await _open(tester);
+
+    expect(find.byType(NewInvoiceForm), findsOneWidget);
+    expect(find.text(l10n.newInvoiceTitle), findsOneWidget);
+    expect(_text(tester, NewInvoiceForm.serviceCodeKey), '1.07');
+    expect(_text(tester, NewInvoiceForm.countryKey), 'BR');
+    expect(find.byKey(NewInvoiceForm.addressKey('street')), findsNothing);
+    expect(find.byKey(NewInvoiceForm.brlTotalKey), findsNothing);
+    expect(find.text(l10n.newInvoiceCompetence('10/2026')), findsOneWidget);
+    expect(find.text(l10n.draftIssueOn(testToday.display)), findsOneWidget);
+  });
+
+  testWidgets('a foreign country shows the address fields, BR hides them', (
+    tester,
+  ) async {
+    await _open(tester);
+
+    await _type(tester, NewInvoiceForm.countryKey, 'us');
+
+    for (final field in [
+      'street',
+      'number',
+      'complement',
+      'district',
+      'city',
+      'state',
+      'postalCode',
+    ]) {
+      expect(find.byKey(NewInvoiceForm.addressKey(field)), findsOneWidget);
+    }
+
+    await _type(tester, NewInvoiceForm.countryKey, ' br ');
+
+    expect(find.byKey(NewInvoiceForm.addressKey('street')), findsNothing);
+  });
+
+  testWidgets('the BRL total follows the currency and starts empty again', (
+    tester,
+  ) async {
+    await _open(tester);
+
+    await _pickCurrency(tester, 'USD');
+    expect(find.byKey(NewInvoiceForm.brlTotalKey), findsOneWidget);
+    await _type(tester, NewInvoiceForm.brlTotalKey, '500000');
+    expect(
+      _text(tester, NewInvoiceForm.brlTotalKey),
+      MoneyFormat.digits(const Money(500000)),
+    );
+
+    await _pickCurrency(tester, 'BRL');
+    expect(find.byKey(NewInvoiceForm.brlTotalKey), findsNothing);
+
+    await _pickCurrency(tester, 'USD');
+    expect(find.byKey(NewInvoiceForm.brlTotalKey), findsOneWidget);
+    expect(
+      _text(tester, NewInvoiceForm.brlTotalKey),
+      MoneyFormat.digits(const Money(0)),
+    );
+
+    await _pickCurrency(tester, 'EUR');
+    expect(find.byKey(NewInvoiceForm.brlTotalKey), findsOneWidget);
+  });
+
+  testWidgets('a blank service code is refused and nothing is sent', (
+    tester,
+  ) async {
+    final home = await _open(tester);
+    await _type(tester, NewInvoiceForm.customerKey, 'Northwind Studio');
+    await _type(tester, NewInvoiceForm.descriptionKey, 'Design services');
+    await _type(tester, NewInvoiceForm.amountKey, '90000');
+    await _type(tester, NewInvoiceForm.serviceCodeKey, '');
+
+    await _save(tester);
+
+    expect(_error(tester), l10n.newInvoiceServiceCodeMissing);
+    expect(find.byType(NewInvoiceForm), findsOneWidget);
+    verifyNever(() => home.createDraft(any()));
+  });
+
+  testWidgets('a partial address is refused and nothing is sent', (
+    tester,
+  ) async {
+    final home = await _open(tester);
+    await _type(tester, NewInvoiceForm.customerKey, 'Harbor Labs');
+    await _type(tester, NewInvoiceForm.countryKey, 'us');
+    await _type(tester, NewInvoiceForm.addressKey('street'), 'Market Street');
+    await _type(tester, NewInvoiceForm.descriptionKey, 'Design services');
+    await _type(tester, NewInvoiceForm.amountKey, '90000');
+
+    await _save(tester);
+
+    expect(_error(tester), l10n.newInvoiceAddressIncomplete);
+    verifyNever(() => home.createDraft(any()));
+  });
+
+  testWidgets('a blank customer, description or amount is refused', (
+    tester,
+  ) async {
+    final home = await _open(tester);
+
+    await _save(tester);
+    expect(_error(tester), l10n.draftCustomerMissing);
+
+    await _type(tester, NewInvoiceForm.customerKey, 'Northwind Studio');
+    await _save(tester);
+    expect(_error(tester), l10n.draftDescriptionMissing);
+
+    await _type(tester, NewInvoiceForm.descriptionKey, 'Design services');
+    await _save(tester);
+    expect(_error(tester), l10n.draftAmountMissing);
+
+    verifyNever(() => home.createDraft(any()));
+  });
+
+  testWidgets('an invalid country is refused with its message', (tester) async {
+    final home = await _open(tester);
+    await _type(tester, NewInvoiceForm.customerKey, 'Harbor Labs');
+    await _type(tester, NewInvoiceForm.countryKey, 'usa');
+
+    await _save(tester);
+
+    expect(_error(tester), l10n.newInvoiceCountryInvalid);
+    verifyNever(() => home.createDraft(any()));
+  });
+
+  testWidgets('a complete USD export is created, closes and toasts', (
+    tester,
+  ) async {
+    final home = await _open(tester);
+    await _fillExport(tester);
+
+    await _save(tester);
+
+    final sent =
+        verify(() => home.createDraft(captureAny())).captured.single
+            as NewInvoiceDraft;
+    expect(
+      sent,
+      const NewInvoiceDraft(
+        customer: 'Harbor Labs',
+        country: 'US',
+        address: ClientAddress(
+          street: 'Market Street',
+          number: '100',
+          district: 'Financial District',
+          city: 'San Francisco',
+          state: 'CA',
+          postalCode: '94105',
+        ),
+        description: 'Software development services',
+        serviceCode: '1.07',
+        amount: Money(239900, currency: 'USD'),
+        brlTotal: Money(1205815),
+        competence: YearMonth(2026, 10),
+        issueOn: CalendarDate(2026, 10, 8),
+      ),
+    );
+    expect(find.byType(NewInvoiceForm), findsNothing);
+    expect(find.text(l10n.newInvoiceSavedToast), findsOneWidget);
+    await waitForToast(tester);
+  });
+
+  testWidgets('a BR invoice is created without an address or BRL total', (
+    tester,
+  ) async {
+    final home = await _open(tester);
+    await _type(tester, NewInvoiceForm.customerKey, '  Northwind Studio ');
+    await _type(tester, NewInvoiceForm.descriptionKey, ' Design services ');
+    await _type(tester, NewInvoiceForm.amountKey, '90000');
+
+    await _save(tester);
+
+    final sent =
+        verify(() => home.createDraft(captureAny())).captured.single
+            as NewInvoiceDraft;
+    expect(
+      sent,
+      const NewInvoiceDraft(
+        customer: 'Northwind Studio',
+        country: 'BR',
+        description: 'Design services',
+        serviceCode: '1.07',
+        amount: Money(90000),
+        competence: YearMonth(2026, 10),
+        issueOn: CalendarDate(2026, 10, 8),
+      ),
+    );
+    await waitForToast(tester);
+  });
+
+  testWidgets('a refused creation keeps the sheet and shows the message', (
+    tester,
+  ) async {
+    final home = await _open(tester);
+    when(() => home.createDraft(any()))
+        .thenAnswer((_) async => const Err(ValidationFailure(_serverMessage)));
+    await _fillExport(tester);
+
+    await _save(tester);
+
+    expect(_error(tester), _serverMessage);
+    expect(find.byType(NewInvoiceForm), findsOneWidget);
+    expect(find.text(l10n.newInvoiceSavedToast), findsNothing);
+    verify(() => home.createDraft(any())).called(1);
+  });
+}
