@@ -236,6 +236,7 @@ describe('invoice lifecycle', () => {
       name: 'Client',
       taxId: '11222333000181',
       country: 'BR',
+      address: null,
     })
     await deps.invoices.save(invoice({ id: 'a', status: 'DRAFT' }))
     await makeIssueInvoice(deps)(TENANT, 'a')

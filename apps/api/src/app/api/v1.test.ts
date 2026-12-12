@@ -517,6 +517,7 @@ describe('invoices and payroll', () => {
       name: 'Client',
       taxId: null,
       country: 'BR',
+      address: null,
     })
     await deps.invoices.save({
       id: 'draft',

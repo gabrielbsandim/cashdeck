@@ -18,6 +18,7 @@ async function setup() {
     name: 'Client Example',
     taxId: '11222333000181',
     country: 'BR',
+    address: null,
   })
   await deps.invoices.save(
     invoice({ id: 'draft', status: 'DRAFT', templateId: 'template' }),
@@ -248,5 +249,87 @@ describe('the BRL total of a foreign currency draft', () => {
     const { drafts, stored } = await withUsd(1205815)
     await drafts.update(TENANT, 'usd', { currency: 'BRL' })
     expect(await stored()).toBeNull()
+  })
+})
+
+describe('the address of the client of a draft', () => {
+  const ADDRESS = {
+    street: 'Main St',
+    number: '100',
+    complement: null,
+    district: 'Downtown',
+    city: 'Springfield',
+    state: 'IL',
+    postalCode: '62701',
+  }
+
+  async function withForeignClient() {
+    const ctx = await setup()
+    await ctx.deps.invoices.save(
+      invoice({ id: 'usd', status: 'DRAFT', clientId: 'client' }),
+    )
+    const edited = await ctx.drafts.update(TENANT, 'usd', {
+      client: { name: 'Acme Inc', country: 'US', address: ADDRESS },
+    })
+    return { ...ctx, edited }
+  }
+
+  it('criterion 5: a draft with no address shows null', async () => {
+    const { drafts } = await setup()
+    expect((await drafts.get(TENANT, 'draft')).clientAddress).toBeNull()
+  })
+
+  it('criterion 5: the patch stores the address and the views return it', async () => {
+    const { deps, drafts, edited } = await withForeignClient()
+    expect(edited.clientAddress).toEqual(ADDRESS)
+    expect((await drafts.get(TENANT, 'usd')).clientAddress).toEqual(ADDRESS)
+    const stored = await deps.invoices.findById(TENANT, 'usd')
+    expect(
+      (await deps.invoices.findClient(TENANT, stored?.clientId ?? ''))?.address,
+    ).toEqual(ADDRESS)
+  })
+
+  it('criterion 5: a patch of other fields keeps the address', async () => {
+    const { drafts } = await withForeignClient()
+    const edited = await drafts.update(TENANT, 'usd', { amountCents: 5 })
+    expect(edited.clientAddress).toEqual(ADDRESS)
+  })
+
+  it('criterion 5: a patch naming the client without an address keeps it', async () => {
+    const { drafts } = await withForeignClient()
+    const edited = await drafts.update(TENANT, 'usd', {
+      client: { name: 'Acme Inc' },
+    })
+    expect(edited.clientAddress).toEqual(ADDRESS)
+  })
+
+  it('criterion 5: a null address clears it', async () => {
+    const { drafts } = await withForeignClient()
+    const edited = await drafts.update(TENANT, 'usd', {
+      client: { name: 'Acme Inc', address: null },
+    })
+    expect(edited.clientAddress).toBeNull()
+    expect((await drafts.get(TENANT, 'usd')).clientAddress).toBeNull()
+  })
+
+  it('criterion 5: the detail view schema keeps the address, null or set', async () => {
+    const { drafts } = await withForeignClient()
+    const set = invoiceDetailViewSchema.parse(await drafts.get(TENANT, 'usd'))
+    expect(set.clientAddress).toEqual(ADDRESS)
+    const none = invoiceDetailViewSchema.parse(
+      await drafts.get(TENANT, 'draft'),
+    )
+    expect(none.clientAddress).toBeNull()
+  })
+
+  it('criterion 5: the patch schema trims the address and refuses a blank field', () => {
+    const parse = (address: object) =>
+      updateInvoiceDraftSchema.safeParse({
+        client: { name: 'Acme Inc', address },
+      })
+    expect(
+      parse({ ...ADDRESS, city: ' Springfield ' }).data?.client?.address,
+    ).toEqual(ADDRESS)
+    expect(parse({ ...ADDRESS, city: '   ' }).success).toBe(false)
   })
 })

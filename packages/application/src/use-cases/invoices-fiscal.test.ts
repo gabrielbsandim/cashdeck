@@ -76,6 +76,7 @@ async function scenario(options: Options = {}) {
     name: 'Client Example',
     taxId: country === 'BR' ? '52998224725' : null,
     country,
+    address: null,
   })
   await deps.invoices.save(
     invoice({

@@ -369,6 +369,7 @@ describe('watch alerts', () => {
       name: 'Cliente Exemplo',
       taxId: null,
       country: 'BR',
+      address: null,
     })
     const template = (
       id: string,

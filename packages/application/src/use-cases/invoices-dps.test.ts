@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Money, ValidationError } from '@cashdeck/domain'
 import { type InvoiceDraft, type IssuedInvoice } from '@/ports/providers'
+import { type ClientAddress, type InvoiceClient } from '@/ports/records'
 import {
   account,
   fullDeps,
@@ -24,13 +25,24 @@ const EXPECTED = {
   brlAmountCents: null,
 }
 
-const client = {
+const client: InvoiceClient = {
   id: 'client',
   tenantId: TENANT,
   entityId: 'pj',
   name: 'Client Example',
   taxId: '11222333000181',
   country: 'BR',
+  address: null,
+}
+
+const US_ADDRESS: ClientAddress = {
+  street: 'Main St',
+  number: '100',
+  complement: null,
+  district: 'Downtown',
+  city: 'Springfield',
+  state: 'IL',
+  postalCode: '62701',
 }
 
 type Seen = { draft: InvoiceDraft; storedDps: unknown }
@@ -349,5 +361,132 @@ describe('invoicing an income through a DPS issuer', () => {
       issued.id,
     )
     expect(issued.dps).toEqual({ series: '1', number: 1 })
+  })
+})
+
+describe('an export to a client without a NIF', () => {
+  const foreign: InvoiceClient = {
+    ...client,
+    name: 'Acme Inc',
+    taxId: null,
+    country: 'US',
+  }
+
+  async function exportSetup(clientRow: InvoiceClient) {
+    const base = fullDeps()
+    await completeProfile(base)
+    await base.invoices.saveClient(clientRow)
+    await base.invoices.save(
+      invoice({
+        id: 'd',
+        status: 'DRAFT',
+        amount: Money.of(239900, 'USD'),
+        brlAmountCents: 1205815,
+        isExport: true,
+      }),
+    )
+    const reserve = vi.spyOn(base.invoices, 'reserveDpsNumber')
+    return { base, reserve, ...scriptedIssuer(base, 'DPS') }
+  }
+
+  it('criterion 4: refuses before a number is reserved when it has no address', async () => {
+    const { base, deps, reserve, seen } = await exportSetup({
+      ...foreign,
+      address: null,
+    })
+    await expect(makeIssueInvoice(deps)(TENANT, 'd')).rejects.toBeInstanceOf(
+      ValidationError,
+    )
+    expect(reserve).not.toHaveBeenCalled()
+    expect(seen).toHaveLength(0)
+    expect((await base.invoices.findById(TENANT, 'd'))?.dps ?? null).toBeNull()
+  })
+
+  it('criterion 4: sends the stored address to the issuer', async () => {
+    const { deps, seen } = await exportSetup({
+      ...foreign,
+      address: US_ADDRESS,
+    })
+    await makeIssueInvoice(deps)(TENANT, 'd')
+    expect(seen).toHaveLength(1)
+    expect(seen[0]?.draft.clientAddress).toEqual(US_ADDRESS)
+    expect(seen[0]?.draft.clientTaxId).toBeNull()
+  })
+
+  it('criterion 4: a NIF without an address is still numbered and sent', async () => {
+    const { deps, reserve, seen } = await exportSetup({
+      ...foreign,
+      taxId: 'NIF-123456789',
+      address: null,
+    })
+    await makeIssueInvoice(deps)(TENANT, 'd')
+    expect(reserve).toHaveBeenCalledTimes(1)
+    expect(seen[0]?.draft.clientAddress ?? null).toBeNull()
+    expect(seen[0]?.draft.clientTaxId).toBe('NIF-123456789')
+  })
+
+  it('criterion 4: a blank tax id counts as no NIF', async () => {
+    const { deps, reserve } = await exportSetup({
+      ...foreign,
+      taxId: '  ',
+      address: null,
+    })
+    await expect(makeIssueInvoice(deps)(TENANT, 'd')).rejects.toBeInstanceOf(
+      ValidationError,
+    )
+    expect(reserve).not.toHaveBeenCalled()
+  })
+
+  it('criterion 4: an issuer that numbers by itself is not refused for the address', async () => {
+    const base = fullDeps()
+    await completeProfile(base)
+    await base.invoices.saveClient({ ...foreign, address: null })
+    await base.invoices.save(
+      invoice({
+        id: 'd',
+        status: 'DRAFT',
+        amount: Money.of(239900, 'USD'),
+        brlAmountCents: 1205815,
+        isExport: true,
+      }),
+    )
+    const { deps, seen } = scriptedIssuer(base, 'ISSUER')
+    await makeIssueInvoice(deps)(TENANT, 'd')
+    expect(seen).toHaveLength(1)
+  })
+
+  it('review: a client cleared during the reservation reaches the issuer as it is then', async () => {
+    const { base, deps, seen } = await exportSetup({
+      ...foreign,
+      address: US_ADDRESS,
+    })
+    const reserve = base.invoices.reserveDpsNumber.bind(base.invoices)
+    base.invoices.reserveDpsNumber = async (...args) => {
+      await base.invoices.saveClient({ ...foreign, address: null })
+      return reserve(...args)
+    }
+    await makeIssueInvoice(deps)(TENANT, 'd')
+    expect(seen[0]?.draft.clientAddress).toBeNull()
+  })
+
+  it('review: a held number stays held when the retry finds the address gone', async () => {
+    const { base, deps, seen, state } = await exportSetup({
+      ...foreign,
+      address: US_ADDRESS,
+    })
+    state.fail = true
+    await expect(makeIssueInvoice(deps)(TENANT, 'd')).rejects.toThrow(
+      'sefin unavailable',
+    )
+    await base.invoices.saveClient({ ...foreign, address: null })
+    state.fail = false
+    await expect(makeIssueInvoice(deps)(TENANT, 'd')).rejects.toBeInstanceOf(
+      ValidationError,
+    )
+    expect(seen).toHaveLength(1)
+    expect((await base.invoices.findById(TENANT, 'd'))?.dps).toEqual({
+      series: '1',
+      number: 1,
+    })
   })
 })

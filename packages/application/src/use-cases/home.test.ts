@@ -219,6 +219,7 @@ describe('company summary', () => {
       name: 'Client Inc',
       taxId: null,
       country: 'US',
+      address: null,
     })
     await deps.documents.put(TENANT, PAYROLL_COLLECTION, '2026-09', {
       month: '2026-09',

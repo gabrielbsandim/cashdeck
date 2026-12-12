@@ -259,6 +259,7 @@ describe('invoice lifecycle routes', () => {
       name: 'Client',
       taxId: null,
       country: 'BR',
+      address: null,
     })
     await deps.invoices.save(invoice({ id: 'draft' }))
     const cancelled = await call(cancel, 'POST', {
