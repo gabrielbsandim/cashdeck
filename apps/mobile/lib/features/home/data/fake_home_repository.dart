@@ -6,9 +6,10 @@ import 'package:cashdeck/core/time/clock.dart';
 import 'package:cashdeck/features/home/domain/home_repository.dart';
 import 'package:cashdeck/features/home/domain/home_summary.dart';
 import 'package:cashdeck/features/home/domain/invoice_draft_edit.dart';
+import 'package:cashdeck/features/home/domain/new_invoice_draft.dart';
 
-/// Fictional balances around today. Approved drafts and issued invoices
-/// live in memory for the session.
+/// Fictional balances around today. Created, edited and approved drafts and
+/// issued invoices live in memory for the session.
 final class FakeHomeRepository implements HomeRepository {
   new(this._clock, {this.latency = const Duration(milliseconds: 300)});
 
@@ -16,6 +17,7 @@ final class FakeHomeRepository implements HomeRepository {
   final Duration latency;
   final Set<String> _done = {};
   final Map<String, InvoiceDraftDetail> _saved = {};
+  final List<InvoiceDraftDetail> _created = [];
 
   static const _personalBalance = Money(1_874_230);
   static const _companyCash = Money(4_618_000);
@@ -114,7 +116,7 @@ final class FakeHomeRepository implements HomeRepository {
               id: draft.id,
               customer: draft.customer,
               amount: draft.amount,
-              recurring: true,
+              recurring: !_created.any((one) => one.id == draft.id),
               issueOn: draft.issueOn,
             ),
       ],
@@ -250,6 +252,7 @@ final class FakeHomeRepository implements HomeRepository {
         amount: const Money(239_900, currency: 'USD'),
         issueOn: _today.addDays(3),
       ),
+      ..._created,
     ])
       _saved[draft.id] ?? draft,
   ];
@@ -276,5 +279,24 @@ final class FakeHomeRepository implements HomeRepository {
       case Err(:final failure):
         return Err(failure);
     }
+  }
+
+  @override
+  Future<Result<CompanySummary>> createDraft(NewInvoiceDraft draft) async {
+    await _wait();
+    final total = draft.brlTotal;
+    _created.add(
+      InvoiceDraftDetail(
+        id: 'draft-new-${_created.length + 1}',
+        customer: draft.customer,
+        description: draft.description,
+        amount: draft.amount,
+        issueOn: draft.issueOn,
+        brlTotal: draft.amount.isForeign && (total?.cents ?? 0) > 0
+            ? total
+            : null,
+      ),
+    );
+    return Ok(_company());
   }
 }

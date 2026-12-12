@@ -36,3 +36,7 @@ final loadInvoiceDraftProvider = Provider<LoadInvoiceDraft>(
 final updateInvoiceDraftProvider = Provider<UpdateInvoiceDraft>(
   (ref) => UpdateInvoiceDraft(ref.watch(homeRepositoryProvider)),
 );
+
+final createInvoiceDraftProvider = Provider<CreateInvoiceDraft>(
+  (ref) => CreateInvoiceDraft(ref.watch(homeRepositoryProvider)),
+);
