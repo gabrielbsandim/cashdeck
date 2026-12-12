@@ -1,7 +1,11 @@
 import { gunzipSync } from 'node:zlib'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ValidationError } from '@cashdeck/domain'
-import type { InvoiceDraft, IssuerFiscalProfile } from '@cashdeck/application'
+import type {
+  ClientAddress,
+  InvoiceDraft,
+  IssuerFiscalProfile,
+} from '@cashdeck/application'
 import { serializeCanonical } from '@/invoices/sefin/canonical-xml'
 import {
   dpsInputFrom,
@@ -14,6 +18,7 @@ import { readPkcs12, type ParsedCertificate } from '@/invoices/sefin/pkcs12'
 import { buildCertificateFixture } from '../../../test/sefin/certificate-fixture'
 import { verifyEnvelopedSignature } from '../../../test/sefin/enveloped-signature'
 import { xmlText } from '../../../test/sefin/xml-tree'
+import { validateDpsAgainstXsd } from '../../../test/sefin/xsd-validator'
 
 const ISSUED_AT = new Date('2026-12-10T13:45:20.000Z')
 const AT = { environment: 'restricted', issuedAt: ISSUED_AT } as const
@@ -58,6 +63,28 @@ function exportDraft(overrides: Partial<InvoiceDraft> = {}): InvoiceDraft {
     brlAmountCents: 540_000,
     export: true,
     clientCountry: 'US',
+    ...overrides,
+  })
+}
+
+const US_ADDRESS: ClientAddress = {
+  street: 'Main St',
+  number: '100',
+  complement: null,
+  district: 'Downtown',
+  city: 'Springfield',
+  state: 'IL',
+  postalCode: '62701',
+}
+
+// USD 2399.00 typed as BRL 12058.15: the case the export was built for.
+function noNifExport(overrides: Partial<InvoiceDraft> = {}): InvoiceDraft {
+  return exportDraft({
+    clientName: 'Acme Inc',
+    clientTaxId: null,
+    amountCents: 239_900,
+    brlAmountCents: 1_205_815,
+    clientAddress: US_ADDRESS,
     ...overrides,
   })
 }
@@ -453,5 +480,110 @@ describe('layoutEnvironment (criterion 15)', () => {
 
   it('maps restricted to homologation', () => {
     expect(layoutEnvironment('restricted')).toBe('homologation')
+  })
+})
+
+describe('criterion 1: an export to a client without a NIF', () => {
+  it('declares why there is no NIF and carries the stored address', () => {
+    const { tomador } = dpsInputFrom(noNifExport(), AT)
+    expect(tomador.noNifReason).toBe(2)
+    expect(tomador.nif ?? null).toBeNull()
+    expect(tomador.cnpj ?? null).toBeNull()
+    expect(tomador.cpf ?? null).toBeNull()
+    expect(tomador.address).toMatchObject({
+      countryCode: 'US',
+      street: 'Main St',
+      number: '100',
+      district: 'Downtown',
+      city: 'Springfield',
+      state: 'IL',
+      postalCode: '62701',
+    })
+    expect(tomador.address?.complement ?? null).toBeNull()
+  })
+
+  it('signs a DPS that passes the XSD, with cNaoNIF, xNome and endExt in order', async () => {
+    const input = dpsInputFrom(noNifExport(), AT)
+    const { xml } = await signDps(input, cert, OPTIONS)
+    expect(await validateDpsAgainstXsd(xml)).toEqual([])
+    expect(xmlText(xml, 'cNaoNIF')).toBe('2')
+    expect(xml).not.toContain('<NIF>')
+    expect(xml).toContain('<endExt>')
+    expect(xml).not.toContain('<endNac>')
+    expect(xmlText(xml, 'vServ')).toBe('12058.15')
+    expect(xmlText(xml, 'vFatura')).toBe('2399.00')
+    const at = (tag: string) => xml.indexOf(`<${tag}>`)
+    expect(at('cNaoNIF')).toBeGreaterThan(-1)
+    expect(at('cNaoNIF')).toBeLessThan(at('xNome'))
+    expect(at('xNome')).toBeLessThan(at('endExt'))
+  })
+
+  it('takes cPais from the client country', () => {
+    const { tomador } = dpsInputFrom(noNifExport({ clientCountry: 'GB' }), AT)
+    expect(tomador.address).toMatchObject({ countryCode: 'GB' })
+  })
+
+  it('keeps a complement', async () => {
+    const draft = noNifExport({
+      clientAddress: { ...US_ADDRESS, complement: 'Suite 4' },
+    })
+    const { xml } = await signDps(dpsInputFrom(draft, AT), cert, OPTIONS)
+    expect(xmlText(xml, 'xCpl')).toBe('Suite 4')
+    expect(await validateDpsAgainstXsd(xml)).toEqual([])
+  })
+
+  it('treats a blank tax id like a missing one', () => {
+    const { tomador } = dpsInputFrom(noNifExport({ clientTaxId: '   ' }), AT)
+    expect(tomador.noNifReason).toBe(2)
+    expect(tomador.nif ?? null).toBeNull()
+  })
+})
+
+describe('criterion 2: an export to a client with a NIF', () => {
+  it('without an address keeps the tomador as it is today', () => {
+    const { tomador } = dpsInputFrom(exportDraft({ clientAddress: null }), AT)
+    expect(tomador).toEqual({ name: 'Example Inc', nif: 'NIF-123456789' })
+  })
+
+  it('with an address sends the NIF and the foreign address', async () => {
+    const draft = exportDraft({ clientAddress: US_ADDRESS })
+    const { tomador } = dpsInputFrom(draft, AT)
+    expect(tomador.nif).toBe('NIF-123456789')
+    expect(tomador.noNifReason ?? null).toBeNull()
+    expect(tomador.address).toMatchObject({
+      countryCode: 'US',
+      city: 'Springfield',
+      postalCode: '62701',
+    })
+    const { xml } = await signDps(dpsInputFrom(draft, AT), cert, OPTIONS)
+    expect(xmlText(xml, 'NIF')).toBe('NIF-123456789')
+    expect(xml).not.toContain('<cNaoNIF>')
+    expect(xmlText(xml, 'cEndPost')).toBe('62701')
+    expect(await validateDpsAgainstXsd(xml)).toEqual([])
+  })
+
+  it('never sends the address of a domestic client', () => {
+    const { tomador } = dpsInputFrom(draft({ clientAddress: US_ADDRESS }), AT)
+    expect(tomador.cnpj).toBe('11444777000161')
+    expect(tomador.address ?? null).toBeNull()
+  })
+})
+
+describe('criterion 3: what a DPS still refuses', () => {
+  it('refuses an export with neither a NIF nor an address', () => {
+    for (const clientAddress of [null, undefined]) {
+      expect(() => dpsInputFrom(noNifExport({ clientAddress }), AT)).toThrow(
+        ValidationError,
+      )
+      expect(() => dpsInputFrom(noNifExport({ clientAddress }), AT)).toThrow(
+        /address/,
+      )
+    }
+  })
+
+  it('keeps the tax id message for a domestic client without one', () => {
+    expect(() =>
+      dpsInputFrom(draft({ clientTaxId: null, clientAddress: US_ADDRESS }), AT),
+    ).toThrow('A DPS needs the client tax id.')
   })
 })

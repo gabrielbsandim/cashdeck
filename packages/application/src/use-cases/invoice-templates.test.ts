@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { Money, ValidationError } from '@cashdeck/domain'
+import {
+  createInvoiceTemplateSchema,
+  updateInvoiceTemplateSchema,
+} from '@/dtos/invoices'
 import { NotFoundError } from '@/errors/errors'
 import { fullDeps, invoice } from '@/testing/deps.test-helpers'
 import { TENANT } from '@/testing/scenario.test-helpers'
@@ -20,6 +24,16 @@ const INPUT = {
   hours: null,
   dayOfMonth: 5,
   active: true,
+}
+
+const ADDRESS = {
+  street: 'Main St',
+  number: '100',
+  complement: 'Suite 4',
+  district: 'Downtown',
+  city: 'Springfield',
+  state: 'IL',
+  postalCode: '62701',
 }
 
 function setup() {
@@ -131,6 +145,161 @@ describe('invoice templates', () => {
     expect(await templates.get(TENANT, 'orphan')).toMatchObject({
       client: { name: '', taxId: null, country: 'BR' },
       cycleAmount: { cents: 0 },
+    })
+  })
+})
+
+describe('the address of a foreign client', () => {
+  const withAddress = { ...INPUT.client, taxId: null, address: ADDRESS }
+
+  it('criterion 5: creates a client with its address and shows it', async () => {
+    const { deps, templates } = setup()
+    const created = await templates.create(TENANT, {
+      ...INPUT,
+      client: withAddress,
+    })
+    expect(created.client.address).toEqual(ADDRESS)
+    expect((await templates.get(TENANT, created.id)).client.address).toEqual(
+      ADDRESS,
+    )
+    expect(
+      (await deps.invoices.findClient(TENANT, created.client.id))?.address,
+    ).toEqual(ADDRESS)
+  })
+
+  it('criterion 5: shows null for a client created without an address', async () => {
+    const { templates } = setup()
+    const created = await templates.create(TENANT, INPUT)
+    expect(created.client.address).toBeNull()
+    expect((await templates.get(TENANT, created.id)).client.address).toBeNull()
+  })
+
+  it('criterion 5: a patch without an address keeps the stored one', async () => {
+    const { templates } = setup()
+    const created = await templates.create(TENANT, {
+      ...INPUT,
+      client: withAddress,
+    })
+    const renamedFields = await templates.update(TENANT, created.id, {
+      client: { name: 'Example Inc', taxId: 'EIN-12-3456789' },
+    })
+    expect(renamedFields.client.address).toEqual(ADDRESS)
+    const otherFields = await templates.update(TENANT, created.id, {
+      description: 'Consulting',
+    })
+    expect(otherFields.client.address).toEqual(ADDRESS)
+  })
+
+  it('criterion 5: a patch with a new address replaces the stored one', async () => {
+    const { templates } = setup()
+    const created = await templates.create(TENANT, {
+      ...INPUT,
+      client: withAddress,
+    })
+    const moved = { ...ADDRESS, city: 'Shelbyville', complement: null }
+    const updated = await templates.update(TENANT, created.id, {
+      client: { name: 'Example Inc', address: moved },
+    })
+    expect(updated.client.address).toEqual(moved)
+  })
+
+  it('criterion 5: a patch with a null address clears it', async () => {
+    const { deps, templates } = setup()
+    const created = await templates.create(TENANT, {
+      ...INPUT,
+      client: withAddress,
+    })
+    const cleared = await templates.update(TENANT, created.id, {
+      client: { name: 'Example Inc', address: null },
+    })
+    expect(cleared.client.address).toBeNull()
+    expect(
+      (await deps.invoices.findClient(TENANT, created.client.id))?.address,
+    ).toBeNull()
+  })
+
+  it('criterion 5: a domestic client keeps its address stored', async () => {
+    const { templates } = setup()
+    const created = await templates.create(TENANT, {
+      ...INPUT,
+      currency: 'BRL',
+      client: {
+        name: 'Cliente Exemplo',
+        taxId: '11222333000181',
+        country: 'BR',
+        address: ADDRESS,
+      },
+    })
+    expect(created.client.address).toEqual(ADDRESS)
+  })
+
+  describe('the form schema', () => {
+    const create = (address: unknown) =>
+      createInvoiceTemplateSchema.safeParse({
+        ...INPUT,
+        client: { ...INPUT.client, address },
+      })
+
+    it('accepts an address, a null address and none at all', () => {
+      expect(create(ADDRESS).success).toBe(true)
+      expect(create(null).success).toBe(true)
+      expect(create(undefined).success).toBe(true)
+      expect(create({ ...ADDRESS, complement: undefined }).success).toBe(true)
+    })
+
+    it('trims every field', () => {
+      const parsed = create({
+        street: '  Main St ',
+        number: ' 100 ',
+        complement: ' Suite 4 ',
+        district: ' Downtown ',
+        city: ' Springfield ',
+        state: ' IL ',
+        postalCode: ' 62701 ',
+      })
+      expect(parsed.data?.client.address).toEqual(ADDRESS)
+    })
+
+    it.each(['street', 'number', 'district', 'city', 'state', 'postalCode'])(
+      'rejects a blank %s',
+      field => {
+        expect(create({ ...ADDRESS, [field]: '   ' }).success).toBe(false)
+        expect(create({ ...ADDRESS, [field]: '' }).success).toBe(false)
+      },
+    )
+
+    it('rejects a blank complement but not a missing one', () => {
+      expect(create({ ...ADDRESS, complement: '  ' }).success).toBe(false)
+      expect(create({ ...ADDRESS, complement: undefined }).success).toBe(true)
+    })
+
+    it.each([
+      ['street', 255],
+      ['number', 60],
+      ['complement', 156],
+      ['district', 60],
+      ['city', 60],
+      ['state', 60],
+      ['postalCode', 11],
+    ])('takes %s up to %i characters and no more', (field, max) => {
+      expect(create({ ...ADDRESS, [field]: 'x'.repeat(max) }).success).toBe(
+        true,
+      )
+      expect(create({ ...ADDRESS, [field]: 'x'.repeat(max + 1) }).success).toBe(
+        false,
+      )
+    })
+
+    it('rejects a half address', () => {
+      const { city: _city, ...half } = ADDRESS
+      expect(create(half).success).toBe(false)
+    })
+
+    it('keeps a patch without an address as undefined and a null as null', () => {
+      const parse = (client: object) =>
+        updateInvoiceTemplateSchema.parse({ client }).client?.address
+      expect(parse({ name: 'Example Inc' })).toBeUndefined()
+      expect(parse({ name: 'Example Inc', address: null })).toBeNull()
     })
   })
 })

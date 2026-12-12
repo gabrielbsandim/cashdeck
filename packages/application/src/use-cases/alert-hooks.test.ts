@@ -84,6 +84,7 @@ describe('alert hooks', () => {
       name: 'Client Co',
       taxId: null,
       country: 'BR',
+      address: null,
     })
     await deps.invoices.save(invoice({ id: 'd', status: 'DRAFT' }))
     await makeIssueInvoice(deps)(TENANT, 'd')

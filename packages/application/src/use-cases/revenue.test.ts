@@ -132,6 +132,7 @@ describe('revenue', () => {
       name: 'Client Inc',
       taxId: null,
       country: 'US',
+      address: null,
     })
     const issue = makeIssueInvoice(deps)
     await deps.invoices.save(

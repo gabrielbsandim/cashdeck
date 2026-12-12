@@ -43,6 +43,7 @@ async function seeded() {
     name: 'Client "A"',
     taxId: null,
     country: 'US',
+    address: null,
   })
   await deps.invoices.save(invoice({ id: 'i1', number: '7' }))
   await deps.invoices.save(

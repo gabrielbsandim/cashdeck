@@ -8,7 +8,11 @@ import {
   createPaymentPlan,
   Money,
 } from '@cashdeck/domain'
-import { DEFAULT_SAFETY_SETTINGS, type Invoice } from '@cashdeck/application'
+import {
+  DEFAULT_SAFETY_SETTINGS,
+  type ClientAddress,
+  type Invoice,
+} from '@cashdeck/application'
 import { createPrismaClient } from '@/database/client'
 import { createPrismaRecords } from '@/repositories/prisma-records'
 import { createPrismaRepositories } from '@/repositories/prisma-repositories'
@@ -62,6 +66,7 @@ describe.skipIf(!url)('Prisma repositories against a database', () => {
   afterAll(async () => {
     const where = { tenantId: { in: [tenantId, other] } }
     await db.invoice.deleteMany({ where })
+    await db.invoiceClient.deleteMany({ where })
     await db.dpsSequence.deleteMany({ where })
     await db.paymentAttempt.deleteMany({ where })
     await db.paymentPlan.deleteMany({ where })
@@ -392,6 +397,86 @@ describe.skipIf(!url)('Prisma repositories against a database', () => {
           data: { dpsSeries: dps?.series, dpsNumber: dps?.number },
         }),
       ).rejects.toThrow()
+    })
+  })
+
+  describe('the address of an invoice client', () => {
+    const ADDRESS: ClientAddress = {
+      street: 'Main St',
+      number: '100',
+      complement: 'Suite 4',
+      district: 'Downtown',
+      city: 'Springfield',
+      state: 'IL',
+      postalCode: '62701',
+    }
+    const client = (id: string, address: ClientAddress | null) => ({
+      id: `${tenantId}-${id}`,
+      tenantId,
+      entityId: entity.id,
+      name: `Acme ${id}`,
+      taxId: null,
+      country: 'US',
+      address,
+    })
+
+    it('returns the address it saved, by id and by name', async () => {
+      const saved = client('addr', ADDRESS)
+      await records.invoices.saveClient(saved)
+      expect(await records.invoices.findClient(tenantId, saved.id)).toEqual(
+        saved,
+      )
+      expect(
+        await records.invoices.findClientByName(
+          tenantId,
+          entity.id,
+          saved.name,
+        ),
+      ).toEqual(saved)
+    })
+
+    it('keeps a null complement null', async () => {
+      const saved = client('nocpl', { ...ADDRESS, complement: null })
+      await records.invoices.saveClient(saved)
+      expect(
+        (await records.invoices.findClient(tenantId, saved.id))?.address,
+      ).toEqual({ ...ADDRESS, complement: null })
+    })
+
+    it('returns null for a client saved without an address', async () => {
+      const saved = client('none', null)
+      await records.invoices.saveClient(saved)
+      expect(await records.invoices.findClient(tenantId, saved.id)).toEqual(
+        saved,
+      )
+    })
+
+    it('replaces then clears the address of a stored client', async () => {
+      const first = client('swap', ADDRESS)
+      await records.invoices.saveClient(first)
+      const moved = { ...ADDRESS, city: 'Shelbyville', complement: null }
+      await records.invoices.saveClient({ ...first, address: moved })
+      expect(
+        (await records.invoices.findClient(tenantId, first.id))?.address,
+      ).toEqual(moved)
+      await records.invoices.saveClient({ ...first, address: null })
+      expect(
+        (await records.invoices.findClient(tenantId, first.id))?.address,
+      ).toBeNull()
+    })
+
+    it('maps a row with no street to null even when another column is set', async () => {
+      const id = `${tenantId}-partial`
+      await db.$executeRaw`INSERT INTO invoice_clients (id, tenant_id, entity_id, name, country, address_city) VALUES (${id}, ${tenantId}, ${entity.id}, 'Acme partial', 'US', 'Springfield')`
+      expect(
+        (await records.invoices.findClient(tenantId, id))?.address,
+      ).toBeNull()
+    })
+
+    it('does not show the address of one tenant to another', async () => {
+      const saved = client('iso', ADDRESS)
+      await records.invoices.saveClient(saved)
+      expect(await records.invoices.findClient(other, saved.id)).toBeNull()
     })
   })
 })

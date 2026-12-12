@@ -533,11 +533,13 @@ describe('invoices', () => {
       name: 'Client',
       taxId: null,
       country: 'US',
+      address: null,
     }
+    const { address: _address, ...columns } = client
     db.invoiceClient.findFirst
-      .mockResolvedValueOnce({ ...client, email: null })
+      .mockResolvedValueOnce({ ...columns, email: null })
       .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ ...client, email: 'a@example.com' })
+      .mockResolvedValueOnce({ ...columns, email: 'a@example.com' })
       .mockResolvedValueOnce(null)
     expect(await repos.invoices.findClient(TENANT, 'c1')).toEqual(client)
     expect(await repos.invoices.findClient(TENANT, 'x')).toBeNull()
@@ -548,7 +550,9 @@ describe('invoices', () => {
       await repos.invoices.findClientByName(TENANT, 'pj', 'Other'),
     ).toBeNull()
     await repos.invoices.saveClient(client)
-    expect(db.invoiceClient.upsert.mock.calls[0]?.[0].create).toEqual(client)
+    expect(db.invoiceClient.upsert.mock.calls[0]?.[0].create).toMatchObject(
+      columns,
+    )
   })
 })
 
