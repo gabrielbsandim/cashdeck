@@ -596,6 +596,8 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
     series: string,
     expected: DpsReservationGuard,
   ): Promise<DpsNumber | null> {
+    const brlTotal =
+      expected.brlAmountCents === null ? null : BigInt(expected.brlAmountCents)
     const rows = await this.db.$queryRaw<
       { series: string | null; number: number | null }[]
     >`
@@ -603,7 +605,8 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
         SELECT entity_id, dps_series, dps_number,
           service_code = ${expected.serviceCode}
             AND competence = ${expected.competence}
-            AND is_export = ${expected.isExport} AS unchanged
+            AND is_export = ${expected.isExport}
+            AND brl_amount_cents IS NOT DISTINCT FROM ${brlTotal} AS unchanged
         FROM invoices
         WHERE tenant_id = ${tenantId} AND id = ${invoiceId}
         FOR UPDATE

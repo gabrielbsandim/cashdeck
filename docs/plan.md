@@ -176,8 +176,8 @@ gives the monthly average those bills take, to size a recurring transfer.
 ## 5. Invoices (NFS-e)
 
 - **Issue NFS-e** for domestic clients and service exports (no ISS, PIS or
-  COFINS on exports; amount in foreign currency with the conversion rate
-  stored).
+  COFINS on exports; amount in foreign currency plus the BRL total actually
+  received, which is what the invoice is issued and counted at).
 - **Recurring invoices.** An `InvoiceTemplate` per client (description, service
   code, amount, currency, day of month). Each cycle creates a draft and asks
   for approval in the app before emission.

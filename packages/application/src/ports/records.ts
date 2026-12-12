@@ -173,6 +173,7 @@ export type DpsReservationGuard = {
   serviceCode: string
   competence: string
   isExport: boolean
+  brlAmountCents: number | null
 }
 
 export type Invoice = {

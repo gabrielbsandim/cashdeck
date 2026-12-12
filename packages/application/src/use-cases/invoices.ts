@@ -305,6 +305,7 @@ async function reserveDps(
       serviceCode: checked.serviceCode,
       competence: checked.competence,
       isExport: checked.isExport,
+      brlAmountCents: checked.brlAmountCents,
     },
   )
   if (!dps) {
