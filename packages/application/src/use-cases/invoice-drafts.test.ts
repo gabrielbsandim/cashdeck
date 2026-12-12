@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { Money, ValidationError } from '@cashdeck/domain'
 import {
+  createInvoiceDraftSchema,
   invoiceDetailViewSchema,
   updateInvoiceDraftSchema,
 } from '@/dtos/invoices'
 import { NotFoundError } from '@/errors/errors'
 import { fullDeps, invoice } from '@/testing/deps.test-helpers'
+import { FakeInvoiceIssuer } from '@/testing/providers'
 import { TENANT } from '@/testing/scenario.test-helpers'
 import { makeInvoiceDrafts } from '@/use-cases/invoice-drafts'
+import { ISSUER_COLLECTION, makeIssueInvoice } from '@/use-cases/invoices'
+import { makePayroll } from '@/use-cases/payroll'
 
 async function setup() {
   const deps = fullDeps()
@@ -331,5 +335,300 @@ describe('the address of the client of a draft', () => {
       parse({ ...ADDRESS, city: ' Springfield ' }).data?.client?.address,
     ).toEqual(ADDRESS)
     expect(parse({ ...ADDRESS, city: '   ' }).success).toBe(false)
+  })
+})
+
+describe('a one-off draft created without a template', () => {
+  const ADDRESS = {
+    street: 'Main St',
+    number: '100',
+    complement: null,
+    district: 'Downtown',
+    city: 'Springfield',
+    state: 'IL',
+    postalCode: '62701',
+  }
+
+  const input = (overrides: Record<string, unknown> = {}) => ({
+    client: { name: 'Acme Inc', country: 'US', address: ADDRESS },
+    description: 'Consulting',
+    serviceCode: '01.01',
+    amountCents: 239900,
+    currency: 'USD',
+    brlAmountCents: 1205815,
+    competence: '2026-10',
+    issueOn: '2026-10-08',
+    ...overrides,
+  })
+
+  type Created = Awaited<
+    ReturnType<ReturnType<typeof makeInvoiceDrafts>['get']>
+  >
+
+  const create = (
+    drafts: ReturnType<typeof makeInvoiceDrafts>,
+    body: object,
+    tenantId = TENANT,
+  ) =>
+    (
+      drafts as unknown as {
+        create: (tenantId: string, body: object) => Promise<Created>
+      }
+    ).create(tenantId, body)
+
+  async function completeProfile(deps: ReturnType<typeof fullDeps>) {
+    await deps.documents.put(TENANT, ISSUER_COLLECTION, 'pj', {
+      kind: 'NATIONAL',
+      city: 'Cidade Exemplo',
+      municipalRegistration: '12345',
+      serviceCode: '01.01',
+      cityCode: '4205407',
+      cTribNac: '010101',
+      certificateName: null,
+      certificateExpiresOn: null,
+      certificateFingerprint: null,
+    })
+    await makePayroll(deps).declare(TENANT, { annex: 'III' })
+  }
+
+  it('criterion 1: a USD draft for a US client is a stored export with its BRL total and no template', async () => {
+    const { deps, drafts } = await setup()
+    const created = await create(drafts, input())
+    expect(created).toMatchObject({
+      client: 'Acme Inc',
+      clientCountry: 'US',
+      description: 'Consulting',
+      serviceCode: '01.01',
+      amount: { cents: 239900, currency: 'USD' },
+      brlAmountCents: 1205815,
+      status: 'DRAFT',
+      isExport: true,
+      recurring: false,
+      competence: '2026-10',
+      issueOn: '2026-10-08',
+    })
+    expect(invoiceDetailViewSchema.safeParse(created).success).toBe(true)
+    expect(await deps.invoices.findById(TENANT, created.id)).toMatchObject({
+      status: 'DRAFT',
+      templateId: null,
+      entityId: 'pj',
+      isExport: true,
+      brlAmountCents: 1205815,
+    })
+  })
+
+  it('criterion 2: a BRL draft for a US client is an export', async () => {
+    const { deps, drafts } = await setup()
+    const created = await create(
+      drafts,
+      input({ currency: 'BRL', brlAmountCents: undefined }),
+    )
+    expect(created.isExport).toBe(true)
+    expect(created.brlAmountCents).toBeNull()
+    expect((await deps.invoices.findById(TENANT, created.id))?.isExport).toBe(
+      true,
+    )
+  })
+
+  it('criterion 2: a new client with no country is stored as BR and the draft is not an export', async () => {
+    const { deps, drafts } = await setup()
+    const created = await create(
+      drafts,
+      input({
+        client: { name: 'Local Ltda' },
+        currency: 'BRL',
+        brlAmountCents: undefined,
+      }),
+    )
+    expect(created).toMatchObject({ clientCountry: 'BR', isExport: false })
+    expect(
+      (await deps.invoices.findClientByName(TENANT, 'pj', 'Local Ltda'))
+        ?.country,
+    ).toBe('BR')
+  })
+
+  it('criterion 2 focus: a USD draft for a BR client is not an export', async () => {
+    const { deps, drafts } = await setup()
+    const created = await create(
+      drafts,
+      input({ client: { name: 'Client Example', country: 'BR' } }),
+    )
+    expect(created).toMatchObject({
+      amount: { cents: 239900, currency: 'USD' },
+      isExport: false,
+    })
+    expect((await deps.invoices.findById(TENANT, created.id))?.isExport).toBe(
+      false,
+    )
+  })
+
+  it('criterion 3: two creates for the same client name and month give two drafts and one client', async () => {
+    const { deps, drafts } = await setup()
+    const first = await create(drafts, input())
+    const second = await create(drafts, input())
+    expect(second.id).not.toBe(first.id)
+    const firstStored = await deps.invoices.findById(TENANT, first.id)
+    const secondStored = await deps.invoices.findById(TENANT, second.id)
+    expect(firstStored?.clientId).toBe(secondStored?.clientId)
+    expect(
+      (await deps.invoices.findClientByName(TENANT, 'pj', 'Acme Inc'))?.id,
+    ).toBe(firstStored?.clientId)
+    const month = await deps.invoices.all(TENANT, {
+      entityId: 'pj',
+      competenceFrom: '2026-10',
+      competenceTo: '2026-10',
+    })
+    expect(month.filter(row => row.status === 'DRAFT')).toHaveLength(2)
+  })
+
+  it('criterion 3 focus: a name that differs in case or spacing is another client', async () => {
+    const { deps, drafts } = await setup()
+    const first = await create(drafts, input())
+    const second = await create(
+      drafts,
+      input({ client: { name: 'acme inc', country: 'US' } }),
+    )
+    expect(
+      (await deps.invoices.findById(TENANT, second.id))?.clientId,
+    ).not.toBe((await deps.invoices.findById(TENANT, first.id))?.clientId)
+  })
+
+  it('criterion 4: an existing client keeps its tax id and address when the body omits them', async () => {
+    const { deps, drafts } = await setup()
+    await deps.invoices.saveClient({
+      id: 'acme',
+      tenantId: TENANT,
+      entityId: 'pj',
+      name: 'Acme Inc',
+      taxId: '11222333000181',
+      country: 'US',
+      address: ADDRESS,
+    })
+    const created = await create(
+      drafts,
+      input({ client: { name: 'Acme Inc' } }),
+    )
+    expect(created).toMatchObject({
+      clientTaxId: '11222333000181',
+      clientCountry: 'US',
+      clientAddress: ADDRESS,
+      isExport: true,
+    })
+    expect((await deps.invoices.findById(TENANT, created.id))?.clientId).toBe(
+      'acme',
+    )
+    expect(await deps.invoices.findClient(TENANT, 'acme')).toMatchObject({
+      taxId: '11222333000181',
+      address: ADDRESS,
+    })
+  })
+
+  it('criterion 5: a BRL draft with a BRL total is a validation error and nothing is stored', async () => {
+    const { deps, drafts } = await setup()
+    const before = await deps.invoices.all(TENANT, {})
+    await expect(
+      create(drafts, input({ currency: 'BRL', brlAmountCents: 500000 })),
+    ).rejects.toBeInstanceOf(ValidationError)
+    expect(await deps.invoices.all(TENANT, {})).toHaveLength(before.length)
+    expect(
+      deps.audit.events.filter(event => event.action === 'invoice.create'),
+    ).toHaveLength(0)
+  })
+
+  it('criterion 5: the create schema takes a positive integer BRL total, or none', () => {
+    const parse = (overrides: Record<string, unknown>) =>
+      createInvoiceDraftSchema.safeParse(input(overrides)).success
+    expect(parse({})).toBe(true)
+    expect(parse({ brlAmountCents: undefined })).toBe(true)
+    expect(parse({ brlAmountCents: 0 })).toBe(false)
+    expect(parse({ brlAmountCents: 10.5 })).toBe(false)
+  })
+
+  it('criterion 5: the create schema needs every field of a draft and a valid month and date', () => {
+    const parse = (overrides: Record<string, unknown>) =>
+      createInvoiceDraftSchema.safeParse(input(overrides)).success
+    expect(parse({ competence: '2026-1' })).toBe(false)
+    expect(parse({ issueOn: '08/10/2026' })).toBe(false)
+    expect(parse({ amountCents: 0 })).toBe(false)
+    expect(parse({ currency: 'dollar' })).toBe(false)
+    expect(parse({ description: '   ' })).toBe(false)
+    expect(parse({ client: undefined })).toBe(false)
+    expect(parse({ issueOn: undefined })).toBe(false)
+    expect(parse({ competence: undefined })).toBe(false)
+  })
+
+  it('criterion 6: a tenant without a company entity gets the same error as requireEntity', async () => {
+    const { deps, drafts } = await setup()
+    await expect(
+      create(drafts, input(), 'tenant-without-company'),
+    ).rejects.toBeInstanceOf(NotFoundError)
+    expect(await deps.invoices.all('tenant-without-company', {})).toHaveLength(
+      0,
+    )
+  })
+
+  it('criterion 7: each create writes one invoice.create audit event by the user', async () => {
+    const { deps, drafts } = await setup()
+    const first = await create(drafts, input())
+    const events = () =>
+      deps.audit.events.filter(event => event.action === 'invoice.create')
+    expect(events()).toHaveLength(1)
+    expect(events()[0]).toMatchObject({
+      tenantId: TENANT,
+      actor: 'USER',
+      result: 'DRAFT',
+      subjectId: first.id,
+    })
+    const second = await create(drafts, input())
+    expect(events()).toHaveLength(2)
+    expect(events()[1]).toMatchObject({ subjectId: second.id, result: 'DRAFT' })
+  })
+
+  it('criterion 8: a USD draft without its BRL total is refused by issueInvoice', async () => {
+    const { deps, drafts } = await setup()
+    const created = await create(drafts, input({ brlAmountCents: undefined }))
+    expect(created.brlAmountCents).toBeNull()
+    await expect(
+      makeIssueInvoice(deps)(TENANT, created.id),
+    ).rejects.toBeInstanceOf(ValidationError)
+    expect(deps.issuer.drafts).toHaveLength(0)
+  })
+
+  it('criterion 8: a USD draft with its BRL total reaches the issuer as an export with the client address', async () => {
+    const { deps, drafts } = await setup()
+    const created = await create(drafts, input())
+    await makeIssueInvoice(deps)(TENANT, created.id)
+    expect(deps.issuer.drafts).toHaveLength(1)
+    expect(deps.issuer.drafts[0]).toMatchObject({
+      clientName: 'Acme Inc',
+      clientCountry: 'US',
+      clientAddress: ADDRESS,
+      export: true,
+      currency: 'USD',
+      amountCents: 239900,
+      brlAmountCents: 1205815,
+      competence: '2026-10',
+      serviceCode: '01.01',
+    })
+  })
+
+  it('focus: a foreign client with neither tax id nor address is created, and the DPS issue refuses it', async () => {
+    const issuer = new FakeInvoiceIssuer('DPS')
+    const deps = { ...fullDeps(), issuer }
+    await completeProfile(deps)
+    const created = await create(
+      makeInvoiceDrafts(deps),
+      input({ client: { name: 'Bare Corp', country: 'US' } }),
+    )
+    expect(created).toMatchObject({
+      status: 'DRAFT',
+      isExport: true,
+      clientTaxId: null,
+      clientAddress: null,
+    })
+    await expect(makeIssueInvoice(deps)(TENANT, created.id)).rejects.toThrow(
+      'needs the client address',
+    )
+    expect(issuer.drafts).toHaveLength(0)
   })
 })

@@ -67,7 +67,10 @@ import { GET as oauthCallback } from '@/app/api/v1/capture/mailboxes/oauth/callb
 import { DELETE as removeMailbox } from '@/app/api/v1/capture/mailboxes/[id]/route'
 import { POST as readMailbox } from '@/app/api/v1/capture/mailboxes/[id]/read/route'
 import { PUT as setDda } from '@/app/api/v1/capture/dda/[entity]/route'
-import { GET as listInvoices } from '@/app/api/v1/invoices/route'
+import {
+  GET as listInvoices,
+  POST as createInvoice,
+} from '@/app/api/v1/invoices/route'
 import {
   GET as getIssuer,
   PUT as saveIssuer,
@@ -571,6 +574,60 @@ describe('invoices and payroll', () => {
       body: { amountCents: 1 },
     })
     expect(missing.status).toBe(404)
+  })
+
+  it('creates a one-off draft without a template', async () => {
+    const body = {
+      client: { name: 'Acme Inc', country: 'US' },
+      description: 'Consulting',
+      serviceCode: '01.01',
+      amountCents: 239900,
+      currency: 'USD',
+      brlAmountCents: 1205815,
+      competence: '2026-10',
+      issueOn: '2026-10-08',
+    }
+    const created = await call(h(createInvoice), 'POST', { body })
+    expect(created.status).toBe(201)
+    expect(created.body.data).toMatchObject({
+      client: 'Acme Inc',
+      clientCountry: 'US',
+      clientTaxId: null,
+      clientAddress: null,
+      description: 'Consulting',
+      serviceCode: '01.01',
+      amount: { cents: 239900, currency: 'USD' },
+      brlAmountCents: 1205815,
+      status: 'DRAFT',
+      isExport: true,
+      recurring: false,
+      competence: '2026-10',
+      issueOn: '2026-10-08',
+    })
+    const read = await call(h(getInvoice), 'GET', {
+      params: { id: created.body.data.id },
+    })
+    expect(read.body.data).toEqual(created.body.data)
+  })
+
+  it('refuses a one-off draft with an invalid body', async () => {
+    const invalid = await call(h(createInvoice), 'POST', {
+      body: { client: { name: 'Acme Inc' }, amountCents: 0 },
+    })
+    expect(invalid.status).toBe(422)
+    const brl = await call(h(createInvoice), 'POST', {
+      body: {
+        client: { name: 'Acme Inc' },
+        description: 'Consulting',
+        serviceCode: '01.01',
+        amountCents: 1000,
+        currency: 'BRL',
+        brlAmountCents: 1000,
+        competence: '2026-10',
+        issueOn: '2026-10-08',
+      },
+    })
+    expect(brl.status).toBe(422)
   })
 
   it('refuses to edit an invoice that is not a draft', async () => {
