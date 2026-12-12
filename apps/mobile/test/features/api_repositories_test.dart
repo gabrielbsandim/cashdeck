@@ -456,6 +456,69 @@ void main() {
       ]);
     });
 
+    test('reads the BRL total of a draft, null stays null', () async {
+      Map<String, Object?> draft(Object? brl) => {
+        'id': 'd 1',
+        'client': 'Cliente Exemplo',
+        'clientTaxId': null,
+        'clientCountry': 'US',
+        'description': 'Consultoria',
+        'serviceCode': '01.06',
+        'amount': _money(239900, 'USD'),
+        'brlAmountCents': brl,
+        'status': 'DRAFT',
+        'number': null,
+        'competence': '2026-10',
+        'issueOn': '2026-10-10',
+        'recurring': false,
+        'isExport': true,
+        'pdfUrl': null,
+      };
+      final withTotal = _api({'GET /api/v1/invoices/d%201': draft(1205815)});
+      final without = _api({'GET /api/v1/invoices/d%201': draft(null)});
+
+      expect(
+        _ok(await ApiHomeRepository(withTotal).invoiceDraft('d 1')).brlTotal,
+        const Money(1205815),
+      );
+      expect(
+        _ok(await ApiHomeRepository(without).invoiceDraft('d 1')).brlTotal,
+        isNull,
+      );
+    });
+
+    test('a foreign amount change carries both amount and BRL total', () async {
+      final dio = _api({
+        'PATCH /api/v1/invoices/d%201': <String, Object?>{},
+        'GET /api/v1/home/company': _company,
+      });
+      final repository = ApiHomeRepository(dio);
+
+      await repository.updateDraft(
+        'd 1',
+        const InvoiceDraftEdit(
+          amount: Money(250000, currency: 'USD'),
+          brlTotal: Money(1300000),
+        ),
+      );
+
+      expect(_sent(dio, 0), {'amountCents': 250000, 'brlAmountCents': 1300000});
+      expect(
+        invoiceDraftEditToJson(const InvoiceDraftEdit(brlTotal: Money(99))),
+        {'brlAmountCents': 99},
+      );
+      expect(
+        invoiceDraftEditToJson(
+          const InvoiceDraftEdit(amount: Money(250000, currency: 'USD')),
+        ),
+        {'amountCents': 250000},
+      );
+      expect(
+        invoiceDraftEditToJson(const InvoiceDraftEdit(description: 'Nova')),
+        {'description': 'Nova'},
+      );
+    });
+
     test('a reserve without a CDI rate keeps it null', () {
       final reserve = reserveFromJson({
         'accountId': 'a1',
