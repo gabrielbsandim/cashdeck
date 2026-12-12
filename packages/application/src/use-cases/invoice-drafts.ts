@@ -47,6 +47,7 @@ export function makeInvoiceDrafts(deps: DraftDeps) {
       ...toInvoiceView(invoice, client),
       clientTaxId: client?.taxId ?? null,
       clientCountry: client?.country ?? 'BR',
+      clientAddress: client?.address ?? null,
       description: invoice.description,
       serviceCode: invoice.serviceCode,
       brlAmountCents: invoice.brlAmountCents,

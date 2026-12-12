@@ -156,6 +156,17 @@ export const INVOICE_STATUSES = [
 ] as const
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number]
 
+// Sent with a foreign client that has no tax id, which the national DPS needs.
+export type ClientAddress = {
+  street: string
+  number: string
+  complement: string | null
+  district: string
+  city: string
+  state: string
+  postalCode: string
+}
+
 export type InvoiceClient = {
   id: string
   tenantId: string
@@ -163,6 +174,7 @@ export type InvoiceClient = {
   name: string
   taxId: string | null
   country: string
+  address: ClientAddress | null
 }
 
 // Series and number of the DPS, reserved by the application before sending.

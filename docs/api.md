@@ -224,6 +224,7 @@ the call and keeps it if the call fails, so approving again resends the same
 number. A draft whose service code, competence, export flag, currency or BRL
 total changed while being approved gets no number and answers 409. A foreign currency draft
 without its `brlAmountCents` answers 422 before any number is reserved.
+So does an export to a client with neither a tax id nor an address.
 Returns the company summary (same shape as `GET /home/company`).
 
 ### POST /home/company/unbilled/{transactionId}/invoice
@@ -1103,11 +1104,11 @@ as an authorized redirect URI of the Google OAuth client.
   `PROVIDER_ERROR` with the issuer's message.
 - `GET /invoices?status=&month=&cursor=&limit=`: `[{ id, client: string, amount: Money, status: "DRAFT"|"PROCESSING"|"ISSUED"|"REJECTED"|"CANCELLED", number: string | null, competence: month, issueOn: date, recurring: bool, isExport: bool, pdfUrl: string | null }]`.
 - `GET /invoices/{id}`: the invoice view plus `clientTaxId`, `clientCountry`,
-  `description`, `serviceCode` and `brlAmountCents: int | null`, for the draft
+  `clientAddress: ClientAddress | null`, `description`, `serviceCode` and `brlAmountCents: int | null`, for the draft
   editor. 404 for an invoice of
   another entity.
 - `PATCH /invoices/{id}`: body, any non-empty subset of
-  `{ client: { name, taxId?, country? }, description, serviceCode, amountCents, currency, brlAmountCents: int > 0, issueOn: date, competence: month }`.
+  `{ client: { name, taxId?, country?, address? }, description, serviceCode, amountCents, currency, brlAmountCents: int > 0, issueOn: date, competence: month }`.
   Only a `DRAFT` without a reserved DPS number can be edited (anything else
   answers 422). The client is
   matched or created as on a template and `isExport` follows the client's
@@ -1142,7 +1143,7 @@ the XML only for the Sefin),
 ```json
 {
   "id": string,
-  "client": { "id": string, "name": string, "taxId": string | null, "country": string },
+  "client": { "id": string, "name": string, "taxId": string | null, "country": string, "address": ClientAddress | null },
   "description": string, "serviceCode": string,
   "amount": Money, "billing": "FIXED" | "HOURLY", "hours": number | null,
   "cycleAmount": Money, "dayOfMonth": int, "active": bool
@@ -1153,8 +1154,12 @@ the XML only for the Sefin),
 `cycleAmount` is what each draft carries.
 
 - `GET /invoices/templates`: `[InvoiceTemplate]`, by day of month.
-- `POST /invoices/templates`: body `{ client: { name, taxId?, country? }, description, serviceCode, amountCents, currency? = "BRL", billing? = "FIXED", hours? = null, dayOfMonth: 1..31, active? = true }`.
-  The client is matched by name or created. Returns `InvoiceTemplate`, 201.
+- `POST /invoices/templates`: body `{ client: { name, taxId?, country?, address? }, description, serviceCode, amountCents, currency? = "BRL", billing? = "FIXED", hours? = null, dayOfMonth: 1..31, active? = true }`.
+  The client is matched by name or created. `address` is
+  `ClientAddress = { street, number, complement?, district, city, state, postalCode }`
+  with the DPS lengths (255, 60, 156, 60, 60, 60, 11); left out it keeps the
+  stored address and `null` clears it. A foreign client without a tax id needs
+  it to be issued through the Sefin. Returns `InvoiceTemplate`, 201.
 - `GET /invoices/templates/{id}`: `InvoiceTemplate`.
 - `PATCH /invoices/templates/{id}`: any subset of the create body. 422 when an
   `HOURLY` template has no hours.

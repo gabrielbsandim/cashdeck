@@ -23305,6 +23305,56 @@
                         "clientCountry": {
                           "type": "string"
                         },
+                        "clientAddress": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "street": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 255
+                            },
+                            "number": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60
+                            },
+                            "complement": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "district": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60
+                            },
+                            "city": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60
+                            },
+                            "state": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60
+                            },
+                            "postalCode": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 11
+                            }
+                          },
+                          "required": [
+                            "street",
+                            "number",
+                            "complement",
+                            "district",
+                            "city",
+                            "state",
+                            "postalCode"
+                          ],
+                          "additionalProperties": false
+                        },
                         "description": {
                           "type": "string"
                         },
@@ -23331,6 +23381,7 @@
                         "pdfUrl",
                         "clientTaxId",
                         "clientCountry",
+                        "clientAddress",
                         "description",
                         "serviceCode",
                         "brlAmountCents"
@@ -23412,6 +23463,56 @@
                       "country": {
                         "type": "string",
                         "pattern": "^[A-Z]{2}$"
+                      },
+                      "address": {
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                          "street": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255
+                          },
+                          "number": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "complement": {
+                            "nullable": true,
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 156
+                          },
+                          "district": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "city": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "state": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "postalCode": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 11
+                          }
+                        },
+                        "required": [
+                          "street",
+                          "number",
+                          "district",
+                          "city",
+                          "state",
+                          "postalCode"
+                        ]
                       }
                     },
                     "required": [
@@ -23533,6 +23634,56 @@
                         "clientCountry": {
                           "type": "string"
                         },
+                        "clientAddress": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "street": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 255
+                            },
+                            "number": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60
+                            },
+                            "complement": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "district": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60
+                            },
+                            "city": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60
+                            },
+                            "state": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60
+                            },
+                            "postalCode": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 11
+                            }
+                          },
+                          "required": [
+                            "street",
+                            "number",
+                            "complement",
+                            "district",
+                            "city",
+                            "state",
+                            "postalCode"
+                          ],
+                          "additionalProperties": false
+                        },
                         "description": {
                           "type": "string"
                         },
@@ -23559,6 +23710,7 @@
                         "pdfUrl",
                         "clientTaxId",
                         "clientCountry",
+                        "clientAddress",
                         "description",
                         "serviceCode",
                         "brlAmountCents"
@@ -23909,13 +24061,64 @@
                               },
                               "country": {
                                 "type": "string"
+                              },
+                              "address": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "street": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 255
+                                  },
+                                  "number": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 60
+                                  },
+                                  "complement": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
+                                  "district": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 60
+                                  },
+                                  "city": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 60
+                                  },
+                                  "state": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 60
+                                  },
+                                  "postalCode": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 11
+                                  }
+                                },
+                                "required": [
+                                  "street",
+                                  "number",
+                                  "complement",
+                                  "district",
+                                  "city",
+                                  "state",
+                                  "postalCode"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
                               "id",
                               "name",
                               "taxId",
-                              "country"
+                              "country",
+                              "address"
                             ],
                             "additionalProperties": false
                           },
@@ -24066,6 +24269,56 @@
                       "country": {
                         "type": "string",
                         "pattern": "^[A-Z]{2}$"
+                      },
+                      "address": {
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                          "street": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255
+                          },
+                          "number": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "complement": {
+                            "nullable": true,
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 156
+                          },
+                          "district": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "city": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "state": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "postalCode": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 11
+                          }
+                        },
+                        "required": [
+                          "street",
+                          "number",
+                          "district",
+                          "city",
+                          "state",
+                          "postalCode"
+                        ]
                       }
                     },
                     "required": [
@@ -24159,13 +24412,64 @@
                             },
                             "country": {
                               "type": "string"
+                            },
+                            "address": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "street": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 255
+                                },
+                                "number": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 60
+                                },
+                                "complement": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "district": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 60
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 60
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 60
+                                },
+                                "postalCode": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 11
+                                }
+                              },
+                              "required": [
+                                "street",
+                                "number",
+                                "complement",
+                                "district",
+                                "city",
+                                "state",
+                                "postalCode"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
                             "id",
                             "name",
                             "taxId",
-                            "country"
+                            "country",
+                            "address"
                           ],
                           "additionalProperties": false
                         },
@@ -24331,13 +24635,64 @@
                             },
                             "country": {
                               "type": "string"
+                            },
+                            "address": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "street": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 255
+                                },
+                                "number": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 60
+                                },
+                                "complement": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "district": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 60
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 60
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 60
+                                },
+                                "postalCode": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 11
+                                }
+                              },
+                              "required": [
+                                "street",
+                                "number",
+                                "complement",
+                                "district",
+                                "city",
+                                "state",
+                                "postalCode"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
                             "id",
                             "name",
                             "taxId",
-                            "country"
+                            "country",
+                            "address"
                           ],
                           "additionalProperties": false
                         },
@@ -24496,6 +24851,56 @@
                       "country": {
                         "type": "string",
                         "pattern": "^[A-Z]{2}$"
+                      },
+                      "address": {
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                          "street": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255
+                          },
+                          "number": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "complement": {
+                            "nullable": true,
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 156
+                          },
+                          "district": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "city": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "state": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "postalCode": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 11
+                          }
+                        },
+                        "required": [
+                          "street",
+                          "number",
+                          "district",
+                          "city",
+                          "state",
+                          "postalCode"
+                        ]
                       }
                     },
                     "required": [
@@ -24578,13 +24983,64 @@
                             },
                             "country": {
                               "type": "string"
+                            },
+                            "address": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "street": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 255
+                                },
+                                "number": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 60
+                                },
+                                "complement": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "district": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 60
+                                },
+                                "city": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 60
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 60
+                                },
+                                "postalCode": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 11
+                                }
+                              },
+                              "required": [
+                                "street",
+                                "number",
+                                "complement",
+                                "district",
+                                "city",
+                                "state",
+                                "postalCode"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
                             "id",
                             "name",
                             "taxId",
-                            "country"
+                            "country",
+                            "address"
                           ],
                           "additionalProperties": false
                         },

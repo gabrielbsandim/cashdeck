@@ -84,6 +84,23 @@ export const cancelInvoiceSchema = z.object({
   reason: z.string().trim().min(15).max(255),
 })
 
+const addressText = (max: number) => z.string().trim().min(1).max(max)
+
+// Lengths of the national DPS address, which a foreign client without a tax id needs.
+export const clientAddressSchema = z.object({
+  street: addressText(255),
+  number: addressText(60),
+  complement: addressText(156).nullable().optional(),
+  district: addressText(60),
+  city: addressText(60),
+  state: addressText(60),
+  postalCode: addressText(11),
+})
+
+const clientAddressViewSchema = clientAddressSchema.extend({
+  complement: z.string().nullable(),
+})
+
 export const templateClientSchema = z.object({
   name: z.string().trim().min(1).max(120),
   taxId: z.string().trim().min(1).max(40).nullable().optional(),
@@ -91,6 +108,7 @@ export const templateClientSchema = z.object({
     .string()
     .regex(/^[A-Z]{2}$/, 'Expected an ISO country code')
     .optional(),
+  address: clientAddressSchema.nullable().optional(),
 })
 
 const templateFields = {
@@ -134,6 +152,7 @@ export const updateInvoiceDraftSchema = z
 export const invoiceDetailViewSchema = invoiceViewSchema.extend({
   clientTaxId: z.string().nullable(),
   clientCountry: z.string(),
+  clientAddress: clientAddressViewSchema.nullable(),
   description: z.string(),
   serviceCode: z.string(),
   brlAmountCents: z.number().int().nullable(),
@@ -148,6 +167,7 @@ export const invoiceTemplateViewSchema = z.object({
     name: z.string(),
     taxId: z.string().nullable(),
     country: z.string(),
+    address: clientAddressViewSchema.nullable(),
   }),
   description: z.string(),
   serviceCode: z.string(),

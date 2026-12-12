@@ -37,6 +37,7 @@ const client = {
   name: 'Client Inc',
   taxId: null,
   country: 'US',
+  address: null,
 }
 
 describe('issuer setup', () => {

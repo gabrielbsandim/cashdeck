@@ -9,6 +9,7 @@ import {
 } from '@/dtos/invoices'
 import {
   type Invoice,
+  type ClientAddress,
   type InvoiceClient,
   type InvoiceTemplate,
 } from '@/ports/records'
@@ -62,6 +63,15 @@ async function templateAudit(
   })
 }
 
+function addressOf(
+  input: ClientInput['address'],
+  existing: InvoiceClient | null,
+): ClientAddress | null {
+  if (input === undefined) return existing?.address ?? null
+  if (input === null) return null
+  return { ...input, complement: input.complement ?? null }
+}
+
 // A client is found by its name, so renaming one creates another; a field the
 // input leaves out keeps the stored value.
 export async function saveClientFor(
@@ -81,6 +91,7 @@ export async function saveClientFor(
     name: input.name,
     taxId: input.taxId === undefined ? (existing?.taxId ?? null) : input.taxId,
     country: input.country ?? existing?.country ?? 'BR',
+    address: addressOf(input.address, existing),
   }
   await deps.invoices.saveClient(client)
   return client
@@ -109,6 +120,7 @@ export function makeInvoiceTemplates(deps: TemplateDeps) {
         name: client?.name ?? '',
         taxId: client?.taxId ?? null,
         country: client?.country ?? 'BR',
+        address: client?.address ?? null,
       },
       description: template.description,
       serviceCode: template.serviceCode,

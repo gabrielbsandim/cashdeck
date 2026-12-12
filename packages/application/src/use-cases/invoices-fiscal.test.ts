@@ -74,7 +74,7 @@ async function scenario(options: Options = {}) {
     tenantId: TENANT,
     entityId: 'pj',
     name: 'Client Example',
-    taxId: country === 'BR' ? '52998224725' : null,
+    taxId: country === 'BR' ? '52998224725' : 'NIF-123456789',
     country,
     address: null,
   })
