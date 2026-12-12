@@ -51,7 +51,7 @@ void main() {
     });
 
     test('a country that is not two uppercase letters is refused', () {
-      for (final country in ['', 'U', 'USA', 'us', 'U1', 'Us']) {
+      for (final country in ['U', 'USA', 'us', 'U1', 'Us']) {
         expect(
           _draft(country: country).problem,
           NewInvoiceProblem.countryInvalid,
@@ -162,9 +162,14 @@ void main() {
       );
     });
 
-    test('isExport is true for any country but BR', () {
+    test('isExport is true for any country but BR or a blank one', () {
       expect(_draft().isExport, isTrue);
       expect(_draft(country: 'BR').isExport, isFalse);
+      expect(_draft(country: '').isExport, isFalse);
+    });
+
+    test('a blank country keeps the stored one and is no problem', () {
+      expect(_draft(country: '', address: null).problem, isNull);
     });
   });
 

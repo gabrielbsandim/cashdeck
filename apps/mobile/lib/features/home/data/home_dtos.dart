@@ -182,11 +182,12 @@ Map<String, Object?> invoiceDraftEditToJson(InvoiceDraftEdit edit) => {
   if (edit.brlTotal case final total?) 'brlAmountCents': total.cents,
 };
 
-// A BRL invoice refuses a BRL total, and a BR client has no address to send.
+// A sent country replaces the stored one, so a blank country is left out; a
+// BRL invoice refuses a BRL total.
 JsonMap newInvoiceDraftToJson(NewInvoiceDraft draft) => {
   'client': {
     'name': draft.customer,
-    'country': draft.country,
+    if (draft.country.isNotEmpty) 'country': draft.country,
     if (draft.address case final address? when draft.isExport)
       'address': {
         'street': address.street,

@@ -86,8 +86,8 @@ enum NewInvoiceProblem {
 
 final _isoCountry = RegExp(r'^[A-Z]{2}$');
 
-/// A one-off invoice draft as the user types it. A null address keeps the
-/// one stored for a known client.
+/// A one-off invoice draft as the user types it. A blank country or a null
+/// address keeps what is stored for a known client.
 final class NewInvoiceDraft extends Equatable {
   const new({
     required this.customer,
@@ -111,12 +111,14 @@ final class NewInvoiceDraft extends Equatable {
   final YearMonth competence;
   final CalendarDate issueOn;
 
-  bool get isExport => country != 'BR';
+  bool get isExport => country.isNotEmpty && country != 'BR';
 
   /// The first thing the server would refuse, checked before sending.
   NewInvoiceProblem? get problem {
     if (customer.isEmpty) return NewInvoiceProblem.customerMissing;
-    if (!_isoCountry.hasMatch(country)) return NewInvoiceProblem.countryInvalid;
+    if (country.isNotEmpty && !_isoCountry.hasMatch(country)) {
+      return NewInvoiceProblem.countryInvalid;
+    }
     if (isExport && address?.isComplete == false) {
       return NewInvoiceProblem.addressIncomplete;
     }

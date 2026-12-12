@@ -11,6 +11,8 @@ import 'package:cashdeck/features/home/domain/new_invoice_draft.dart';
 import 'package:cashdeck/features/home/home_providers.dart';
 import 'package:cashdeck/features/home/presentation/company_home.dart';
 import 'package:cashdeck/features/home/presentation/new_invoice_form.dart';
+import 'package:cashdeck/features/invoices/domain/issuer_setup.dart';
+import 'package:cashdeck/features/invoices/invoices_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -57,7 +59,12 @@ Future<void> _pickCurrency(WidgetTester tester, String code) async {
   await settle(tester);
 }
 
-Future<MockHomeRepository> _open(WidgetTester tester) async {
+final class _MockIssuerRepository extends Mock implements IssuerRepository;
+
+Future<MockHomeRepository> _open(
+  WidgetTester tester, {
+  IssuerRepository? issuer,
+}) async {
   registerFallbackValue(
     const NewInvoiceDraft(
       customer: '',
@@ -76,7 +83,10 @@ Future<MockHomeRepository> _open(WidgetTester tester) async {
     tester,
     AppRoutes.home,
     screenHeight: _homeHeight,
-    overrides: [homeRepositoryProvider.overrideWithValue(home)],
+    overrides: [
+      homeRepositoryProvider.overrideWithValue(home),
+      if (issuer != null) issuerRepositoryProvider.overrideWithValue(issuer),
+    ],
   );
   await pickScope(tester, EntityScope.company);
   await tester.tap(find.byKey(CompanyHome.newInvoiceKey));
@@ -141,7 +151,7 @@ void main() {
     expect(find.byType(NewInvoiceForm), findsOneWidget);
     expect(find.text(l10n.newInvoiceTitle), findsOneWidget);
     expect(_text(tester, NewInvoiceForm.serviceCodeKey), '1.07');
-    expect(_text(tester, NewInvoiceForm.countryKey), 'BR');
+    expect(_text(tester, NewInvoiceForm.countryKey), '');
     expect(find.byKey(NewInvoiceForm.addressKey('street')), findsNothing);
     expect(find.byKey(NewInvoiceForm.brlTotalKey), findsNothing);
     expect(find.text(l10n.newInvoiceCompetence('10/2026')), findsOneWidget);
@@ -197,6 +207,55 @@ void main() {
 
     await _pickCurrency(tester, 'EUR');
     expect(find.byKey(NewInvoiceForm.brlTotalKey), findsOneWidget);
+  });
+
+  testWidgets('a BRL total dropped by a currency round trip is not sent', (
+    tester,
+  ) async {
+    final home = await _open(tester);
+    await _type(tester, NewInvoiceForm.customerKey, 'Harbor Labs');
+    await _type(tester, NewInvoiceForm.descriptionKey, 'Design services');
+    await _type(tester, NewInvoiceForm.amountKey, '90000');
+    await _pickCurrency(tester, 'USD');
+    await _type(tester, NewInvoiceForm.brlTotalKey, '500000');
+    await _pickCurrency(tester, 'BRL');
+    await _pickCurrency(tester, 'USD');
+
+    await _save(tester);
+
+    final sent =
+        verify(() => home.createDraft(captureAny())).captured.single
+            as NewInvoiceDraft;
+    expect(sent.amount, const Money(90000, currency: 'USD'));
+    expect(sent.brlTotal, isNull);
+    await waitForToast(tester);
+  });
+
+  testWidgets('the service code comes from the issuer, blank if unread', (
+    tester,
+  ) async {
+    final issuer = _MockIssuerRepository();
+    when(issuer.setup).thenAnswer(
+      (_) async => const Ok(
+        IssuerSetup(
+          kind: IssuerKind.national,
+          city: 'Florianópolis',
+          certificateName: null,
+          certificateExpiresOn: null,
+          municipalRegistration: '123',
+          serviceCode: ServiceCode('17.01', 'Consultoria'),
+        ),
+      ),
+    );
+    await _open(tester, issuer: issuer);
+    expect(_text(tester, NewInvoiceForm.serviceCodeKey), '17.01');
+  });
+
+  testWidgets('an unread issuer leaves the service code blank', (tester) async {
+    final issuer = _MockIssuerRepository();
+    when(issuer.setup).thenAnswer((_) async => const Err(NetworkFailure()));
+    await _open(tester, issuer: issuer);
+    expect(_text(tester, NewInvoiceForm.serviceCodeKey), '');
   });
 
   testWidgets('a blank service code is refused and nothing is sent', (
@@ -298,7 +357,7 @@ void main() {
     await waitForToast(tester);
   });
 
-  testWidgets('a BR invoice is created without an address or BRL total', (
+  testWidgets('a blank country is sent blank, without address or BRL total', (
     tester,
   ) async {
     final home = await _open(tester);
@@ -315,7 +374,7 @@ void main() {
       sent,
       const NewInvoiceDraft(
         customer: 'Northwind Studio',
-        country: 'BR',
+        country: '',
         description: 'Design services',
         serviceCode: '1.07',
         amount: Money(90000),

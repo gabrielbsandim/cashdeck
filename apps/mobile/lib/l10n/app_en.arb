@@ -1502,6 +1502,7 @@
   "newInvoiceAction": "New invoice",
   "newInvoiceTitle": "New invoice",
   "newInvoiceCountry": "Country (2 letter code, e.g. US)",
+  "newInvoiceCountryHint": "Left blank, the client's stored country is kept (BR for a new client).",
   "newInvoiceServiceCode": "Service code",
   "newInvoiceAddressHint": "Left blank, the client's stored address is kept.",
   "newInvoiceStreet": "Street",

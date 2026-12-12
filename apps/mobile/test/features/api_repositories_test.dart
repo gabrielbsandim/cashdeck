@@ -549,6 +549,12 @@ void main() {
       }
     });
 
+    test('a blank country is left out so the stored one stays', () {
+      final json = newInvoiceDraftToJson(_newExport(country: ''));
+
+      expect(json['client'], {'name': 'Harbor Labs'});
+    });
+
     test('a new draft never sends a tax id', () {
       final json = newInvoiceDraftToJson(_newExport());
 

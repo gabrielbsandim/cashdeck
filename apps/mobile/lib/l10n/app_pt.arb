@@ -3710,6 +3710,7 @@
   "newInvoiceAction": "Nova nota",
   "newInvoiceTitle": "Nova nota fiscal",
   "newInvoiceCountry": "País (código de 2 letras, ex.: US)",
+  "newInvoiceCountryHint": "Em branco, mantém o país já salvo do cliente (BR para um cliente novo).",
   "newInvoiceServiceCode": "Código do serviço",
   "newInvoiceAddressHint": "Em branco, mantém o endereço já salvo do cliente.",
   "newInvoiceStreet": "Logradouro",

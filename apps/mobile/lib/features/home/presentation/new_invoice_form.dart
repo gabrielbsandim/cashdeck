@@ -103,7 +103,7 @@ class _NewInvoiceBody extends ConsumerStatefulWidget {
 
 class _NewInvoiceBodyState extends ConsumerState<_NewInvoiceBody> {
   final _customer = TextEditingController();
-  final _country = TextEditingController(text: 'BR');
+  final _country = TextEditingController();
   final Map<String, TextEditingController> _address = {
     for (final field in _addressFields) field: TextEditingController(),
   };
@@ -137,7 +137,7 @@ class _NewInvoiceBodyState extends ConsumerState<_NewInvoiceBody> {
 
   String get _countryCode => _country.text.trim().toUpperCase();
 
-  bool get _isExport => _countryCode != 'BR';
+  bool get _isExport => _countryCode.isNotEmpty && _countryCode != 'BR';
 
   bool get _isForeign => _currency != Money.brl;
 
@@ -246,6 +246,7 @@ class _NewInvoiceBodyState extends ConsumerState<_NewInvoiceBody> {
           key: NewInvoiceForm.countryKey,
           controller: _country,
           label: l10n.newInvoiceCountry,
+          helperText: l10n.newInvoiceCountryHint,
           onChanged: (_) => setState(() {}),
         ),
         if (_isExport) ...[
@@ -285,6 +286,7 @@ class _NewInvoiceBodyState extends ConsumerState<_NewInvoiceBody> {
           key: NewInvoiceForm.amountKey,
           label: l10n.draftAmount,
           large: false,
+          initial: Money(_amountCents, currency: _currency),
           onChanged: (value) => setState(() => _amountCents = value.cents),
         ),
         if (_isForeign) ...[
