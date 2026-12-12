@@ -325,6 +325,7 @@ export class InMemoryInvoiceRepository
       invoice.serviceCode === expected.serviceCode &&
       invoice.competence === expected.competence &&
       invoice.isExport === expected.isExport &&
+      invoice.amount.currency === expected.currency &&
       invoice.brlAmountCents === expected.brlAmountCents
     if (!unchanged) {
       return null

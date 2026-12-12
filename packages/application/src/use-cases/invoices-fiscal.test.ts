@@ -458,6 +458,7 @@ describe('a draft that already holds its number', () => {
       serviceCode: '01.07',
       competence: '2026-10',
       isExport: false,
+      currency: 'BRL',
       brlAmountCents: null,
     })
     const held = await deps.invoices.findById(TENANT, 'd')
@@ -471,6 +472,7 @@ describe('a draft that already holds its number', () => {
           serviceCode: '01.01',
           competence: '2026-09',
           isExport: false,
+          currency: 'BRL',
           brlAmountCents: null,
         })
       )?.number,
@@ -535,6 +537,27 @@ describe('the BRL total of an export reaches a DPS issuer', () => {
         ...(held as Invoice),
         amount: Money.of(250000, 'USD'),
         brlAmountCents: null,
+      })
+      return reserve(tenantId, id, series, expected)
+    }
+    await expect(makeIssueInvoice(wired)(TENANT, 'd')).rejects.toBeInstanceOf(
+      ConflictError,
+    )
+    expect((await deps.invoices.findById(TENANT, 'd'))?.dps).toBeNull()
+    expect(issuer.drafts).toHaveLength(0)
+  })
+
+  it('review focus: a BRL draft moved to a foreign currency before the reservation numbers nothing', async () => {
+    const { deps, wired, issuer } = await scenario({
+      country: 'US',
+      isExport: true,
+    })
+    const reserve = deps.invoices.reserveDpsNumber.bind(deps.invoices)
+    deps.invoices.reserveDpsNumber = async (tenantId, id, series, expected) => {
+      const held = await deps.invoices.findById(tenantId, id)
+      await deps.invoices.saveDraft({
+        ...(held as Invoice),
+        amount: Money.of((held as Invoice).amount.cents, 'USD'),
       })
       return reserve(tenantId, id, series, expected)
     }
