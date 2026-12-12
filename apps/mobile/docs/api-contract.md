@@ -229,7 +229,7 @@ and resends the total with the new amount. A BRL draft never sends it.
 Approving a foreign draft without it answers 422 with the server message.
 
 The "new invoice" button creates a one-off draft with `POST /api/v1/invoices`:
-`client: { name, country, address? }`, `description`, `serviceCode`,
+`client: { name, country?, address? }`, `description`, `serviceCode`,
 `amountCents`, `currency` (BRL, USD or EUR), `brlAmountCents?`, `competence`
 (`YYYY-MM`) and `issueOn`. The service code starts as the issuer's own
 (`GET /api/v1/invoices/issuer`). The country starts blank and a blank one is
