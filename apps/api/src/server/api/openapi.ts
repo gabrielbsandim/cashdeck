@@ -45,6 +45,7 @@ import {
   connectItemSchema,
   consolidatedSummarySchema,
   createAccountSchema,
+  createInvoiceDraftSchema,
   createInvoiceTemplateSchema,
   createThreadSchema,
   declareAnnexSchema,
@@ -1019,6 +1020,15 @@ const OPERATIONS: Operation[] = [
     id: 'listServiceCodes',
     summary: 'Service codes the issuer accepts',
     response: z.array(serviceCodeSchema),
+  },
+  {
+    method: 'post',
+    path: '/invoices',
+    id: 'createInvoiceDraft',
+    summary: 'Create a one-off draft invoice with no template',
+    body: createInvoiceDraftSchema,
+    status: '201',
+    response: invoiceDetailViewSchema,
   },
   {
     method: 'get',

@@ -149,6 +149,17 @@ export const updateInvoiceDraftSchema = z
     message: 'Send at least one field to change.',
   })
 
+export const createInvoiceDraftSchema = z.object({
+  client: templateClientSchema,
+  description: templateFields.description,
+  serviceCode: templateFields.serviceCode,
+  amountCents: templateFields.amountCents,
+  currency: templateFields.currency,
+  brlAmountCents: z.number().int().positive().optional(),
+  competence: isoMonth,
+  issueOn: isoDate,
+})
+
 export const invoiceDetailViewSchema = invoiceViewSchema.extend({
   clientTaxId: z.string().nullable(),
   clientCountry: z.string(),
