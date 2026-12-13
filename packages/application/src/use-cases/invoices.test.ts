@@ -474,10 +474,11 @@ describe('invoice client profiles', () => {
     await deps.invoices.saveClient(clientOf('z', { name: 'Zeta Ltd' }))
     await deps.invoices.saveClient(clientOf('m', { name: 'Mu Ltd' }))
     await deps.invoices.saveClient(clientOf('a', { name: 'Alpha Ltd' }))
-    await deps.invoices.save(invoice({ id: 'z1', clientId: 'z' }))
-    await deps.invoices.save(invoice({ id: 'm1', clientId: 'm' }))
+    // Invoice ids sort against the names, so only the name tie-break orders them.
+    await deps.invoices.save(invoice({ id: 'i1', clientId: 'z' }))
+    await deps.invoices.save(invoice({ id: 'i2', clientId: 'm' }))
     await deps.invoices.save(
-      invoice({ id: 'a1', clientId: 'a', issueOn: '2026-08-30' }),
+      invoice({ id: 'i3', clientId: 'a', issueOn: '2026-08-30' }),
     )
     const profiles = await makeListInvoiceClients(deps)(TENANT)
     expect(profiles.map(p => p.client.name)).toEqual([
@@ -533,7 +534,7 @@ describe('invoice client profiles', () => {
     expect(profiles.map(p => p.client.name)).toEqual(['Client mine'])
   })
 
-  it('criterion 5: drafts and issued count, cancelled invoices are ignored', async () => {
+  it('criterion 5: drafts and issued count, cancelled and rejected invoices are ignored', async () => {
     const deps = fullDeps()
     await deps.invoices.saveClient(clientOf('a'))
     await deps.invoices.saveClient(clientOf('b'))
@@ -567,11 +568,43 @@ describe('invoice client profiles', () => {
     await deps.invoices.save(
       invoice({ id: 'c-cancelled', clientId: 'c', status: 'CANCELLED' }),
     )
+    await deps.invoices.save(
+      invoice({
+        id: 'b-rejected',
+        clientId: 'b',
+        status: 'REJECTED',
+        issueOn: '2026-11-01',
+        description: 'Refused B',
+      }),
+    )
     const profiles = await makeListInvoiceClients(deps)(TENANT)
     expect(profiles.map(p => [p.client.name, p.description])).toEqual([
       ['Client b', 'Draft B'],
       ['Client a', 'Issued A'],
     ])
+  })
+
+  it('criterion 1 tie: the same issueOn keeps the invoice created last', async () => {
+    const deps = fullDeps()
+    await deps.invoices.saveClient(clientOf('a'))
+    await deps.invoices.save(
+      invoice({
+        id: 'a-first',
+        clientId: 'a',
+        description: 'Created first',
+        createdAt: new Date('2026-09-01T10:00:00Z'),
+      }),
+    )
+    await deps.invoices.save(
+      invoice({
+        id: 'z-second',
+        clientId: 'a',
+        description: 'Created last',
+        createdAt: new Date('2026-09-01T11:00:00Z'),
+      }),
+    )
+    const profiles = await makeListInvoiceClients(deps)(TENANT)
+    expect(profiles.map(p => p.description)).toEqual(['Created last'])
   })
 
   it('criterion 6: an invoice whose client row is missing is skipped', async () => {
