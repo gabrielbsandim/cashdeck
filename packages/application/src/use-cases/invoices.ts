@@ -283,12 +283,17 @@ const PROFILE_SKIPPED: ReadonlySet<InvoiceStatus> = new Set([
   'REJECTED',
 ])
 
+function newerThan(a: Invoice, b: Invoice): boolean {
+  if (a.issueOn !== b.issueOn) return a.issueOn > b.issueOn
+  return a.createdAt > b.createdAt
+}
+
 function latestPerClient(invoices: readonly Invoice[]): Invoice[] {
   const latest = new Map<string, Invoice>()
   for (const invoice of invoices) {
     if (PROFILE_SKIPPED.has(invoice.status)) continue
     const kept = latest.get(invoice.clientId)
-    if (kept && kept.issueOn >= invoice.issueOn) continue
+    if (kept && !newerThan(invoice, kept)) continue
     latest.set(invoice.clientId, invoice)
   }
   return [...latest.values()]
