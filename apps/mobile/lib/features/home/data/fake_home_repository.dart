@@ -299,4 +299,33 @@ final class FakeHomeRepository implements HomeRepository {
     );
     return Ok(_company());
   }
+
+  @override
+  Future<Result<List<InvoiceClientProfile>>> invoiceClients() async {
+    await _wait();
+    return const Ok([
+      InvoiceClientProfile(
+        customer: 'Harbor Labs',
+        country: 'US',
+        address: ClientAddress(
+          street: 'Market Street',
+          number: '100',
+          district: 'Financial District',
+          city: 'San Francisco',
+          state: 'CA',
+          postalCode: '94105',
+        ),
+        description: 'Software development services',
+        serviceCode: '1.07',
+        amount: Money(239_900, currency: 'USD'),
+      ),
+      InvoiceClientProfile(
+        customer: 'Pomar Digital',
+        country: 'BR',
+        description: 'Desenvolvimento de software',
+        serviceCode: '1.07',
+        amount: Money(800_000),
+      ),
+    ]);
+  }
 }

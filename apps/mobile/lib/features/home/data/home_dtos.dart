@@ -209,3 +209,31 @@ JsonMap newInvoiceDraftToJson(NewInvoiceDraft draft) => {
   'competence': draft.competence.iso,
   'issueOn': draft.issueOn.iso,
 };
+
+ClientAddress clientAddressFromJson(JsonMap json) => ClientAddress(
+  street: readString(json, 'street'),
+  number: readString(json, 'number'),
+  complement: readOptionalString(json, 'complement'),
+  district: readString(json, 'district'),
+  city: readString(json, 'city'),
+  state: readString(json, 'state'),
+  postalCode: readString(json, 'postalCode'),
+);
+
+InvoiceClientProfile invoiceClientProfileFromJson(JsonMap json) {
+  final client = readMap(json, 'client');
+  return InvoiceClientProfile(
+    customer: readString(client, 'name'),
+    country: readString(client, 'country'),
+    address: switch (readOptionalMap(client, 'address')) {
+      final JsonMap address => clientAddressFromJson(address),
+      null => null,
+    },
+    description: readString(json, 'description'),
+    serviceCode: readString(json, 'serviceCode'),
+    amount: Money(
+      readInt(json, 'amountCents'),
+      currency: readString(json, 'currency'),
+    ),
+  );
+}

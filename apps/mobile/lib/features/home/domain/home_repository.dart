@@ -23,4 +23,7 @@ abstract interface class HomeRepository {
 
   /// Creates a one-off draft and answers the summary it now shows in.
   Future<Result<CompanySummary>> createDraft(NewInvoiceDraft draft);
+
+  /// The company's invoiced clients, newest first, from their latest invoice.
+  Future<Result<List<InvoiceClientProfile>>> invoiceClients();
 }
