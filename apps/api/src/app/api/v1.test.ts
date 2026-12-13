@@ -78,6 +78,7 @@ import {
 import { PUT as issuerCertificate } from '@/app/api/v1/invoices/issuer/certificate/route'
 import { POST as testIssuer } from '@/app/api/v1/invoices/issuer/test/route'
 import { GET as serviceCodes } from '@/app/api/v1/invoices/service-codes/route'
+import { buildOpenApiDocument } from '@/server/api/openapi'
 import { GET as payroll } from '@/app/api/v1/payroll/route'
 import { PUT as declareAnnex } from '@/app/api/v1/payroll/annex/route'
 import { PUT as savePayroll } from '@/app/api/v1/payroll/[month]/route'
@@ -628,6 +629,61 @@ describe('invoices and payroll', () => {
       },
     })
     expect(brl.status).toBe(422)
+  })
+
+  it('criterion 7: lists the invoice client profiles with a 200', async () => {
+    const deps = getContainer().deps
+    await deps.invoices.saveClient({
+      id: 'acme',
+      tenantId: 'local',
+      entityId: 'company',
+      name: 'Acme Inc',
+      taxId: null,
+      country: 'US',
+      address: null,
+    })
+    await deps.invoices.save({
+      id: 'acme-1',
+      tenantId: 'local',
+      entityId: 'company',
+      clientId: 'acme',
+      templateId: null,
+      issuer: 'notaas',
+      externalId: null,
+      number: null,
+      status: 'DRAFT',
+      amount: Money.of(2500, 'USD'),
+      fxRate: null,
+      brlAmountCents: 12500,
+      isExport: true,
+      competence: '2026-10',
+      issueOn: '2026-10-08',
+      description: 'Consulting',
+      serviceCode: '01.01',
+      pdfUrl: null,
+      xmlUrl: null,
+      createdAt: new Date(),
+    })
+    const { GET: listInvoiceClients } =
+      await import('@/app/api/v1/invoices/clients/route')
+    const listed = await call(h(listInvoiceClients), 'GET')
+    expect(listed.status).toBe(200)
+    expect(listed.body.data).toEqual([
+      {
+        client: { name: 'Acme Inc', taxId: null, country: 'US', address: null },
+        description: 'Consulting',
+        serviceCode: '01.01',
+        currency: 'USD',
+        amountCents: 2500,
+        lastIssueOn: '2026-10-08',
+      },
+    ])
+  })
+
+  it('criterion 7: the OpenAPI document has /invoices/clients', () => {
+    expect(Object.keys(buildOpenApiDocument().paths)).toContain(
+      '/invoices/clients',
+    )
   })
 
   it('refuses to edit an invoice that is not a draft', async () => {

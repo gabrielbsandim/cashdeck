@@ -15,6 +15,7 @@ import {
   makeInvoiceReceipt,
   makeIssueInvoice,
   makeIssuerSetup,
+  makeListInvoiceClients,
   makeListInvoices,
   makeTestIssuer,
   makeUploadIssuerCertificate,
@@ -385,6 +386,201 @@ describe('invoices', () => {
     await expect(receipt(TENANT, 'out')).rejects.toThrow(ValidationError)
     await expect(receipt(TENANT, 'pf')).rejects.toThrow(ValidationError)
     await expect(receipt(TENANT, 'nope')).rejects.toThrow(NotFoundError)
+  })
+})
+
+describe('invoice client profiles', () => {
+  const ADDRESS = {
+    street: 'Example Street',
+    number: '10',
+    complement: null,
+    district: 'Downtown',
+    city: 'Springfield',
+    state: 'IL',
+    postalCode: '62701',
+  }
+  const clientOf = (id: string, overrides: Record<string, unknown> = {}) => ({
+    ...client,
+    id,
+    name: `Client ${id}`,
+    ...overrides,
+  })
+
+  it('criterion 1: one profile per client from its newest invoice, newest first', async () => {
+    const deps = fullDeps()
+    await deps.invoices.saveClient(clientOf('a'))
+    await deps.invoices.saveClient(clientOf('b'))
+    await deps.invoices.save(
+      invoice({
+        id: 'a1',
+        clientId: 'a',
+        issueOn: '2026-07-10',
+        description: 'Old work',
+        amount: Money.of(1000, 'USD'),
+      }),
+    )
+    await deps.invoices.save(
+      invoice({
+        id: 'a2',
+        clientId: 'a',
+        issueOn: '2026-09-05',
+        description: 'Latest A',
+        serviceCode: '01.07',
+        amount: Money.of(2500, 'USD'),
+      }),
+    )
+    await deps.invoices.save(
+      invoice({ id: 'b1', clientId: 'b', issueOn: '2026-08-01' }),
+    )
+    await deps.invoices.save(
+      invoice({
+        id: 'b2',
+        clientId: 'b',
+        issueOn: '2026-10-02',
+        description: 'Latest B',
+        serviceCode: '01.02',
+        amount: Money.of(7000),
+      }),
+    )
+    const profiles = await makeListInvoiceClients(deps)(TENANT)
+    expect(profiles).toEqual([
+      {
+        client: { name: 'Client b', taxId: null, country: 'US', address: null },
+        description: 'Latest B',
+        serviceCode: '01.02',
+        currency: 'BRL',
+        amountCents: 7000,
+        lastIssueOn: '2026-10-02',
+      },
+      {
+        client: { name: 'Client a', taxId: null, country: 'US', address: null },
+        description: 'Latest A',
+        serviceCode: '01.07',
+        currency: 'USD',
+        amountCents: 2500,
+        lastIssueOn: '2026-09-05',
+      },
+    ])
+  })
+
+  it('criterion 1 boundary: no invoices means no profiles', async () => {
+    const deps = fullDeps()
+    await deps.invoices.saveClient(clientOf('a'))
+    expect(await makeListInvoiceClients(deps)(TENANT)).toEqual([])
+  })
+
+  it('criterion 2: the same lastIssueOn orders by name ascending', async () => {
+    const deps = fullDeps()
+    await deps.invoices.saveClient(clientOf('z', { name: 'Zeta Ltd' }))
+    await deps.invoices.saveClient(clientOf('m', { name: 'Mu Ltd' }))
+    await deps.invoices.saveClient(clientOf('a', { name: 'Alpha Ltd' }))
+    await deps.invoices.save(invoice({ id: 'z1', clientId: 'z' }))
+    await deps.invoices.save(invoice({ id: 'm1', clientId: 'm' }))
+    await deps.invoices.save(
+      invoice({ id: 'a1', clientId: 'a', issueOn: '2026-08-30' }),
+    )
+    const profiles = await makeListInvoiceClients(deps)(TENANT)
+    expect(profiles.map(p => p.client.name)).toEqual([
+      'Mu Ltd',
+      'Zeta Ltd',
+      'Alpha Ltd',
+    ])
+  })
+
+  it('criterion 3: a foreign client keeps its country, tax id and address, a BR client has none', async () => {
+    const deps = fullDeps()
+    await deps.invoices.saveClient(
+      clientOf('us', {
+        name: 'Acme Inc',
+        taxId: 'US-123',
+        country: 'US',
+        address: ADDRESS,
+      }),
+    )
+    await deps.invoices.saveClient(
+      clientOf('br', { name: 'Beta Ltda', country: 'BR', address: null }),
+    )
+    await deps.invoices.save(
+      invoice({ id: 'i-us', clientId: 'us', issueOn: '2026-10-02' }),
+    )
+    await deps.invoices.save(
+      invoice({ id: 'i-br', clientId: 'br', issueOn: '2026-10-01' }),
+    )
+    const profiles = await makeListInvoiceClients(deps)(TENANT)
+    expect(profiles.map(p => p.client)).toEqual([
+      { name: 'Acme Inc', taxId: 'US-123', country: 'US', address: ADDRESS },
+      { name: 'Beta Ltda', taxId: null, country: 'BR', address: null },
+    ])
+  })
+
+  it('criterion 4: another tenant and the personal entity never appear', async () => {
+    const deps = fullDeps()
+    await deps.invoices.saveClient(clientOf('mine'))
+    await deps.invoices.saveClient(
+      clientOf('theirs', { tenantId: 'other', name: 'Foreign Tenant' }),
+    )
+    await deps.invoices.saveClient(
+      clientOf('personal', { entityId: 'pf', name: 'Personal Client' }),
+    )
+    await deps.invoices.save(invoice({ id: 'i1', clientId: 'mine' }))
+    await deps.invoices.save(
+      invoice({ id: 'i2', clientId: 'theirs', tenantId: 'other' }),
+    )
+    await deps.invoices.save(
+      invoice({ id: 'i3', clientId: 'personal', entityId: 'pf' }),
+    )
+    const profiles = await makeListInvoiceClients(deps)(TENANT)
+    expect(profiles.map(p => p.client.name)).toEqual(['Client mine'])
+  })
+
+  it('criterion 5: drafts and issued count, cancelled invoices are ignored', async () => {
+    const deps = fullDeps()
+    await deps.invoices.saveClient(clientOf('a'))
+    await deps.invoices.saveClient(clientOf('b'))
+    await deps.invoices.saveClient(clientOf('c'))
+    await deps.invoices.save(
+      invoice({
+        id: 'a-issued',
+        clientId: 'a',
+        issueOn: '2026-08-01',
+        description: 'Issued A',
+      }),
+    )
+    await deps.invoices.save(
+      invoice({
+        id: 'a-cancelled',
+        clientId: 'a',
+        status: 'CANCELLED',
+        issueOn: '2026-10-01',
+        description: 'Wrong data',
+      }),
+    )
+    await deps.invoices.save(
+      invoice({
+        id: 'b-draft',
+        clientId: 'b',
+        status: 'DRAFT',
+        issueOn: '2026-09-01',
+        description: 'Draft B',
+      }),
+    )
+    await deps.invoices.save(
+      invoice({ id: 'c-cancelled', clientId: 'c', status: 'CANCELLED' }),
+    )
+    const profiles = await makeListInvoiceClients(deps)(TENANT)
+    expect(profiles.map(p => [p.client.name, p.description])).toEqual([
+      ['Client b', 'Draft B'],
+      ['Client a', 'Issued A'],
+    ])
+  })
+
+  it('criterion 6: an invoice whose client row is missing is skipped', async () => {
+    const deps = fullDeps()
+    await deps.invoices.saveClient(clientOf('a'))
+    await deps.invoices.save(invoice({ id: 'i1', clientId: 'a' }))
+    await deps.invoices.save(invoice({ id: 'i2', clientId: 'gone' }))
+    const profiles = await makeListInvoiceClients(deps)(TENANT)
+    expect(profiles.map(p => p.client.name)).toEqual(['Client a'])
   })
 })
 
