@@ -238,6 +238,12 @@ sent only for a country other than BR and only when typed in full; left blank,
 the server keeps the address stored for a known client. `brlAmountCents` goes only with a foreign currency.
 No tax id is sent. After the 201 the app reloads `GET /api/v1/home/company`.
 
+The form opens with one chip per client already invoiced, read from
+`GET /api/v1/invoices/clients` (`client: { name, country, address }`,
+`description`, `serviceCode`, `currency`, `amountCents`). Tapping one fills
+those fields; the BRL total and the dates are left for this note. A failed read
+shows no chips.
+
 ## Transactions and categories
 
 `GET /api/v1/transactions` takes `entity`, `accountId`, `categoryId`,

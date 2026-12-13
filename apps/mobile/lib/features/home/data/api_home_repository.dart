@@ -92,4 +92,14 @@ final class ApiHomeRepository implements HomeRepository {
         );
         return companyFromJson(await _get('company'));
       });
+
+  @override
+  Future<Result<List<InvoiceClientProfile>>> invoiceClients() =>
+      guardRequest(() async {
+        final response = await _dio.get<Object?>('$invoicesPath/clients');
+        return [
+          for (final json in asJsonMapList(unwrapData(response.data)))
+            invoiceClientProfileFromJson(json),
+        ];
+      });
 }

@@ -581,6 +581,68 @@ void main() {
       ]);
     });
 
+    test('reads the invoiced clients, with and without an address', () async {
+      final dio = _api({
+        'GET /api/v1/invoices/clients': [
+          {
+            'client': {
+              'name': 'Harbor Labs',
+              'taxId': null,
+              'country': 'US',
+              'address': {..._usAddress, 'complement': 'Suite 5'},
+            },
+            'description': 'Software development services',
+            'serviceCode': '1.07',
+            'currency': 'USD',
+            'amountCents': 239900,
+            'lastIssueOn': '2026-11-03',
+          },
+          {
+            'client': {
+              'name': 'Pomar Digital',
+              'taxId': '11222333000181',
+              'country': 'BR',
+              'address': null,
+            },
+            'description': 'Desenvolvimento de software',
+            'serviceCode': '1.07',
+            'currency': 'BRL',
+            'amountCents': 800000,
+            'lastIssueOn': '2026-10-01',
+          },
+        ],
+      });
+
+      final profiles = _ok(await ApiHomeRepository(dio).invoiceClients());
+
+      expect(profiles, const [
+        InvoiceClientProfile(
+          customer: 'Harbor Labs',
+          country: 'US',
+          address: ClientAddress(
+            street: 'Market Street',
+            number: '100',
+            complement: 'Suite 5',
+            district: 'Financial District',
+            city: 'San Francisco',
+            state: 'CA',
+            postalCode: '94105',
+          ),
+          description: 'Software development services',
+          serviceCode: '1.07',
+          amount: Money(239900, currency: 'USD'),
+        ),
+        InvoiceClientProfile(
+          customer: 'Pomar Digital',
+          country: 'BR',
+          description: 'Desenvolvimento de software',
+          serviceCode: '1.07',
+          amount: Money(800000),
+        ),
+      ]);
+      expect(_calls(dio), ['GET /api/v1/invoices/clients']);
+    });
+
     test('a refused new draft answers the server message and stops', () async {
       final dio = _api({
         'POST /api/v1/invoices': const StubResponse(422, {

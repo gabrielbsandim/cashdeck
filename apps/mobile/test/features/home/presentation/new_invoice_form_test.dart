@@ -61,9 +61,39 @@ Future<void> _pickCurrency(WidgetTester tester, String code) async {
 
 final class _MockIssuerRepository extends Mock implements IssuerRepository;
 
+const _harbor = InvoiceClientProfile(
+  customer: 'Harbor Labs',
+  country: 'US',
+  address: ClientAddress(
+    street: 'Market Street',
+    number: '100',
+    district: 'Financial District',
+    city: 'San Francisco',
+    state: 'CA',
+    postalCode: '94105',
+  ),
+  description: 'Software development services',
+  serviceCode: '1.03',
+  amount: Money(239900, currency: 'USD'),
+);
+
+const _pomar = InvoiceClientProfile(
+  customer: 'Pomar Digital',
+  country: 'BR',
+  description: 'Desenvolvimento de software',
+  serviceCode: '1.05',
+  amount: Money(800000),
+);
+
+Future<void> _pickProfile(WidgetTester tester, String customer) async {
+  await tester.tap(find.byKey(NewInvoiceForm.profileKey(customer)));
+  await settle(tester);
+}
+
 Future<MockHomeRepository> _open(
   WidgetTester tester, {
   IssuerRepository? issuer,
+  Result<List<InvoiceClientProfile>> profiles = const Ok([]),
 }) async {
   registerFallbackValue(
     const NewInvoiceDraft(
@@ -79,6 +109,7 @@ Future<MockHomeRepository> _open(
   final home = MockHomeRepository();
   when(home.company).thenAnswer((_) async => Ok(_company));
   when(() => home.createDraft(any())).thenAnswer((_) async => Ok(_company));
+  when(home.invoiceClients).thenAnswer((_) async => profiles);
   await pumpRoute(
     tester,
     AppRoutes.home,
@@ -399,5 +430,134 @@ void main() {
     expect(find.byType(NewInvoiceForm), findsOneWidget);
     expect(find.text(l10n.newInvoiceSavedToast), findsNothing);
     verify(() => home.createDraft(any())).called(1);
+  });
+
+  testWidgets('no invoiced client shows no profile', (tester) async {
+    await _open(tester);
+    expect(find.text(l10n.newInvoiceProfiles), findsNothing);
+  });
+
+  testWidgets('an unread client list leaves the form to be typed', (
+    tester,
+  ) async {
+    await _open(tester, profiles: const Err(NetworkFailure()));
+    expect(find.text(l10n.newInvoiceProfiles), findsNothing);
+    expect(find.byKey(NewInvoiceForm.customerKey), findsOneWidget);
+  });
+
+  testWidgets(
+    'a past export client fills the form, the BRL total stays empty',
+    (tester) async {
+      final home = await _open(tester, profiles: const Ok([_harbor, _pomar]));
+      expect(find.text(l10n.newInvoiceProfiles), findsOneWidget);
+      expect(
+        find.byKey(NewInvoiceForm.profileKey('Pomar Digital')),
+        findsOneWidget,
+      );
+
+      await _pickProfile(tester, 'Harbor Labs');
+
+      expect(_text(tester, NewInvoiceForm.customerKey), 'Harbor Labs');
+      expect(_text(tester, NewInvoiceForm.countryKey), 'US');
+      expect(
+        _text(tester, NewInvoiceForm.addressKey('street')),
+        'Market Street',
+      );
+      expect(_text(tester, NewInvoiceForm.addressKey('complement')), '');
+      expect(_text(tester, NewInvoiceForm.serviceCodeKey), '1.03');
+      expect(
+        _text(tester, NewInvoiceForm.amountKey),
+        MoneyFormat.digits(const Money(239900)),
+      );
+      expect(
+        _text(tester, NewInvoiceForm.brlTotalKey),
+        MoneyFormat.digits(const Money(0)),
+      );
+
+      await _type(tester, NewInvoiceForm.brlTotalKey, '1205815');
+      await _save(tester);
+
+      final sent =
+          verify(() => home.createDraft(captureAny())).captured.single
+              as NewInvoiceDraft;
+      expect(
+        sent,
+        NewInvoiceDraft(
+          customer: 'Harbor Labs',
+          country: 'US',
+          address: _harbor.address,
+          description: 'Software development services',
+          serviceCode: '1.03',
+          amount: const Money(239900, currency: 'USD'),
+          brlTotal: const Money(1205815),
+          competence: const YearMonth(2026, 10),
+          issueOn: const CalendarDate(2026, 10, 8),
+        ),
+      );
+      await waitForToast(tester);
+    },
+  );
+
+  testWidgets('a BR client after an export clears the export fields', (
+    tester,
+  ) async {
+    final home = await _open(tester, profiles: const Ok([_harbor, _pomar]));
+    await _pickProfile(tester, 'Harbor Labs');
+    await _type(tester, NewInvoiceForm.brlTotalKey, '1205815');
+
+    await _pickProfile(tester, 'Pomar Digital');
+
+    expect(find.byKey(NewInvoiceForm.addressKey('street')), findsNothing);
+    expect(find.byKey(NewInvoiceForm.brlTotalKey), findsNothing);
+    expect(
+      _text(tester, NewInvoiceForm.amountKey),
+      MoneyFormat.digits(const Money(800000)),
+    );
+
+    await _pickProfile(tester, 'Harbor Labs');
+    expect(
+      _text(tester, NewInvoiceForm.brlTotalKey),
+      MoneyFormat.digits(const Money(0)),
+    );
+    await _pickProfile(tester, 'Pomar Digital');
+    await _save(tester);
+
+    final sent =
+        verify(() => home.createDraft(captureAny())).captured.single
+            as NewInvoiceDraft;
+    expect(
+      sent,
+      const NewInvoiceDraft(
+        customer: 'Pomar Digital',
+        country: 'BR',
+        description: 'Desenvolvimento de software',
+        serviceCode: '1.05',
+        amount: Money(800000),
+        competence: YearMonth(2026, 10),
+        issueOn: CalendarDate(2026, 10, 8),
+      ),
+    );
+    await waitForToast(tester);
+  });
+
+  testWidgets('picking a client again drops the BRL total typed for it', (
+    tester,
+  ) async {
+    final home = await _open(tester, profiles: const Ok([_harbor]));
+    await _pickProfile(tester, 'Harbor Labs');
+    await _type(tester, NewInvoiceForm.brlTotalKey, '1205815');
+
+    await _pickProfile(tester, 'Harbor Labs');
+
+    expect(
+      _text(tester, NewInvoiceForm.brlTotalKey),
+      MoneyFormat.digits(const Money(0)),
+    );
+    await _save(tester);
+    final sent =
+        verify(() => home.createDraft(captureAny())).captured.single
+            as NewInvoiceDraft;
+    expect(sent.brlTotal, isNull);
+    await waitForToast(tester);
   });
 }

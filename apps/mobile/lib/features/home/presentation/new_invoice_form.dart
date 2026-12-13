@@ -9,10 +9,12 @@ import 'package:cashdeck/core/time/calendar_date.dart';
 import 'package:cashdeck/core/time/year_month.dart';
 import 'package:cashdeck/core/widgets/buttons/cd_button.dart';
 import 'package:cashdeck/core/widgets/inputs/cd_currency_input.dart';
+import 'package:cashdeck/core/widgets/inputs/cd_filter_chip.dart';
 import 'package:cashdeck/core/widgets/inputs/cd_segmented.dart';
 import 'package:cashdeck/core/widgets/inputs/cd_text_field.dart';
 import 'package:cashdeck/core/widgets/states/cd_skeleton.dart';
 import 'package:cashdeck/features/home/domain/new_invoice_draft.dart';
+import 'package:cashdeck/features/home/home_providers.dart';
 import 'package:cashdeck/features/home/presentation/home_controller.dart';
 import 'package:cashdeck/features/invoices/invoices_providers.dart';
 import 'package:cashdeck/l10n/generated/app_localizations.dart';
@@ -43,6 +45,16 @@ final FutureProvider<String> issuerServiceCodeProvider =
       };
     });
 
+/// Without them the form is typed from scratch, so a failed read shows none.
+final FutureProvider<List<InvoiceClientProfile>> invoiceClientsProvider =
+    FutureProvider.autoDispose<List<InvoiceClientProfile>>((ref) async {
+      final result = await ref.watch(homeRepositoryProvider).invoiceClients();
+      return switch (result) {
+        Ok(:final value) => value,
+        Err() => const [],
+      };
+    });
+
 const _currencies = ['BRL', 'USD', 'EUR'];
 
 const _addressFields = [
@@ -69,6 +81,8 @@ String _addressLabel(AppLocalizations l10n, String field) => switch (field) {
 class NewInvoiceForm extends ConsumerWidget {
   const new({super.key});
 
+  static Key profileKey(String customer) =>
+      Key('new-invoice-profile-$customer');
   static const customerKey = Key('new-invoice-customer');
   static const countryKey = Key('new-invoice-country');
   static Key addressKey(String field) => Key('new-invoice-address-$field');
@@ -116,6 +130,8 @@ class _NewInvoiceBodyState extends ConsumerState<_NewInvoiceBody> {
   late CalendarDate _issueOn = _today;
   String _currency = Money.brl;
   var _amountCents = 0;
+  var _amountField = 0;
+  InvoiceClientProfile? _profile;
   Money? _brlTotal;
   var _brlField = 0;
   var _saving = false;
@@ -169,6 +185,36 @@ class _NewInvoiceBodyState extends ConsumerState<_NewInvoiceBody> {
     setState(() {
       _currency = currency;
       if (_isForeign) return;
+      _brlTotal = null;
+      _brlField++;
+    });
+  }
+
+  // A profile's amount is a new amount, so the BRL total typed for the old one
+  // goes too; the dates stay those of this note.
+  void _applyProfile(InvoiceClientProfile profile) {
+    final address = profile.address;
+    final typed = {
+      'street': ?address?.street,
+      'number': ?address?.number,
+      'complement': ?address?.complement,
+      'district': ?address?.district,
+      'city': ?address?.city,
+      'state': ?address?.state,
+      'postalCode': ?address?.postalCode,
+    };
+    setState(() {
+      _profile = profile;
+      _customer.text = profile.customer;
+      _country.text = profile.country;
+      for (final field in _addressFields) {
+        _address[field]!.text = typed[field] ?? '';
+      }
+      _description.text = profile.description;
+      _serviceCode.text = profile.serviceCode;
+      _currency = profile.amount.currency;
+      _amountCents = profile.amount.cents;
+      _amountField++;
       _brlTotal = null;
       _brlField++;
     });
@@ -231,10 +277,27 @@ class _NewInvoiceBodyState extends ConsumerState<_NewInvoiceBody> {
     const gap = SizedBox(height: AppSpacing.md);
     final competence =
         '${_competence.month.toString().padLeft(2, '0')}/${_competence.year}';
+    final profiles = ref.watch(invoiceClientsProvider).value ?? const [];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (profiles.isNotEmpty) ...[
+          Text(l10n.newInvoiceProfiles, style: AppTextStyles.labelMd),
+          Wrap(
+            spacing: AppSpacing.sm,
+            children: [
+              for (final profile in profiles)
+                CdFilterChip(
+                  key: NewInvoiceForm.profileKey(profile.customer),
+                  label: profile.customer,
+                  selected: profile == _profile,
+                  onTap: () => _applyProfile(profile),
+                ),
+            ],
+          ),
+          gap,
+        ],
         CdTextField(
           key: NewInvoiceForm.customerKey,
           controller: _customer,
@@ -282,12 +345,15 @@ class _NewInvoiceBodyState extends ConsumerState<_NewInvoiceBody> {
           onChanged: _changeCurrency,
         ),
         gap,
-        CdCurrencyInput(
-          key: NewInvoiceForm.amountKey,
-          label: l10n.draftAmount,
-          large: false,
-          initial: Money(_amountCents, currency: _currency),
-          onChanged: (value) => setState(() => _amountCents = value.cents),
+        KeyedSubtree(
+          key: ValueKey('amount-$_amountField'),
+          child: CdCurrencyInput(
+            key: NewInvoiceForm.amountKey,
+            label: l10n.draftAmount,
+            large: false,
+            initial: Money(_amountCents, currency: _currency),
+            onChanged: (value) => setState(() => _amountCents = value.cents),
+          ),
         ),
         if (_isForeign) ...[
           gap,

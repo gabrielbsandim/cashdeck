@@ -141,3 +141,33 @@ final class NewInvoiceDraft extends Equatable {
     issueOn,
   ];
 }
+
+/// A client already invoiced, with what its latest invoice carried, to start
+/// a new one from.
+final class InvoiceClientProfile extends Equatable {
+  const new({
+    required this.customer,
+    required this.country,
+    required this.description,
+    required this.serviceCode,
+    required this.amount,
+    this.address,
+  });
+
+  final String customer;
+  final String country;
+  final ClientAddress? address;
+  final String description;
+  final String serviceCode;
+  final Money amount;
+
+  @override
+  List<Object?> get props => [
+    customer,
+    country,
+    address,
+    description,
+    serviceCode,
+    amount,
+  ];
+}
