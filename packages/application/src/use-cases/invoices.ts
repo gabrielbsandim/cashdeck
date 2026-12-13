@@ -7,6 +7,7 @@ import {
 import { type z } from 'zod'
 import { money } from '@/dtos/common'
 import {
+  type InvoiceClientProfileView,
   type InvoiceView,
   type issuerCertificateSchema,
   type IssuerSetupView,
@@ -15,7 +16,11 @@ import {
 } from '@/dtos/invoices'
 import { ConflictError, ProviderError } from '@/errors/errors'
 import { type IssuerFiscalProfile } from '@/ports/providers'
-import { type Invoice, type InvoiceClient } from '@/ports/records'
+import {
+  type Invoice,
+  type InvoiceClient,
+  type InvoiceStatus,
+} from '@/ports/records'
 import { type Page } from '@/ports/repositories'
 import { emitAlert, invoiceAlert } from '@/use-cases/alert-events'
 import { credentialName, putCredential } from '@/use-cases/credentials'
@@ -269,6 +274,64 @@ export function makeListInvoices(deps: Pick<Deps, 'entities' | 'invoices'>) {
       items: await views(tenantId, page.items),
       nextCursor: page.nextCursor,
     }
+  }
+}
+
+// A cancelled or rejected note may carry the data that was wrong, so it never prefills.
+const PROFILE_SKIPPED: ReadonlySet<InvoiceStatus> = new Set([
+  'CANCELLED',
+  'REJECTED',
+])
+
+function latestPerClient(invoices: readonly Invoice[]): Invoice[] {
+  const latest = new Map<string, Invoice>()
+  for (const invoice of invoices) {
+    if (PROFILE_SKIPPED.has(invoice.status)) continue
+    const kept = latest.get(invoice.clientId)
+    if (kept && kept.issueOn >= invoice.issueOn) continue
+    latest.set(invoice.clientId, invoice)
+  }
+  return [...latest.values()]
+}
+
+function profileOf(
+  invoice: Invoice,
+  client: InvoiceClient,
+): InvoiceClientProfileView {
+  return {
+    client: {
+      name: client.name,
+      taxId: client.taxId,
+      country: client.country,
+      address: client.address,
+    },
+    description: invoice.description,
+    serviceCode: invoice.serviceCode,
+    currency: invoice.amount.currency,
+    amountCents: invoice.amount.cents,
+    lastIssueOn: invoice.issueOn,
+  }
+}
+
+export function makeListInvoiceClients(
+  deps: Pick<Deps, 'entities' | 'invoices'>,
+) {
+  return async function listInvoiceClients(
+    tenantId: string,
+  ): Promise<InvoiceClientProfileView[]> {
+    const entity = await company(deps, tenantId)
+    const invoices = await deps.invoices.all(tenantId, { entityId: entity.id })
+    const profiles: InvoiceClientProfileView[] = []
+    for (const invoice of latestPerClient(invoices)) {
+      const client = await deps.invoices.findClient(tenantId, invoice.clientId)
+      if (!client) continue
+      profiles.push(profileOf(invoice, client))
+    }
+    return profiles.sort(
+      (a, b) =>
+        b.lastIssueOn.localeCompare(a.lastIssueOn) ||
+        a.client.name.localeCompare(b.client.name),
+    )
   }
 }
 

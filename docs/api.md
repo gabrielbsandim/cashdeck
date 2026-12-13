@@ -1103,6 +1103,10 @@ as an authorized redirect URI of the Google OAuth client.
 - `POST /invoices/issuer/test`: `{ protocol: string, elapsedMs: int }`, or 502
   `PROVIDER_ERROR` with the issuer's message.
 - `GET /invoices?status=&month=&cursor=&limit=`: `[{ id, client: string, amount: Money, status: "DRAFT"|"PROCESSING"|"ISSUED"|"REJECTED"|"CANCELLED", number: string | null, competence: month, issueOn: date, recurring: bool, isExport: bool, pdfUrl: string | null }]`.
+- `GET /invoices/clients`: `[{ client: { name, taxId: string | null, country, address: ClientAddress | null }, description, serviceCode, currency, amountCents: int, lastIssueOn: date }]`.
+  One profile per company client, from its newest invoice that is not
+  cancelled or rejected, newest first and then by name. The app prefills a new
+  invoice from it.
 - `POST /invoices`: body
   `{ client: { name, taxId?, country?, address? }, description, serviceCode, amountCents, currency, brlAmountCents?: int > 0, competence: month, issueOn: date }`.
   Creates a one-off `DRAFT` with no template (`recurring: false`), approved
