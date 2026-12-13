@@ -191,3 +191,21 @@ export const invoiceTemplateViewSchema = z.object({
 })
 
 export type InvoiceTemplateView = z.infer<typeof invoiceTemplateViewSchema>
+
+export const invoiceClientProfileViewSchema = z.object({
+  client: z.object({
+    name: z.string(),
+    taxId: z.string().nullable(),
+    country: z.string(),
+    address: clientAddressViewSchema.nullable(),
+  }),
+  description: z.string(),
+  serviceCode: z.string(),
+  currency: z.string(),
+  amountCents: z.int(),
+  lastIssueOn: isoDate,
+})
+
+export type InvoiceClientProfileView = z.infer<
+  typeof invoiceClientProfileViewSchema
+>

@@ -61,6 +61,7 @@ import {
   generateExportSchema,
   importStatementSchema,
   invoiceDetailViewSchema,
+  invoiceClientProfileViewSchema,
   invoiceTemplateViewSchema,
   invoiceViewSchema,
   issuerCertificateSchema,
@@ -983,6 +984,13 @@ const OPERATIONS: Operation[] = [
     query: listInvoicesQuerySchema,
     response: invoiceViewSchema,
     page: true,
+  },
+  {
+    method: 'get',
+    path: '/invoices/clients',
+    id: 'listInvoiceClients',
+    summary: 'Clients already invoiced, each with its latest invoice',
+    response: z.array(invoiceClientProfileViewSchema),
   },
   {
     method: 'get',

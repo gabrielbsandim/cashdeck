@@ -1529,6 +1529,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invoices/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Clients already invoiced, each with its latest invoice */
+        get: operations["listInvoiceClients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invoices/issuer": {
         parameters: {
             query?: never;
@@ -9220,6 +9237,57 @@ export interface operations {
                             serviceCode: string;
                             brlAmountCents: number | null;
                         };
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    listInvoiceClients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Clients already invoiced, each with its latest invoice */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            client: {
+                                name: string;
+                                taxId: string | null;
+                                country: string;
+                                address: {
+                                    street: string;
+                                    number: string;
+                                    complement: string | null;
+                                    district: string;
+                                    city: string;
+                                    state: string;
+                                    postalCode: string;
+                                } | null;
+                            };
+                            description: string;
+                            serviceCode: string;
+                            currency: string;
+                            amountCents: number;
+                            lastIssueOn: string;
+                        }[];
                     };
                 };
             };
