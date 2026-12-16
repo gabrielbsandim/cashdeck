@@ -235,10 +235,10 @@ describe('RailAccountRouter', () => {
 
   it('sends Asaas items to the statement and the rest to the banks', async () => {
     const calls: string[] = []
-    const router = new RailAccountRouter(
-      recorder('banks', calls),
-      recorder('asaas', calls),
-    )
+    const router = new RailAccountRouter(recorder('banks', calls), {
+      asaas: recorder('asaas', calls),
+      inter: recorder('inter', calls),
+    })
     const bank = { provider: 'pluggy', itemId: 'item-1' }
     for (const connection of [bank, link]) {
       await router.getItem(connection.itemId)

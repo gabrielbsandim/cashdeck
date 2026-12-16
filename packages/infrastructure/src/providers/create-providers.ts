@@ -36,6 +36,7 @@ import {
   AsaasStatementProvider,
   RailAccountRouter,
 } from '@/openfinance/asaas-statement-provider'
+import { InterStatementProvider } from '@/openfinance/inter-statement-provider'
 import { PierreProvider } from '@/openfinance/pierre-provider'
 import { OpenFinanceLogins } from '@/openfinance/open-finance-logins'
 import { PluggyProvider } from '@/openfinance/pluggy-provider'
@@ -137,7 +138,10 @@ export function createProviders(input: CreateProvidersInput): Providers {
           login => new PluggyProvider({ credentials, transport, login }),
         ),
       ),
-      new AsaasStatementProvider({ credentials, transport }),
+      {
+        asaas: new AsaasStatementProvider({ credentials, transport }),
+        inter: new InterStatementProvider({ credentials, clients }),
+      },
     ),
     preview: new PierreProvider({ credentials, transport }),
     marketData: new PublicMarketData({ transport }),

@@ -1,12 +1,13 @@
 import {
   entityOfRailItem,
-  isRailAccountItem,
   NotFoundError,
   type OpenFinanceConnection,
   type OpenFinanceProvider,
   type ProviderAccount,
   type ProviderItem,
   type ProviderTransaction,
+  type RailAccountProvider,
+  railProviderOf,
 } from '@cashdeck/application'
 import { type Credentials } from '@/credentials/credential-resolver'
 import {
@@ -49,7 +50,7 @@ export class AsaasStatementProvider implements OpenFinanceProvider {
   constructor(private readonly deps: AsaasStatementProviderDeps) {}
 
   async getItem(itemId: string): Promise<ProviderItem> {
-    if (!isRailAccountItem(itemId)) {
+    if (railProviderOf(itemId) !== 'asaas') {
       throw new NotFoundError('Item')
     }
     return {
@@ -179,11 +180,11 @@ function toTransaction(
   ]
 }
 
-// Asaas items go to the Asaas statement, every other one to the bank feed.
+// A rail item goes to its rail's statement, every other one to the bank feed.
 export class RailAccountRouter implements OpenFinanceProvider {
   constructor(
     private readonly banks: OpenFinanceProvider,
-    private readonly asaas: OpenFinanceProvider,
+    private readonly rails: Record<RailAccountProvider, OpenFinanceProvider>,
   ) {}
 
   getItem(itemId: string) {
@@ -232,6 +233,7 @@ export class RailAccountRouter implements OpenFinanceProvider {
   }
 
   private route(itemId: string) {
-    return isRailAccountItem(itemId) ? this.asaas : this.banks
+    const rail = railProviderOf(itemId)
+    return rail ? this.rails[rail] : this.banks
   }
 }

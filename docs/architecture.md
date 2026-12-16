@@ -59,7 +59,7 @@ The ports live in `packages/application/src/ports`. The main ones:
 | Port                                | Adapters in `packages/infrastructure`                                   |
 | ----------------------------------- | ----------------------------------------------------------------------- |
 | Repositories (accounts, bills, ...) | Prisma on Postgres; in-memory fakes                                     |
-| `OpenFinanceProvider`               | `PluggyProvider` (one or two Pluggy accounts)                           |
+| `OpenFinanceProvider`               | `PluggyProvider`; `AsaasStatementProvider`, `InterStatementProvider`    |
 | `PreviewProvider`                   | `PierreProvider`, an intraday feed between Pluggy collections           |
 | `PaymentRail`                       | `AsaasRail`, `InterEmpresasRail`, `C6EmpresasRail`, the assisted step   |
 | `ReserveFunder`                     | `ManualTopUpFunder` (the Asaas balance is topped up by hand)            |

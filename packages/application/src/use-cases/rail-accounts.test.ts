@@ -13,7 +13,7 @@ import {
   railAccountItemId,
 } from '@/use-cases/rail-accounts'
 
-const ITEM = railAccountItemId('pf')
+const ITEM = railAccountItemId('asaas', 'pf')
 
 const remote = (overrides: Partial<ProviderAccount> = {}): ProviderAccount => ({
   externalId: ITEM,
@@ -121,7 +121,7 @@ describe('rail accounts', () => {
   })
 
   it('skips entities that do not pay through the rail', async () => {
-    const { deps, railAccounts } = setup([remote()], ['INTER_EMPRESAS'])
+    const { deps, railAccounts } = setup([remote()], [])
     expect(await railAccounts.sync(TENANT)).toEqual({
       accounts: 0,
       transactions: 0,

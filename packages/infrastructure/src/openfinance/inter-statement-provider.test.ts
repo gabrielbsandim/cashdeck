@@ -361,6 +361,31 @@ describe('InterStatementProvider', () => {
   })
 })
 
+describe('InterStatementProvider timeout', () => {
+  it('gives up on a call that never answers and names what it lost', async () => {
+    const hanging = new InterStatementProvider({
+      credentials: credentials(env),
+      clients: new BankClients(
+        () => async request =>
+          request.url === TOKEN
+            ? {
+                status: 200,
+                headers: {},
+                text: JSON.stringify({ access_token: 'tok', expires_in: 3600 }),
+              }
+            : new Promise(() => undefined),
+      ),
+      timeoutMs: 5,
+    })
+    await expect(
+      hanging.listTransactions(link, ITEM, {
+        from: '2026-11-01',
+        to: '2026-11-30',
+      }),
+    ).rejects.toThrow('statement 2026-11-01 to 2026-11-30, page 0 timed out')
+  })
+})
+
 describe('AsaasStatementProvider with Inter items', () => {
   it('rejects an inter item', async () => {
     const asaas = new AsaasStatementProvider({
