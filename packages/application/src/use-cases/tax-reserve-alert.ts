@@ -9,6 +9,7 @@ import {
   taxReserveShortfall,
 } from '@cashdeck/domain'
 import { formatDay, formatMoney } from '@/use-cases/alert-events'
+import { type AutoDebitCheck } from '@/use-cases/auto-debit'
 import { type Deps } from '@/use-cases/deps'
 import { proLaboreGuide } from '@/use-cases/payroll'
 import { dasFor } from '@/use-cases/revenue'
@@ -62,6 +63,7 @@ export function makeTaxReserveAlert(deps: TaxReserveDeps) {
     tenantId: string,
     entityId: string,
     month: string,
+    isAutoDebit: AutoDebitCheck,
   ): Promise<{ bill: Bill; guide: RegisteredGuide }[]> {
     const pages = await Promise.all(
       GUIDE_STATUSES.map(status =>
@@ -75,7 +77,8 @@ export function makeTaxReserveAlert(deps: TaxReserveDeps) {
       if (!kind || monthOf(bill.dueDate) !== month) {
         return []
       }
-      const paid = !DRAWING.includes(bill.status)
+      // An auto-debit guide is the bank's to pay, as LOW_BALANCE treats it.
+      const paid = !DRAWING.includes(bill.status) || isAutoDebit(bill)
       return [{ bill, guide: { guide: kind, amount: bill.amount, paid } }]
     })
   }
@@ -85,6 +88,7 @@ export function makeTaxReserveAlert(deps: TaxReserveDeps) {
     tenantId: string,
     day: LocalDate,
     bills: readonly Bill[],
+    isAutoDebit: AutoDebitCheck,
   ): Promise<boolean> {
     const month = monthOf(day)
     const competence = addMonths(month, -1)
@@ -92,7 +96,7 @@ export function makeTaxReserveAlert(deps: TaxReserveDeps) {
     if (!entity) {
       return false
     }
-    const guides = await monthGuides(tenantId, entity.id, month)
+    const guides = await monthGuides(tenantId, entity.id, month, isAutoDebit)
     const due = latest(
       guides.filter(item => !item.guide.paid).map(item => item.bill.dueDate),
       dasDueDate(competence),
