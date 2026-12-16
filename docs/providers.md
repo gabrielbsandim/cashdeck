@@ -216,7 +216,8 @@ The Inter Empresas account is read the same way as the Asaas one:
 the rail is enabled, which today is PJ only. Without Inter credentials the
 entity is skipped quietly. The account starts as the reserve unless the entity
 already has one, so `LOW_BALANCE` checks the PJ bills of tomorrow's ladder run
-against the Inter balance. The home sync time leaves it out, as it does the Asaas one.
+against the Inter balance, and `TAX_RESERVE_SHORT` checks it against the month's
+tax guides. The home sync time leaves it out, as it does the Asaas one.
 
 - `listAccounts`: `GET /banking/v2/saldo`; the balance is `disponivel`.
 - `listTransactions`: `GET /banking/v2/extrato/completo` with `dataInicio`,

@@ -127,3 +127,20 @@ describe('taxReserveShortfall', () => {
     ).toEqual({ needed: 175_000, shortfall: 74_999 })
   })
 })
+
+describe('taxReserveShortfall with a guide of unknown amount', () => {
+  const unknownDas: TaxEstimate = { guide: 'DAS', amount: null }
+
+  it('lets the largest registered guide stand for the unknown estimate', () => {
+    expect(
+      run({ estimates: [unknownDas, inss(55_000)], taxBills: [116_991] }),
+    ).toEqual({ needed: 171_991, shortfall: 171_991 })
+  })
+
+  it('adds nothing for an unknown estimate no guide stands for', () => {
+    expect(run({ estimates: [unknownDas, inss(55_000)] })).toEqual({
+      needed: 55_000,
+      shortfall: 55_000,
+    })
+  })
+})

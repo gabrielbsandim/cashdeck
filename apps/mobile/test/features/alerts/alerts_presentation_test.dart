@@ -233,6 +233,35 @@ void main() {
     for (final MapEntry(key: kind, value: (data, text)) in cases.entries) {
       expect(textOf(kind, data), text, reason: kind.name);
     }
+    const reserve = {
+      'shortfallCents': '50000',
+      'shortfall': r'R$ 500,00',
+      'dueDate': '20/12',
+      'month': '11/2026',
+    };
+    expect(textOf(AlertKind.taxReserveShort, reserve), (
+      title: 'Reserve short for taxes',
+      body: r'R$ 500,00 short in the company reserve for the guides and bills due by 20/12.',
+    ));
+    expect(
+      textOf(AlertKind.taxReserveShort, {
+        ...reserve,
+        'shortfallCents': '0',
+        'revenueMissing': '2026-11',
+      }),
+      (
+        title: 'Monthly revenue missing',
+        body: 'Enter the revenue of 11/2026 to estimate the DAS.',
+      ),
+    );
+    expect(
+      textOf(AlertKind.taxReserveShort, {
+        ...reserve,
+        'revenueMissing': '2026-11',
+      }).body,
+      'Enter the revenue of 11/2026 to estimate the DAS. '
+      r'R$ 500,00 short in the company reserve for the guides and bills due by 20/12.',
+    );
     expect(
       textOf(AlertKind.paymentAssisted, {...bill, 'method': 'BARCODE'}).body,
       '$due: use the barcode in your bank app.',

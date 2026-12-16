@@ -1,6 +1,7 @@
 import {
   annexFor,
   effectiveRate,
+  estimateDas,
   issRate,
   Money,
   type SimplesAnnex,
@@ -89,6 +90,37 @@ export async function issQuote(
     annex,
     ratePercent: rate === null ? null : percentOf(rate),
     annexKnown: known,
+  }
+}
+
+// The DAS of one competence, known only once its revenue is in the app,
+// issued here or entered by hand.
+export async function dasFor(
+  deps: Pick<Deps, 'invoices' | 'documents'>,
+  tenantId: string,
+  entityId: string,
+  competence: string,
+): Promise<{ amount: Money; known: boolean }> {
+  const [quote, months] = await Promise.all([
+    issQuote(deps, tenantId, entityId, competence),
+    revenueMonths(deps, tenantId, entityId, {
+      from: competence,
+      to: competence,
+    }),
+  ])
+  const domestic = sum(months.map(month => month.domestic))
+  const exports = sum(months.map(month => month.exports))
+  const { annex, domesticRbt12, exportRbt12 } = quote
+  return {
+    amount: estimateDas({
+      annex,
+      domesticRbt12,
+      exportRbt12,
+      domestic,
+      exports,
+    }),
+    known:
+      months.some(month => month.entered) || !domestic.add(exports).isZero(),
   }
 }
 
