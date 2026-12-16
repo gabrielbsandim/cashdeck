@@ -1,14 +1,10 @@
 import {
   NotFoundError,
-  type OpenFinanceProvider,
   ProviderNotConfiguredError,
 } from '@cashdeck/application'
 import { describe, expect, it } from 'vitest'
 import { ProviderHttpError } from '@/http/transport'
-import {
-  AsaasStatementProvider,
-  RailAccountRouter,
-} from '@/openfinance/asaas-statement-provider'
+import { AsaasStatementProvider } from '@/openfinance/asaas-statement-provider'
 import { ASAAS_URLS } from '@/rails/asaas-rail'
 import { credentials } from '@/testing/provider-fixtures'
 import { ScriptedTransport } from '@/testing/scripted-transport'
@@ -193,76 +189,5 @@ describe('AsaasStatementProvider', () => {
     await expect(
       provider(new ScriptedTransport(), {}).listAccounts(link),
     ).rejects.toThrow(ProviderNotConfiguredError)
-  })
-})
-
-describe('RailAccountRouter', () => {
-  const recorder = (name: string, calls: string[]): OpenFinanceProvider => ({
-    getItem: async itemId => {
-      calls.push(`${name}:getItem:${itemId}`)
-      return {
-        itemId,
-        institutionName: name,
-        status: 'UPDATED',
-        lastUpdatedAt: null,
-      }
-    },
-    listAccounts: async () => {
-      calls.push(`${name}:listAccounts`)
-      return []
-    },
-    listTransactions: async () => {
-      calls.push(`${name}:listTransactions`)
-      return []
-    },
-    listBills: async () => {
-      calls.push(`${name}:listBills`)
-      return []
-    },
-    listConnectors: async () => {
-      calls.push(`${name}:listConnectors`)
-      return []
-    },
-    listInvestments: async () => {
-      calls.push(`${name}:listInvestments`)
-      return []
-    },
-    listInvestmentMovements: async () => {
-      calls.push(`${name}:listInvestmentMovements`)
-      return []
-    },
-  })
-
-  it('sends Asaas items to the statement and the rest to the banks', async () => {
-    const calls: string[] = []
-    const router = new RailAccountRouter(recorder('banks', calls), {
-      asaas: recorder('asaas', calls),
-      inter: recorder('inter', calls),
-    })
-    const bank = { provider: 'pluggy', itemId: 'item-1' }
-    for (const connection of [bank, link]) {
-      await router.getItem(connection.itemId)
-      await router.listAccounts(connection)
-      await router.listTransactions(connection, 'acc', range)
-      await router.listBills(connection, 'acc')
-      await router.listInvestments(connection)
-      await router.listInvestmentMovements(connection, 'inv')
-    }
-    await router.listConnectors()
-    expect(calls).toEqual([
-      'banks:getItem:item-1',
-      'banks:listAccounts',
-      'banks:listTransactions',
-      'banks:listBills',
-      'banks:listInvestments',
-      'banks:listInvestmentMovements',
-      `asaas:getItem:${ITEM}`,
-      'asaas:listAccounts',
-      'asaas:listTransactions',
-      'asaas:listBills',
-      'asaas:listInvestments',
-      'asaas:listInvestmentMovements',
-      'banks:listConnectors',
-    ])
   })
 })

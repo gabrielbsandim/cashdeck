@@ -183,14 +183,16 @@ monthly average of `GET /home/personal/funding`). The `ReserveFunder` port is
 kept for the check before each personal Asaas payment: `ManualTopUpFunder`
 reads the Asaas balance (`AsaasRail.balanceCents`) and, when it falls short,
 fails the round with a reason that asks for a top-up, so the bills fall to
-assisted with `RESERVE_FUNDING_FAILED`. `LOW_BALANCE` warns the day before.
+assisted with `RESERVE_FUNDING_FAILED`. `LOW_BALANCE` warns the day before,
+for any entity whose reserve account falls short of its bills due tomorrow.
 
 ### Asaas account (`AsaasStatementProvider`, PF)
 
 The Asaas account shows up as a connected checking account, read like a bank
 feed. `RailAccountRouter` sends every item id `asaas:<entityId>` to
-`AsaasStatementProvider` and the rest to Pluggy, so the account syncs with the
-Open Finance code: balance, statement, bill settlement and categorization.
+`AsaasStatementProvider`, `inter:<entityId>` to `InterStatementProvider`
+(below) and the rest to Pluggy, so the account syncs with the Open Finance
+code: balance, statement, bill settlement and categorization.
 
 - An entity gets the account once its routes go through Asaas and the rail is
   enabled. Today that is PF only, since PJ pays through Inter and C6. Without
@@ -211,7 +213,10 @@ The Inter Empresas account is read the same way as the Asaas one:
 `RailAccountRouter` sends every item id `inter:<entityId>` to
 `InterStatementProvider`, with the credentials and the cached client of
 `InterEmpresasRail`. An entity gets it once its routes go through Inter and
-the rail is enabled, which today is PJ only.
+the rail is enabled, which today is PJ only. Without Inter credentials the
+entity is skipped quietly. The account starts as the reserve unless the entity
+already has one, so `LOW_BALANCE` checks the PJ bills due tomorrow against the
+Inter balance. The home sync time leaves it out, as it does the Asaas one.
 
 - `listAccounts`: `GET /banking/v2/saldo`; the balance is `disponivel`.
 - `listTransactions`: `GET /banking/v2/extrato/completo` with `dataInicio`,
