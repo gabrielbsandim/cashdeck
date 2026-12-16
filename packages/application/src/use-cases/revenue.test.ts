@@ -4,7 +4,7 @@ import { fullDeps, invoice } from '@/testing/deps.test-helpers'
 import { TENANT } from '@/testing/scenario.test-helpers'
 import { makeIssueInvoice } from '@/use-cases/invoices'
 import { makePayroll } from '@/use-cases/payroll'
-import { makeRevenue } from '@/use-cases/revenue'
+import { dasFor, makeRevenue } from '@/use-cases/revenue'
 import { addMonths } from '@/use-cases/shared'
 
 const PREVIOUS_YEAR = Array.from({ length: 12 }, (_, i) =>
@@ -152,5 +152,82 @@ describe('revenue', () => {
       2.02,
       null,
     ])
+  })
+})
+
+describe('dasFor', () => {
+  async function declared() {
+    const deps = fullDeps()
+    await makePayroll(deps).declare(TENANT, { annex: 'III' })
+    return deps
+  }
+
+  it('is unknown, and zero, when the competence has no revenue at all', async () => {
+    const deps = await declared()
+    const result = await dasFor(deps, TENANT, 'pj', '2026-11')
+    expect([result.known, result.amount.cents]).toEqual([false, 0])
+  })
+
+  it('ignores cancelled invoices', async () => {
+    const deps = await declared()
+    await deps.invoices.save(
+      invoice({ id: 'gone', competence: '2026-11', status: 'CANCELLED' }),
+    )
+    const result = await dasFor(deps, TENANT, 'pj', '2026-11')
+    expect([result.known, result.amount.cents]).toEqual([false, 0])
+  })
+
+  it('ignores drafts and invoices of another competence', async () => {
+    const deps = await declared()
+    await deps.invoices.save(
+      invoice({ id: 'draft', competence: '2026-11', status: 'DRAFT' }),
+    )
+    await deps.invoices.save(invoice({ id: 'other', competence: '2026-10' }))
+    const result = await dasFor(deps, TENANT, 'pj', '2026-11')
+    expect(result.known).toBe(false)
+  })
+
+  it('prices an issued invoice of the competence', async () => {
+    const deps = await declared()
+    await deps.invoices.save(
+      invoice({
+        id: 'issued',
+        competence: '2026-11',
+        amount: Money.of(2_000_000),
+      }),
+    )
+    const result = await dasFor(deps, TENANT, 'pj', '2026-11')
+    expect([result.known, result.amount.cents]).toEqual([true, 120_000])
+  })
+
+  it('counts a manual revenue entry as known', async () => {
+    const deps = await declared()
+    await makeRevenue(deps).save(TENANT, '2026-11', {
+      domesticCents: 2_000_000,
+      exportCents: 0,
+    })
+    const result = await dasFor(deps, TENANT, 'pj', '2026-11')
+    expect([result.known, result.amount.cents]).toEqual([true, 120_000])
+  })
+
+  it('treats an entry of zero as known revenue of zero', async () => {
+    const deps = await declared()
+    await makeRevenue(deps).save(TENANT, '2026-11', {
+      domesticCents: 0,
+      exportCents: 0,
+    })
+    const result = await dasFor(deps, TENANT, 'pj', '2026-11')
+    expect([result.known, result.amount.cents]).toEqual([true, 0])
+  })
+
+  it('rounds once over the month total, not per invoice', async () => {
+    const deps = await declared()
+    for (const id of ['a', 'b', 'c']) {
+      await deps.invoices.save(
+        invoice({ id, competence: '2026-11', amount: Money.of(1_111) }),
+      )
+    }
+    const result = await dasFor(deps, TENANT, 'pj', '2026-11')
+    expect(result.amount.cents).toBe(200)
   })
 })
