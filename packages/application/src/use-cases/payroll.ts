@@ -119,8 +119,8 @@ const NOTHING_ENTERED: RevenueEntry = {
   exportCents: 0,
 }
 
-// Revenue billed outside the app is entered by hand and adds to the invoices
-// issued here, so a month can mix both.
+// A month's issued invoices replace its hand entry whole: once the notes billed
+// outside the app are imported, adding both would count them twice.
 export async function revenueMonths(
   deps: Pick<Deps, 'invoices' | 'documents'>,
   tenantId: string,
@@ -143,8 +143,10 @@ export async function revenueMonths(
     month >= range.from;
     month = addMonths(month, -1)
   ) {
-    const entry = entered.get(month) ?? NOTHING_ENTERED
     const issued = invoices.filter(invoice => invoice.competence === month)
+    const entry = issued.length
+      ? NOTHING_ENTERED
+      : (entered.get(month) ?? NOTHING_ENTERED)
     months.push({
       month,
       domestic: sum(issued.filter(i => !i.isExport).map(brlOf)).add(
@@ -153,7 +155,7 @@ export async function revenueMonths(
       exports: sum(issued.filter(i => i.isExport).map(brlOf)).add(
         Money.of(entry.exportCents),
       ),
-      entered: entered.has(month),
+      entered: issued.length > 0 || entered.has(month),
     })
   }
   return months
