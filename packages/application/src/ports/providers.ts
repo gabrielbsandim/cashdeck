@@ -295,6 +295,27 @@ export interface InvoiceIssuer {
   check(scope: IssuerScope): Promise<ProviderCheck>
 }
 
+// One NFS-e the company issued, as the national ADN distributes it.
+export type DistributedNfse = {
+  accessKey: string
+  number: string
+  competence: string
+  brlCents: number
+  isExport: boolean
+  taker: { name: string; taxId: string | null }
+}
+
+export type NfseLot = {
+  lastNsu: number
+  notes: DistributedNfse[]
+  cancelledKeys: string[]
+}
+
+export interface NfseDistribution {
+  // The documents after nsu (exclusive) for the company of the scope's certificate.
+  after(nsu: number, scope: IssuerScope): Promise<NfseLot>
+}
+
 export type NotificationText = { title: string; body: string }
 
 export type Notification = {

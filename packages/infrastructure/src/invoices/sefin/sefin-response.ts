@@ -1,4 +1,5 @@
 import { gunzipSync } from 'node:zlib'
+import { type DistributedNfse, type NfseLot } from '@cashdeck/application'
 
 export type SefinNfse = { accessKey: string; number: string; xml: string }
 export type SefinRejection = { code: string; message: string }
@@ -135,4 +136,122 @@ export function hasCancellationEvent(body: string): boolean {
     ? [trimmed]
     : [...documentsIn(parseJson(trimmed), 0)]
   return documents.some(xml => CANCELLING_ELEMENT.test(xml))
+}
+
+const NOTHING_FOUND = 'NENHUM_DOCUMENTO_LOCALIZADO'
+const REJECTED = 'REJEICAO'
+const COMPETENCE = /^(\d{4}-\d{2})-\d{2}$/
+const AMOUNT = /^(\d+)(?:\.(\d{1,2}))?$/
+
+function readBlock(xml: string, name: string): string {
+  return new RegExp(`<${name}>[\\s\\S]*?</${name}>`).exec(xml)?.[0] ?? ''
+}
+
+function rejectionText(body: string): string {
+  return readRejections(body)
+    .map(({ code, message }) => [code, message].filter(Boolean).join(' '))
+    .join('; ')
+}
+
+// Integer arithmetic: vServ is a decimal string and cents must not drift.
+function centsOf(amount: string): number | null {
+  const match = AMOUNT.exec(amount)
+  if (!match) return null
+  const [, units = '', fraction = ''] = match
+  return Number(units) * 100 + Number(fraction.padEnd(2, '0'))
+}
+
+function takerOf(xml: string): DistributedNfse['taker'] {
+  const toma = readBlock(xml, 'toma')
+  const taxId =
+    readTag(toma, 'CNPJ') ?? readTag(toma, 'CPF') ?? readTag(toma, 'NIF')
+  return { name: readTag(toma, 'xNome') ?? '', taxId }
+}
+
+function readNote(
+  xml: string,
+  accessKey: string,
+  nsu: number,
+): DistributedNfse {
+  const number = readTag(xml, 'nNFSe')
+  const competence = COMPETENCE.exec(readTag(xml, 'dCompet') ?? '')?.[1]
+  const brlCents = centsOf(readTag(xml, 'vServ') ?? '')
+  if (!number || !competence || brlCents === null) {
+    throw new Error(
+      `The NFS-e at NSU ${nsu} has no readable number, competence or amount.`,
+    )
+  }
+  return {
+    accessKey,
+    number,
+    competence,
+    brlCents,
+    isExport: readTag(xml, 'tribISSQN') === '3',
+    taker: takerOf(xml),
+  }
+}
+
+type LotEntry = { nsu: number; accessKey: string; kind: string; xml: string }
+
+function readEntryOf(entry: unknown): LotEntry {
+  const fields = isRecord(entry) ? lowerKeys(entry) : {}
+  const nsu = Number(fields.nsu)
+  if (!Number.isSafeInteger(nsu)) {
+    throw new Error('The ADN lot has a document without an NSU.')
+  }
+  const xml =
+    typeof fields.arquivoxml === 'string' ? gunzip(fields.arquivoxml) : null
+  if (!xml) {
+    throw new Error(`The document at NSU ${nsu} could not be decompressed.`)
+  }
+  return {
+    nsu,
+    accessKey: typeof fields.chaveacesso === 'string' ? fields.chaveacesso : '',
+    kind: typeof fields.tipodocumento === 'string' ? fields.tipodocumento : '',
+    xml,
+  }
+}
+
+// Notes the company took also come back; only its own are revenue, but every
+// NSU read moves the cursor.
+export function readDistribution(
+  status: number,
+  body: string,
+  companyCnpj: string,
+  nsu: number,
+): NfseLot {
+  const empty = { lastNsu: nsu, notes: [], cancelledKeys: [] }
+  if (status === 404) return empty
+  const parsed = parseJson(body)
+  const envelope = isRecord(parsed) ? lowerKeys(parsed) : {}
+  const processing = envelope.statusprocessamento
+  if (status < 200 || status >= 300 || processing === REJECTED) {
+    throw new Error(
+      `The ADN refused the documents after NSU ${nsu} (${status}): ${rejectionText(body)}`,
+    )
+  }
+  if (processing === NOTHING_FOUND) return empty
+  const entries = (Array.isArray(envelope.lotedfe) ? envelope.lotedfe : []).map(
+    readEntryOf,
+  )
+  const lot: NfseLot = {
+    lastNsu: Math.max(nsu, ...entries.map(entry => entry.nsu)),
+    notes: [],
+    cancelledKeys: [],
+  }
+  for (const entry of entries) {
+    collect(lot, entry, companyCnpj)
+  }
+  return lot
+}
+
+function collect(lot: NfseLot, entry: LotEntry, companyCnpj: string): void {
+  if (entry.kind === 'EVENTO') {
+    const key = readTag(entry.xml, 'chNFSe')
+    if (key && CANCELLING_ELEMENT.test(entry.xml)) lot.cancelledKeys.push(key)
+    return
+  }
+  if (entry.kind !== 'NFSE') return
+  if (readTag(readBlock(entry.xml, 'emit'), 'CNPJ') !== companyCnpj) return
+  lot.notes.push(readNote(entry.xml, entry.accessKey, entry.nsu))
 }
