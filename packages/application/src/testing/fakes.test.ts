@@ -397,6 +397,7 @@ describe('provider fakes', () => {
 })
 
 describe('FakeNfseDistribution', () => {
+  const TAX_ID = '11222333000181'
   const scope = { tenantId: 'tenant-1', entityId: 'entity-1' }
   const lot = {
     lastNsu: 9,
@@ -407,12 +408,12 @@ describe('FakeNfseDistribution', () => {
   it('answers the lot keyed by the NSU asked', async () => {
     const fake = new FakeNfseDistribution()
     fake.lots[4] = lot
-    expect(await fake.after(4, scope)).toEqual(lot)
+    expect(await fake.after(4, scope, TAX_ID)).toEqual(lot)
   })
 
   it('answers an NSU with no lot with an empty lot at that NSU', async () => {
     const fake = new FakeNfseDistribution()
-    expect(await fake.after(77, scope)).toEqual({
+    expect(await fake.after(77, scope, TAX_ID)).toEqual({
       lastNsu: 77,
       notes: [],
       cancelledKeys: [],
@@ -421,11 +422,11 @@ describe('FakeNfseDistribution', () => {
 
   it('records each call with its NSU and scope', async () => {
     const fake = new FakeNfseDistribution()
-    await fake.after(1, scope)
-    await fake.after(2, { ...scope, entityId: 'entity-2' })
+    await fake.after(1, scope, TAX_ID)
+    await fake.after(2, { ...scope, entityId: 'entity-2' }, TAX_ID)
     expect(fake.calls).toEqual([
-      { nsu: 1, scope },
-      { nsu: 2, scope: { ...scope, entityId: 'entity-2' } },
+      { nsu: 1, scope, taxId: TAX_ID },
+      { nsu: 2, scope: { ...scope, entityId: 'entity-2' }, taxId: TAX_ID },
     ])
   })
 
@@ -433,7 +434,7 @@ describe('FakeNfseDistribution', () => {
     const fake = new FakeNfseDistribution()
     const error = new Error('adn down')
     fake.failWith(error)
-    await expect(fake.after(1, scope)).rejects.toBe(error)
-    expect((await fake.after(1, scope)).lastNsu).toBe(1)
+    await expect(fake.after(1, scope, TAX_ID)).rejects.toBe(error)
+    expect((await fake.after(1, scope, TAX_ID)).lastNsu).toBe(1)
   })
 })

@@ -118,11 +118,17 @@ export class SefinNacionalIssuer implements InvoiceIssuer, NfseDistribution {
       : this.byKey(session, externalId)
   }
 
-  async after(nsu: number, scope: IssuerScope): Promise<NfseLot> {
+  async after(
+    nsu: number,
+    scope: IssuerScope,
+    taxId: string,
+  ): Promise<NfseLot> {
     const session = await this.session(scope)
     const { cnpj } = session.cert
-    if (!cnpj) {
-      throw new ValidationError('The certificate does not carry a CNPJ.')
+    if (!cnpj || cnpj !== unmasked(taxId)) {
+      throw new ValidationError(
+        'The certificate does not belong to the company CNPJ.',
+      )
     }
     const path = `/DFe/${nsu}?lote=true&cnpjConsulta=${cnpj}`
     const response = await session.adn.send('GET', path)
