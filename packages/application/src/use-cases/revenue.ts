@@ -93,8 +93,8 @@ export async function issQuote(
   }
 }
 
-// The DAS of one competence, known only once its revenue is in the app,
-// issued here or entered by hand.
+// The DAS of one competence, known only once its revenue is in the app: an
+// issued invoice, or else a hand entry.
 export async function dasFor(
   deps: Pick<Deps, 'invoices' | 'documents'>,
   tenantId: string,
