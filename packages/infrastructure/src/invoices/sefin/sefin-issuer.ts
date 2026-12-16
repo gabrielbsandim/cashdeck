@@ -4,6 +4,8 @@ import {
   type InvoiceRejection,
   type IssuedInvoice,
   type IssuerScope,
+  type NfseDistribution,
+  type NfseLot,
   type ProviderCheck,
   ProviderNotConfiguredError,
 } from '@cashdeck/application'
@@ -32,6 +34,7 @@ import {
 } from '@/invoices/sefin/sefin-client'
 import {
   hasCancellationEvent,
+  readDistribution,
   readDpsAnswer,
   readNfse,
   readRejections,
@@ -64,7 +67,7 @@ const KEY_CNPJ_END = 23
 const UNREADABLE_CREDENTIAL =
   'The issuer certificate credential could not be read.'
 
-export class SefinNacionalIssuer implements InvoiceIssuer {
+export class SefinNacionalIssuer implements InvoiceIssuer, NfseDistribution {
   readonly id = 'sefin'
   readonly numbering = 'DPS' as const
 
@@ -113,6 +116,17 @@ export class SefinNacionalIssuer implements InvoiceIssuer {
     return isDps
       ? this.byDps(session, externalId)
       : this.byKey(session, externalId)
+  }
+
+  async after(nsu: number, scope: IssuerScope): Promise<NfseLot> {
+    const session = await this.session(scope)
+    const { cnpj } = session.cert
+    if (!cnpj) {
+      throw new ValidationError('The certificate does not carry a CNPJ.')
+    }
+    const path = `/DFe/${nsu}?lote=true&cnpjConsulta=${cnpj}`
+    const response = await session.adn.send('GET', path)
+    return readDistribution(response.status, response.body, cnpj, nsu)
   }
 
   async cancel(

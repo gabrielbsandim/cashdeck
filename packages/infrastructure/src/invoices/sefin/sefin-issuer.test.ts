@@ -1430,3 +1430,13 @@ describe('S1 behaviour 10: after reads the ADN distribution', () => {
     expect(sefin.calls).toHaveLength(0)
   })
 })
+
+describe('after with a certificate that carries no CNPJ', () => {
+  it('refuses before calling the ADN', async () => {
+    const { issuer, sefin } = setup({ fixture: fixtures.noCnpj })
+    expect(await failureOf(issuer.after(3, SCOPE))).toBeInstanceOf(
+      ValidationError,
+    )
+    expect(sefin.calls).toHaveLength(0)
+  })
+})

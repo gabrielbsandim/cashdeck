@@ -19,6 +19,8 @@ import {
   type InvoiceIssuer,
   type IssuerScope,
   type IssuedInvoice,
+  type NfseDistribution,
+  type NfseLot,
   type Notification,
   type Notifier,
   type OpenFinanceConnection,
@@ -388,6 +390,26 @@ export class FakeInvoiceIssuer implements InvoiceIssuer {
 
   async check(_scope: IssuerScope): Promise<ProviderCheck> {
     return { ok: true, message: null }
+  }
+}
+
+export class FakeNfseDistribution implements NfseDistribution {
+  readonly lots: Record<number, NfseLot> = {}
+  readonly calls: Array<{ nsu: number; scope: IssuerScope }> = []
+  private failure: unknown = null
+
+  failWith(error: unknown): void {
+    this.failure = error
+  }
+
+  async after(nsu: number, scope: IssuerScope): Promise<NfseLot> {
+    this.calls.push({ nsu, scope })
+    const failure = this.failure
+    if (failure) {
+      this.failure = null
+      throw failure
+    }
+    return this.lots[nsu] ?? { lastNsu: nsu, notes: [], cancelledKeys: [] }
   }
 }
 
