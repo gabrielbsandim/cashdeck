@@ -1369,3 +1369,64 @@ describe('criterion 7: renderPdf', () => {
     expect(sefin.calls).toHaveLength(0)
   })
 })
+
+describe('S1 behaviour 10: after reads the ADN distribution', () => {
+  const lotBody = JSON.stringify({
+    StatusProcessamento: 'DOCUMENTOS_LOCALIZADOS',
+    LoteDFe: [
+      {
+        NSU: 41,
+        ChaveAcesso: KEY,
+        TipoDocumento: 'EVENTO',
+        ArquivoXml: pack(
+          `<evento><infEvento><pedRegEvento><infPedReg><chNFSe>${OTHER_KEY}</chNFSe><e101101/></infPedReg></pedRegEvento></infEvento></evento>`,
+        ),
+      },
+    ],
+  })
+  const route = (nsu: number, cnpj = CNPJ) =>
+    `adn GET /DFe/${nsu}?lote=true&cnpjConsulta=${cnpj}`
+
+  it('sends GET /DFe/{nsu}?lote=true&cnpjConsulta={cnpj} on the adn service', async () => {
+    const { issuer, sefin } = setup()
+    sefin.on(route(40), res(200, lotBody))
+    const result = await issuer.after(40, SCOPE)
+    expect(sefin.routesCalled).toEqual([route(40)])
+    expect(result).toEqual({
+      lastNsu: 41,
+      notes: [],
+      cancelledKeys: [OTHER_KEY],
+    })
+  })
+
+  it('uses the CNPJ of the certificate, letters included', async () => {
+    const { issuer, sefin } = setup({ fixture: fixtures.letters })
+    sefin.on(route(0, LETTERS), res(404, ''))
+    const result = await issuer.after(0, SCOPE)
+    expect(result).toEqual({ lastNsu: 0, notes: [], cancelledKeys: [] })
+    expect(sefin.routesCalled).toEqual([route(0, LETTERS)])
+  })
+
+  it('asks for NFSE_CERTIFICATE under the scope', async () => {
+    const { issuer, sefin, asked } = setup()
+    sefin.on(route(3), res(404, ''))
+    await issuer.after(3, SCOPE)
+    expect(asked[0]).toEqual({ name: 'NFSE_CERTIFICATE', scope: SCOPE })
+  })
+
+  it('throws when the ADN rejects, naming the NSU', async () => {
+    const { issuer, sefin } = setup()
+    sefin.on(route(3), res(500, rejection(['E9999', 'Unavailable'])))
+    const error = await failureOf(issuer.after(3, SCOPE))
+    expect((error as Error).message).toContain('3')
+    expect((error as Error).message).toContain('E9999')
+  })
+
+  it('throws ProviderNotConfiguredError with no certificate and no call', async () => {
+    const { issuer, sefin } = setup({ credential: null })
+    expect(await failureOf(issuer.after(3, SCOPE))).toBeInstanceOf(
+      ProviderNotConfiguredError,
+    )
+    expect(sefin.calls).toHaveLength(0)
+  })
+})

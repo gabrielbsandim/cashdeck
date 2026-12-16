@@ -10,6 +10,7 @@ import {
   FakeBillSource,
   FakeInvoiceIssuer,
   FakeLlmProvider,
+  FakeNfseDistribution,
   FakeNotifier,
   FakeOpenFinanceProvider,
   FakePaymentRail,
@@ -392,5 +393,47 @@ describe('provider fakes', () => {
         ],
       }),
     ).rejects.toThrow(LlmProviderError)
+  })
+})
+
+describe('FakeNfseDistribution', () => {
+  const scope = { tenantId: 'tenant-1', entityId: 'entity-1' }
+  const lot = {
+    lastNsu: 9,
+    notes: [],
+    cancelledKeys: ['12345678901234567890123456789012345678901234567890'],
+  }
+
+  it('answers the lot keyed by the NSU asked', async () => {
+    const fake = new FakeNfseDistribution()
+    fake.lots[4] = lot
+    expect(await fake.after(4, scope)).toEqual(lot)
+  })
+
+  it('answers an NSU with no lot with an empty lot at that NSU', async () => {
+    const fake = new FakeNfseDistribution()
+    expect(await fake.after(77, scope)).toEqual({
+      lastNsu: 77,
+      notes: [],
+      cancelledKeys: [],
+    })
+  })
+
+  it('records each call with its NSU and scope', async () => {
+    const fake = new FakeNfseDistribution()
+    await fake.after(1, scope)
+    await fake.after(2, { ...scope, entityId: 'entity-2' })
+    expect(fake.calls).toEqual([
+      { nsu: 1, scope },
+      { nsu: 2, scope: { ...scope, entityId: 'entity-2' } },
+    ])
+  })
+
+  it('failWith makes only the next after() throw it', async () => {
+    const fake = new FakeNfseDistribution()
+    const error = new Error('adn down')
+    fake.failWith(error)
+    await expect(fake.after(1, scope)).rejects.toBe(error)
+    expect((await fake.after(1, scope)).lastNsu).toBe(1)
   })
 })
