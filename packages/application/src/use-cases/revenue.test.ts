@@ -43,7 +43,7 @@ describe('revenue', () => {
     expect(sheet.months[0]).toMatchObject({
       month: '2026-09-01',
       domestic: { cents: 100000 },
-      entered: false,
+      entered: true,
     })
     expect(sheet.domesticRbt12.cents).toBe(100000)
     expect(sheet.exportRbt12.cents).toBe(100000)
@@ -79,7 +79,55 @@ describe('revenue', () => {
     expect([sheet.annex, sheet.issRatePercent]).toEqual(['III', 2.02])
     await deps.invoices.save(invoice({ id: 'i', competence: '2026-09' }))
     const mixed = await revenue.sheet(TENANT)
-    expect(mixed.months[0]?.domestic.cents).toBe(1_700_000)
+    expect(mixed.months[0]?.domestic.cents).toBe(100_000)
+  })
+
+  it('note wins 2: a domestic invoice drops the whole hand entry, exports too', async () => {
+    const deps = fullDeps()
+    await makeRevenue(deps).save(TENANT, '2026-09', {
+      domesticCents: 0,
+      exportCents: 500_000,
+    })
+    await deps.invoices.save(invoice({ id: 'i', competence: '2026-09' }))
+    const sheet = await makeRevenue(deps).sheet(TENANT)
+    expect(sheet.months[0]).toMatchObject({
+      domestic: { cents: 100_000 },
+      exports: { cents: 0 },
+      entered: true,
+    })
+    expect(sheet.exportRbt12.cents).toBe(0)
+  })
+
+  it('note wins 3: a month with only a hand entry keeps it and is entered', async () => {
+    const deps = fullDeps()
+    await makeRevenue(deps).save(TENANT, '2026-09', {
+      domesticCents: 1_600_000,
+      exportCents: 500_000,
+    })
+    const sheet = await makeRevenue(deps).sheet(TENANT)
+    expect(sheet.months[0]).toMatchObject({
+      domestic: { cents: 1_600_000 },
+      exports: { cents: 500_000 },
+      entered: true,
+    })
+  })
+
+  it('note wins 1: the hand entry of other months stays while one month is replaced', async () => {
+    const deps = fullDeps()
+    const revenue = makeRevenue(deps)
+    await revenue.save(TENANT, '2026-08', {
+      domesticCents: 1_600_000,
+      exportCents: 0,
+    })
+    await revenue.save(TENANT, '2026-09', {
+      domesticCents: 1_600_000,
+      exportCents: 0,
+    })
+    await deps.invoices.save(invoice({ id: 'i', competence: '2026-09' }))
+    const sheet = await revenue.sheet(TENANT)
+    expect(sheet.months[0]?.domestic.cents).toBe(100_000)
+    expect(sheet.months[1]?.domestic.cents).toBe(1_600_000)
+    expect(sheet.domesticRbt12.cents).toBe(1_700_000)
   })
 
   it('counts the CPP inside the DAS as payroll for Fator R', async () => {
@@ -229,5 +277,52 @@ describe('dasFor', () => {
     }
     const result = await dasFor(deps, TENANT, 'pj', '2026-11')
     expect(result.amount.cents).toBe(200)
+  })
+
+  it('note wins 6: a month with both a hand entry and an issued invoice is priced from the invoice', async () => {
+    const deps = await declared()
+    await makeRevenue(deps).save(TENANT, '2026-11', {
+      domesticCents: 5_000_000,
+      exportCents: 0,
+    })
+    await deps.invoices.save(
+      invoice({
+        id: 'issued',
+        competence: '2026-11',
+        amount: Money.of(2_000_000),
+      }),
+    )
+    const result = await dasFor(deps, TENANT, 'pj', '2026-11')
+    expect([result.known, result.amount.cents]).toEqual([true, 120_000])
+  })
+
+  it('note wins 5: cancelled and draft invoices leave the hand entry in force', async () => {
+    const deps = await declared()
+    await makeRevenue(deps).save(TENANT, '2026-11', {
+      domesticCents: 2_000_000,
+      exportCents: 0,
+    })
+    await deps.invoices.save(
+      invoice({ id: 'gone', competence: '2026-11', status: 'CANCELLED' }),
+    )
+    await deps.invoices.save(
+      invoice({ id: 'draft', competence: '2026-11', status: 'DRAFT' }),
+    )
+    const result = await dasFor(deps, TENANT, 'pj', '2026-11')
+    expect([result.known, result.amount.cents]).toEqual([true, 120_000])
+  })
+
+  it('note wins 4 and focus 2: an issued export worth zero BRL still makes the month known', async () => {
+    const deps = await declared()
+    await deps.invoices.save(
+      invoice({
+        id: 'usd',
+        competence: '2026-11',
+        isExport: true,
+        amount: Money.of(239900, 'USD'),
+      }),
+    )
+    const result = await dasFor(deps, TENANT, 'pj', '2026-11')
+    expect([result.known, result.amount.cents]).toEqual([true, 0])
   })
 })
