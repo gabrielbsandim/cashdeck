@@ -173,6 +173,7 @@ describe('InterStatementProvider', () => {
         amountCents: 272_780,
         currency: 'BRL',
         bookedOn: '2026-11-20',
+        bookedAt: '2026-11-20T12:00:00.000Z',
       }),
       expect.objectContaining({
         externalId: 'inter:id-debit',
@@ -180,10 +181,34 @@ describe('InterStatementProvider', () => {
         amountCents: -193_233,
         currency: 'BRL',
         bookedOn: '2026-11-19',
+        bookedAt: '2026-11-19T14:29:04.000Z',
       }),
     ])
     expect(result[1]?.description).toMatch(/Simples Nacional/)
     expect(result[0]?.description).toMatch(/Pix recebido|Cliente Exemplo/)
+  })
+
+  it('leaves bookedAt empty when the inclusion time is missing or malformed', async () => {
+    const missing = {
+      ...debit,
+      idTransacao: 'id-missing',
+      dataInclusao: undefined,
+    }
+    const malformed = {
+      ...credit,
+      idTransacao: 'id-malformed',
+      dataInclusao: 'ontem',
+    }
+    const scripted = new ScriptedTransport().on(
+      'GET',
+      `${API}/extrato/completo`,
+      { json: emptyPage({ transacoes: [missing, malformed] }) },
+    )
+    const result = await setup(scripted).listTransactions(link, ITEM, {
+      from: '2026-11-01',
+      to: '2026-11-30',
+    })
+    expect(result.map(entry => entry.bookedAt)).toEqual([null, null])
   })
 
   it('trims descriptions and never leaves one empty', async () => {
@@ -397,7 +422,7 @@ describe('AsaasStatementProvider with Inter items', () => {
   })
 })
 
-describe('RailAccountRouter with two rails', () => {
+describe('RailAccountRouter', () => {
   const recorder = (name: string, calls: string[]): OpenFinanceProvider => ({
     getItem: async itemId => {
       calls.push(`${name}:getItem:${itemId}`)
