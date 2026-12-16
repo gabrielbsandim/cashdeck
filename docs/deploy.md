@@ -159,7 +159,7 @@ the send, and the app runs with push disabled.
 The app asks for notification permission and registers its token with
 `POST /api/v1/devices` after sign-in. Tokens FCM reports as unregistered are
 deleted on the next send. The `/api/cron/alerts` cron (daily, 12:00 UTC) emits
-the due-soon and low reserve balance alerts. Alerts and device tokens need
+the due-soon, low reserve balance and company tax reserve alerts. Alerts and device tokens need
 the migration `20261013120000_alerts_and_devices`.
 
 ## After the first deploy
