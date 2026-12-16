@@ -2,7 +2,9 @@ import {
   type Bill,
   type BillKind,
   type BillStatus,
+  dasDueDate,
   type LocalDate,
+  type Money,
   type TaxEstimate,
   taxReserveShortfall,
 } from '@cashdeck/domain'
@@ -10,19 +12,31 @@ import { formatDay, formatMoney } from '@/use-cases/alert-events'
 import { type Deps } from '@/use-cases/deps'
 import { proLaboreGuide } from '@/use-cases/payroll'
 import { dasFor } from '@/use-cases/revenue'
-import { addMonths, firstDay, monthOf } from '@/use-cases/shared'
+import { addMonths, allPages, firstDay, monthOf } from '@/use-cases/shared'
 
 export type TaxReserveDeps = Pick<
   Deps,
-  'entities' | 'accounts' | 'documents' | 'invoices' | 'alerts'
+  'entities' | 'accounts' | 'documents' | 'invoices' | 'alerts' | 'bills'
 >
 
-// The guides are due on the 20th; checking against it, not the business day
-// the DAS moves back to, keeps a guide registered for the 20th in the window.
+// A guide is registered for the 20th even when it is paid on the business day
+// before, so bills are taken up to the 20th while the alert stops at that day.
 const GUIDE_DAY = 20
 
 const TAX_GUIDES: readonly BillKind[] = ['TAX_BARCODE', 'DARF_NO_BARCODE']
 const FUNDED: readonly BillStatus[] = ['OPEN', 'NEEDS_CONFIRMATION']
+// Paid, or being paid from outside the reserve.
+const SETTLING: readonly BillStatus[] = [
+  'PAID',
+  'PROCESSING',
+  'AWAITING_BANK_APPROVAL',
+  'ASSISTED',
+]
+
+const isGuide = (bill: Bill) => TAX_GUIDES.includes(bill.kind)
+
+const inMonth = (bill: Bill, month: string) =>
+  bill.dueDate >= firstDay(month) && bill.dueDate <= `${month}-${GUIDE_DAY}`
 
 const formatCompetence = (competence: string) => {
   const [year, month] = competence.split('-')
@@ -48,6 +62,24 @@ export function makeTaxReserveAlert(deps: TaxReserveDeps) {
     return { estimates: list, revenueKnown: das.known }
   }
 
+  async function settledGuides(
+    tenantId: string,
+    entityId: string,
+    month: string,
+  ): Promise<Money[]> {
+    const pages = await Promise.all(
+      SETTLING.map(status =>
+        allPages(request =>
+          deps.bills.list(tenantId, { entityId, status }, request),
+        ),
+      ),
+    )
+    return pages
+      .flat()
+      .filter(bill => isGuide(bill) && inMonth(bill, month))
+      .map(bill => bill.amount)
+  }
+
   // `bills` are every unpaid bill of the tenant the bank does not debit itself.
   return async function taxReserveAlert(
     tenantId: string,
@@ -55,7 +87,8 @@ export function makeTaxReserveAlert(deps: TaxReserveDeps) {
     bills: readonly Bill[],
   ): Promise<boolean> {
     const month = monthOf(day)
-    const due = `${month}-${GUIDE_DAY}`
+    const competence = addMonths(month, -1)
+    const due = dasDueDate(competence)
     if (day > due) {
       return false
     }
@@ -68,31 +101,28 @@ export function makeTaxReserveAlert(deps: TaxReserveDeps) {
     if (!reserve) {
       return false
     }
-    const competence = addMonths(month, -1)
     const own = bills.filter(
       bill =>
         bill.entityId === entity.id &&
         FUNDED.includes(bill.status) &&
-        bill.dueDate >= firstDay(month) &&
-        bill.dueDate <= due,
+        inMonth(bill, month),
     )
-    const isGuide = (bill: Bill) => TAX_GUIDES.includes(bill.kind)
-    const taxBills = own.filter(isGuide).map(bill => bill.amount)
-    const { estimates: list, revenueKnown } = await estimates(
-      tenantId,
-      entity.id,
-      competence,
+    const [{ estimates: list, revenueKnown }, paidTaxBills] = await Promise.all(
+      [
+        estimates(tenantId, entity.id, competence),
+        settledGuides(tenantId, entity.id, month),
+      ],
     )
-    const { needed, shortfall } = taxReserveShortfall({
+    const { needed, shortfall, unknownLeft } = taxReserveShortfall({
       balance: reserve.balance,
       estimates: list,
-      taxBills,
+      taxBills: own.filter(isGuide).map(bill => bill.amount),
+      paidTaxBills,
       otherBills: own.filter(bill => !isGuide(bill)).map(bill => bill.amount),
     })
-    // The largest registered guide stands for an unknown DAS, so revenue is
-    // only worth asking for while no guide is registered.
-    const asksForRevenue = !revenueKnown && taxBills.length === 0
-    if (shortfall.isZero() && !asksForRevenue) {
+    // Missing revenue alone raises the alert only while no guide stands for
+    // the DAS; with one, the alert still says the revenue is missing.
+    if (shortfall.isZero() && !unknownLeft) {
       return false
     }
     const emitted = await deps.alerts.emit({
