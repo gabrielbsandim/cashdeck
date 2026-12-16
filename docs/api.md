@@ -1463,7 +1463,7 @@ or that answers a non-empty `failures` list, raises a `JOB_FAILED` alert.
 | Path | When (UTC) | What |
 |---|---|---|
 | `/api/cron/open-finance-sync` | daily 15:00 | syncs every connection, after Pluggy's daily collection (around 14:00) |
-| `/api/cron/preview-sync` | every 3 hours, 11:00 to 23:00 | reads the preview feed into `provisional` movements, then asks it to collect again for the next run; answers `{ accounts, previews }` |
+| `/api/cron/preview-sync` | every 3 hours, 11:00 to 23:00 | syncs the rail accounts (Asaas for PF, Inter for PJ), reads the preview feed into `provisional` movements, then asks it to collect again for the next run; answers `{ accounts, previews, railAccounts }` |
 | `/api/cron/capture` | daily 09:30 | reads mailboxes and DDA |
 | `/api/cron/payment-ladder` | weekdays 11:00 | checks that the Asaas balance covers the personal bills it is about to pay (no provider tops it up, so a shortfall sends them to assisted), then runs the ladder for bills due; answers `{ checked, byStatus, funding: { rounds, fundedCents } }` |
 | `/api/cron/alerts` | daily 12:00 | asks for confirmation on open bills due within 3 days that need one, then bills due tomorrow and a short reserve; returns `{ requested, dueSoon, lowBalance }` |

@@ -205,6 +205,25 @@ Open Finance code: balance, statement, bill settlement and categorization.
   run; the daily Open Finance sync reads it again. The home sync time leaves it
   out, so a stale bank feed still shows.
 
+### Inter account (`InterStatementProvider`, PJ)
+
+The Inter Empresas account is read the same way as the Asaas one:
+`RailAccountRouter` sends every item id `inter:<entityId>` to
+`InterStatementProvider`, with the credentials and the cached client of
+`InterEmpresasRail`. An entity gets it once its routes go through Inter and
+the rail is enabled, which today is PJ only.
+
+- `listAccounts`: `GET /banking/v2/saldo`; the balance is `disponivel`.
+- `listTransactions`: `GET /banking/v2/extrato/completo` with `dataInicio`,
+  `dataFim`, `pagina` and `tamanhoPagina=500`, paged until `ultimaPagina`.
+  `valor` is a string, signed by `tipoOperacao` (`C` credit, `D` debit); ids
+  are `inter:<idTransacao>`; `dataInclusao` is Brasilia time.
+- A range of 90 days or more between its dates answers 400 ("Período máximo
+  entre as datas é de 90 dias"), so longer ranges are read in windows of at
+  most 89 days. Measured on production on 2026-12-16, as was the error body.
+- Each call times out after 20 seconds, and a failure names the window and
+  page it lost.
+
 ### Inter Empresas (`InterEmpresasRail`, PJ)
 
 | Credential | Use |
@@ -231,8 +250,9 @@ Open Finance code: balance, statement, bill settlement and categorization.
   https://developers.inter.co/references/token. Request and response shapes
   were taken from the types generated from Inter's `banking.json` spec in
   https://github.com/unfoldingcx/inter.js.
-- **Unconfirmed:** the error body shape (`title`, `detail`, `violacoes[].razao`)
-  and whether `x-id-idempotente` is honoured on boleto and DARF payments.
+- The error body is `title`, `detail` and `violacoes[].razao` (measured on the
+  statement). **Unconfirmed:** whether `x-id-idempotente` is honoured on boleto
+  and DARF payments.
 
 ### C6 Empresas (`C6EmpresasRail`, PJ step 2, and `C6DdaBillSource`)
 

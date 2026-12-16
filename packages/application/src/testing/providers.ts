@@ -21,6 +21,7 @@ import {
   type IssuedInvoice,
   type Notification,
   type Notifier,
+  type OpenFinanceConnection,
   type OpenFinanceProvider,
   type PixCharge,
   type RecipientDirectory,
@@ -180,7 +181,9 @@ export class FakeOpenFinanceProvider implements OpenFinanceProvider {
     return item
   }
 
-  async listAccounts(): Promise<ProviderAccount[]> {
+  async listAccounts(
+    _connection?: OpenFinanceConnection,
+  ): Promise<ProviderAccount[]> {
     return this.accounts
   }
 

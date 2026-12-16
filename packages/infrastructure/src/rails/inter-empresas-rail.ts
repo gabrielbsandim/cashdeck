@@ -360,36 +360,48 @@ export class InterEmpresasRail implements PaymentRail, RailStatusReader {
     })
   }
 
-  private async client(scope: CredentialScope): Promise<Client> {
-    const credentials = await requireCredentials(
-      this.deps.credentials,
-      PROVIDER,
-      ['INTER_CLIENT_ID', 'INTER_CLIENT_SECRET', 'INTER_CERT', 'INTER_KEY'],
-      scope,
-    )
-    const environment = await optionalCredential(
-      this.deps.credentials,
-      'INTER_ENVIRONMENT',
-      'production',
-      scope,
-    )
-    const account = await this.deps.credentials.get('INTER_ACCOUNT', scope)
-    const host =
-      environment === 'sandbox' ? INTER_URLS.sandbox : INTER_URLS.production
-    const bank = this.clients.for({
-      provider: PROVIDER,
-      tokenUrl: `${host}/oauth/v2/token`,
-      clientId: credentials.INTER_CLIENT_ID,
-      clientSecret: credentials.INTER_CLIENT_SECRET,
-      scope: SCOPES,
-      certificate: { cert: credentials.INTER_CERT, key: credentials.INTER_KEY },
-      headers: account ? { 'x-conta-corrente': account } : {},
-    })
-    return { bank, baseUrl: `${host}/banking/v2` }
+  private client(scope: CredentialScope): Promise<InterClient> {
+    return interClient(this.deps.credentials, this.clients, scope)
   }
 }
 
-type Client = { bank: BankClient; baseUrl: string }
+export type InterClient = { bank: BankClient; baseUrl: string }
+
+type Client = InterClient
+
+// One client per account serves payments and the statement, so it always asks
+// for every scope: the cached token would otherwise lack the other one's.
+export async function interClient(
+  deps: Credentials,
+  clients: BankClients,
+  scope: CredentialScope,
+): Promise<InterClient> {
+  const credentials = await requireCredentials(
+    deps,
+    PROVIDER,
+    ['INTER_CLIENT_ID', 'INTER_CLIENT_SECRET', 'INTER_CERT', 'INTER_KEY'],
+    scope,
+  )
+  const environment = await optionalCredential(
+    deps,
+    'INTER_ENVIRONMENT',
+    'production',
+    scope,
+  )
+  const account = await deps.get('INTER_ACCOUNT', scope)
+  const host =
+    environment === 'sandbox' ? INTER_URLS.sandbox : INTER_URLS.production
+  const bank = clients.for({
+    provider: PROVIDER,
+    tokenUrl: `${host}/oauth/v2/token`,
+    clientId: credentials.INTER_CLIENT_ID,
+    clientSecret: credentials.INTER_CLIENT_SECRET,
+    scope: SCOPES,
+    certificate: { cert: credentials.INTER_CERT, key: credentials.INTER_KEY },
+    headers: account ? { 'x-conta-corrente': account } : {},
+  })
+  return { bank, baseUrl: `${host}/banking/v2` }
+}
 
 async function call<T>(client: Client, request: Call): Promise<Answer<T>> {
   const response = await client.bank.call({
