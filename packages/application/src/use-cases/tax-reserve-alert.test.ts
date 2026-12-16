@@ -8,6 +8,7 @@ import { makeGetBill } from '@/use-cases/bills'
 import { makeRunDailyAlerts } from '@/use-cases/daily-alerts'
 import { makePayroll } from '@/use-cases/payroll'
 import { makeRevenue } from '@/use-cases/revenue'
+import { makeTaxReserveAlert } from '@/use-cases/tax-reserve-alert'
 
 // December 2026: the competence is 2026-11. Its registered DAS falls on
 // Monday the 21st; with none, the window ends on Friday the 18th.
@@ -266,6 +267,19 @@ describe('tax reserve alert', () => {
     expect(taxAlerts(deps)).toHaveLength(0)
   })
 
+  it('criterion 4: stays quiet for a tenant with no company', async () => {
+    const deps = await setup({ balance: 0, revenue: 'entry' })
+
+    const raised = await makeTaxReserveAlert(deps)(
+      'no-company',
+      DAY,
+      [],
+      () => false,
+    )
+
+    expect(raised).toBe(false)
+  })
+
   it('criterion 4: never raises it for the personal entity', async () => {
     const deps = await setup({ balance: null, revenue: 'entry' })
     await deps.accounts.save(
@@ -449,7 +463,12 @@ describe('tax reserve alert', () => {
   it('lets a DARF replace the INSS estimate and never the unknown DAS', async () => {
     const deps = await setup({ balance: 10_000_000 })
     await deps.bills.save(
-      dasBill({ id: 'darf', code: DARF_CODE, amount: Money.of(79_547) }),
+      dasBill({
+        id: 'darf',
+        code: DARF_CODE,
+        amount: Money.of(79_547),
+        dueDate: DUE,
+      }),
     )
 
     const result = await makeRunDailyAlerts(deps)(TENANT)
