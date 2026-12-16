@@ -9,11 +9,14 @@ import { makeRunDailyAlerts } from '@/use-cases/daily-alerts'
 import { makePayroll } from '@/use-cases/payroll'
 import { makeRevenue } from '@/use-cases/revenue'
 
-// December 2026: the competence is 2026-11, whose DAS falls on Friday the
-// 18th (the 20th is a Sunday); bills registered for the 20th still count.
+// December 2026: the competence is 2026-11. Its registered DAS falls on
+// Monday the 21st; with none, the window ends on Friday the 18th.
 const DAY = '2026-12-10'
-const NOMINAL_DUE = '2026-12-20'
+const GUIDE_DUE = '2026-12-21'
 const DUE = '2026-12-18'
+const DAS_CODE = `858600000116991${'0328'}${'0'.repeat(25)}`
+const DARF_CODE = `858100000079547${'0385'}${'0'.repeat(25)}`
+const OTHER_GUIDE_CODE = `858000000025000${'0179'}${'0'.repeat(25)}`
 const COMPETENCE = '2026-11'
 const INSS = 55_000
 const DAS_BILL = 116_991
@@ -72,9 +75,10 @@ const dasBill = (overrides: Partial<Bill> = {}) =>
     id: 'das',
     entityId: 'pj',
     kind: 'TAX_BARCODE',
+    code: DAS_CODE,
     status: 'OPEN',
     amount: Money.of(DAS_BILL),
-    dueDate: NOMINAL_DUE,
+    dueDate: GUIDE_DUE,
     ...overrides,
   })
 
@@ -82,7 +86,7 @@ const taxAlerts = (deps: Awaited<ReturnType<typeof setup>>) =>
   deps.alerts.emitted.filter(alert => alert.type === 'TAX_RESERVE_SHORT')
 
 describe('tax reserve alert', () => {
-  it('criterion 1: a DAS bill due on the 20th plus the INSS estimate is the need when revenue is missing', async () => {
+  it('criterion 1: a DAS bill plus the INSS estimate is the need when revenue is missing', async () => {
     const deps = await setup({ balance: 100_000 })
     await deps.bills.save(dasBill())
 
@@ -98,7 +102,7 @@ describe('tax reserve alert', () => {
         balanceCents: '100000',
         shortfallCents: String(DAS_BILL + INSS - 100_000),
         competence: COMPETENCE,
-        due: DUE,
+        due: GUIDE_DUE,
         revenueMissing: COMPETENCE,
       },
     })
@@ -148,7 +152,7 @@ describe('tax reserve alert', () => {
     expect(taxAlerts(deps)[0]?.data.shortfallCents).toBe('1')
   })
 
-  it('counts the other open company bills due up to the nominal 20th', async () => {
+  it('counts the other open company bills due up to the guides themselves', async () => {
     const deps = await setup({ balance: 0, revenue: 'entry' })
     await deps.bills.save(dasBill())
     await deps.bills.save(
@@ -161,9 +165,9 @@ describe('tax reserve alert', () => {
     )
     await deps.bills.save(
       bill({
-        id: 'on-the-20th',
+        id: 'with-the-guide',
         entityId: 'pj',
-        dueDate: NOMINAL_DUE,
+        dueDate: GUIDE_DUE,
         amount: Money.of(3_000),
       }),
     )
@@ -171,7 +175,7 @@ describe('tax reserve alert', () => {
       bill({
         id: 'after',
         entityId: 'pj',
-        dueDate: '2026-12-21',
+        dueDate: '2026-12-22',
         amount: Money.of(9_000),
       }),
     )
@@ -220,6 +224,33 @@ describe('tax reserve alert', () => {
       expect([day, result.taxReserve]).toEqual([day, 0])
       expect(taxAlerts(deps)).toHaveLength(0)
     }
+  })
+
+  it('criterion 4: runs to the day a registered guide falls due, not a paid one', async () => {
+    const until = await setup({ day: GUIDE_DUE, balance: 0, revenue: 'entry' })
+    await until.bills.save(dasBill())
+    const after = await setup({
+      day: '2026-12-22',
+      balance: 0,
+      revenue: 'entry',
+    })
+    await after.bills.save(dasBill())
+    const paid = await setup({
+      day: '2026-12-19',
+      balance: 0,
+      revenue: 'entry',
+    })
+    await paid.bills.save(dasBill({ status: 'PAID' }))
+
+    const results = await Promise.all(
+      [until, after, paid].map(deps => makeRunDailyAlerts(deps)(TENANT)),
+    )
+
+    expect(results.map(result => result.taxReserve)).toEqual([1, 0, 0])
+    expect(taxAlerts(until)[0]?.data).toMatchObject({
+      due: GUIDE_DUE,
+      dueDate: '21/12',
+    })
   })
 
   it('criterion 4: stays quiet without a company reserve account', async () => {
@@ -394,19 +425,81 @@ describe('tax reserve alert', () => {
     )
   })
 
-  it('keeps asking for revenue when the only guide registered is the INSS one', async () => {
+  it('keeps counting a guide the bank has not debited yet', async () => {
+    const deps = await setup({ balance: INSS, revenue: 'entry' })
+    await deps.bills.save(dasBill({ status: 'AWAITING_BANK_APPROVAL' }))
+
+    await makeRunDailyAlerts(deps)(TENANT)
+
+    expect(taxAlerts(deps)[0]?.data.neededCents).toBe(String(DAS_BILL + INSS))
+  })
+
+  it('lets a DARF replace the INSS estimate and never the unknown DAS', async () => {
     const deps = await setup({ balance: 10_000_000 })
     await deps.bills.save(
-      dasBill({ id: 'inss', kind: 'DARF_NO_BARCODE', amount: Money.of(INSS) }),
+      dasBill({ id: 'darf', code: DARF_CODE, amount: Money.of(79_547) }),
     )
 
     const result = await makeRunDailyAlerts(deps)(TENANT)
 
     expect(result.taxReserve).toBe(1)
     expect(taxAlerts(deps)[0]?.data).toMatchObject({
-      neededCents: String(INSS),
+      neededCents: '79547',
       revenueMissing: COMPETENCE,
     })
+  })
+
+  it('keeps asking for revenue with a DARF above the INSS estimate or no payroll', async () => {
+    const above = await setup({ balance: 10_000_000 })
+    const noPayroll = await setup({ balance: 10_000_000, payroll: false })
+    for (const deps of [above, noPayroll]) {
+      await deps.bills.save(
+        dasBill({
+          id: 'inss',
+          kind: 'DARF_NO_BARCODE',
+          code: null,
+          amount: Money.of(INSS + 1),
+        }),
+      )
+    }
+
+    const results = await Promise.all(
+      [above, noPayroll].map(deps => makeRunDailyAlerts(deps)(TENANT)),
+    )
+
+    expect(results.map(result => result.taxReserve)).toEqual([1, 1])
+    expect(taxAlerts(above)[0]?.data.revenueMissing).toBe(COMPETENCE)
+    expect(taxAlerts(noPayroll)[0]?.data.revenueMissing).toBe(COMPETENCE)
+  })
+
+  it('treats another government guide as a bill that cancels no estimate', async () => {
+    const deps = await setup({ balance: 0, revenue: 'entry' })
+    const other = { kind: 'TAX_BARCODE' as const, code: OTHER_GUIDE_CODE }
+    await deps.bills.save(
+      bill({
+        ...other,
+        id: 'fee',
+        entityId: 'pj',
+        dueDate: '2026-12-15',
+        amount: Money.of(25_000),
+      }),
+    )
+    await deps.bills.save(
+      bill({
+        ...other,
+        id: 'fee-paid',
+        entityId: 'pj',
+        status: 'PAID',
+        dueDate: '2026-12-05',
+        amount: Money.of(30_000),
+      }),
+    )
+
+    await makeRunDailyAlerts(deps)(TENANT)
+
+    expect(taxAlerts(deps)[0]?.data.neededCents).toBe(
+      String(DAS_ESTIMATE + INSS + 25_000),
+    )
   })
 })
 
