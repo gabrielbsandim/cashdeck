@@ -97,6 +97,7 @@ the HTTP contract is in [api.md](api.md).
 
 Bill due soon, bill paid, payment failed and moved down the ladder, approval
 pending in a bank, budget threshold, low reserve balance before a ladder run,
+a company reserve short of the month's tax guides,
 card bill closed, subscription price change, a failed background job, and the
 monthly recap. Delivered as push notifications and in an in-app inbox; each
 alert type can be muted.

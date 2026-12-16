@@ -143,4 +143,48 @@ describe('taxReserveShortfall with a guide of unknown amount', () => {
       shortfall: 55_000,
     })
   })
+
+  it('matches a guide no larger than a known estimate to that estimate', () => {
+    const result = taxReserveShortfall({
+      balance: Money.zero(),
+      estimates: [unknownDas, inss(30_000)],
+      taxBills: reais(30_000),
+      otherBills: [],
+    })
+    expect([result.needed.cents, result.unknownLeft]).toEqual([30_000, true])
+  })
+
+  it('says whether an unknown estimate is left without a guide', () => {
+    const covered = taxReserveShortfall({
+      balance: Money.zero(),
+      estimates: [unknownDas],
+      taxBills: reais(116_991),
+      otherBills: [],
+    })
+    expect(covered.unknownLeft).toBe(false)
+  })
+})
+
+describe('taxReserveShortfall with guides already paid', () => {
+  it('lets a paid guide cancel its estimate without asking for it again', () => {
+    const result = taxReserveShortfall({
+      balance: Money.of(30_000),
+      estimates: [das(120_000), inss(30_000)],
+      taxBills: reais(30_000),
+      paidTaxBills: reais(119_000),
+      otherBills: [],
+    })
+    expect([result.needed.cents, result.shortfall.cents]).toEqual([30_000, 0])
+  })
+
+  it('lets a paid guide stand for an unknown estimate', () => {
+    const result = taxReserveShortfall({
+      balance: Money.zero(),
+      estimates: [{ guide: 'DAS', amount: null }],
+      taxBills: [],
+      paidTaxBills: reais(116_991),
+      otherBills: [],
+    })
+    expect([result.needed.cents, result.unknownLeft]).toEqual([0, false])
+  })
 })

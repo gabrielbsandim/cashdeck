@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { type Bill, Money } from '@cashdeck/domain'
 import { account, bill, fullDeps, invoice } from '@/testing/deps.test-helpers'
 import { TENANT } from '@/testing/scenario.test-helpers'
+import { ALERT_TEXTS, ALERT_TEXTS_EN } from '@/use-cases/alert-events'
 import { makeSetAutoDebit } from '@/use-cases/auto-debit'
 import { makeGetBill } from '@/use-cases/bills'
 import { makeRunDailyAlerts } from '@/use-cases/daily-alerts'
@@ -9,9 +10,10 @@ import { makePayroll } from '@/use-cases/payroll'
 import { makeRevenue } from '@/use-cases/revenue'
 
 // December 2026: the competence is 2026-11, whose DAS falls on Friday the
-// 18th (the 20th is a Sunday), while the alert window ends on the nominal 20th.
+// 18th (the 20th is a Sunday); bills registered for the 20th still count.
 const DAY = '2026-12-10'
 const NOMINAL_DUE = '2026-12-20'
+const DUE = '2026-12-18'
 const COMPETENCE = '2026-11'
 const INSS = 55_000
 const DAS_BILL = 116_991
@@ -96,7 +98,7 @@ describe('tax reserve alert', () => {
         balanceCents: '100000',
         shortfallCents: String(DAS_BILL + INSS - 100_000),
         competence: COMPETENCE,
-        due: NOMINAL_DUE,
+        due: DUE,
         revenueMissing: COMPETENCE,
       },
     })
@@ -198,16 +200,21 @@ describe('tax reserve alert', () => {
     )
   })
 
-  it('criterion 4: raises the alert on the 1st, on the nominal 20th and between the moved-back due date and the 20th', async () => {
-    for (const day of ['2026-12-01', '2026-12-19', '2026-12-20']) {
+  it('criterion 4: raises the alert from the 1st to the day the guides are due', async () => {
+    for (const day of ['2026-12-01', DUE]) {
       const deps = await setup({ day, balance: 0, revenue: 'entry' })
       const result = await makeRunDailyAlerts(deps)(TENANT)
       expect([day, result.taxReserve]).toEqual([day, 1])
     }
   })
 
-  it('criterion 4: stays quiet after the nominal 20th and before the 1st', async () => {
-    for (const day of ['2026-12-21', '2026-12-31', '2026-11-30']) {
+  it('criterion 4: stays quiet once the guides are due, and before the 1st', async () => {
+    for (const day of [
+      '2026-12-19',
+      '2026-12-20',
+      '2026-12-31',
+      '2026-11-30',
+    ]) {
       const deps = await setup({ day, balance: 0, revenue: 'entry' })
       const result = await makeRunDailyAlerts(deps)(TENANT)
       expect([day, result.taxReserve]).toEqual([day, 0])
@@ -362,5 +369,84 @@ describe('tax reserve alert', () => {
     expect([result.lowBalance, result.taxReserve]).toEqual([1, 1])
     expect(deps.alerts.types()).toContain('LOW_BALANCE')
     expect(deps.alerts.types()).toContain('TAX_RESERVE_SHORT')
+  })
+
+  it('lets a guide already paid cancel its estimate', async () => {
+    const deps = await setup({ balance: INSS, revenue: 'entry' })
+    await deps.bills.save(dasBill({ status: 'PAID' }))
+
+    const result = await makeRunDailyAlerts(deps)(TENANT)
+
+    expect(result.taxReserve).toBe(0)
+  })
+
+  it('ignores a paid guide of another month or of the personal entity', async () => {
+    const deps = await setup({ balance: INSS, revenue: 'entry' })
+    await deps.bills.save(
+      dasBill({ id: 'old', status: 'PAID', dueDate: '2026-11-20' }),
+    )
+    await deps.bills.save(dasBill({ id: 'pf', status: 'PAID', entityId: 'pf' }))
+
+    await makeRunDailyAlerts(deps)(TENANT)
+
+    expect(taxAlerts(deps)[0]?.data.neededCents).toBe(
+      String(DAS_ESTIMATE + INSS),
+    )
+  })
+
+  it('keeps asking for revenue when the only guide registered is the INSS one', async () => {
+    const deps = await setup({ balance: 10_000_000 })
+    await deps.bills.save(
+      dasBill({ id: 'inss', kind: 'DARF_NO_BARCODE', amount: Money.of(INSS) }),
+    )
+
+    const result = await makeRunDailyAlerts(deps)(TENANT)
+
+    expect(result.taxReserve).toBe(1)
+    expect(taxAlerts(deps)[0]?.data).toMatchObject({
+      neededCents: String(INSS),
+      revenueMissing: COMPETENCE,
+    })
+  })
+})
+
+describe('tax reserve alert text', () => {
+  const data = {
+    shortfallCents: '50000',
+    shortfall: 'R$ 500,00',
+    dueDate: '18/12',
+    month: '11/2026',
+  }
+  const missing = { ...data, revenueMissing: '2026-11' }
+
+  it('writes the shortfall in pt-BR and English', () => {
+    expect(ALERT_TEXTS.TAX_RESERVE_SHORT(data)).toEqual({
+      title: 'Reserva curta para os impostos',
+      body: 'Faltam R$ 500,00 na reserva da PJ para as guias e contas até 18/12.',
+    })
+    expect(ALERT_TEXTS_EN.TAX_RESERVE_SHORT(data).title).toBe(
+      'Reserve short for taxes',
+    )
+  })
+
+  it('asks for the revenue alone when nothing is short', () => {
+    const quiet = { ...missing, shortfallCents: '0' }
+    expect(ALERT_TEXTS.TAX_RESERVE_SHORT(quiet)).toEqual({
+      title: 'Receita do mês em falta',
+      body: 'Lance a receita de 11/2026 para estimar o DAS.',
+    })
+    expect(ALERT_TEXTS_EN.TAX_RESERVE_SHORT(quiet)).toEqual({
+      title: 'Monthly revenue missing',
+      body: 'Enter the revenue of 11/2026 to estimate the DAS.',
+    })
+  })
+
+  it('asks for the revenue and names the shortfall together', () => {
+    expect(ALERT_TEXTS.TAX_RESERVE_SHORT(missing).body).toBe(
+      'Lance a receita de 11/2026 para estimar o DAS. Faltam R$ 500,00 na reserva da PJ para as guias e contas até 18/12.',
+    )
+    expect(ALERT_TEXTS_EN.TAX_RESERVE_SHORT(missing).body).toBe(
+      'Enter the revenue of 11/2026 to estimate the DAS. R$ 500,00 short in the company reserve for the guides and bills due by 18/12.',
+    )
   })
 })
