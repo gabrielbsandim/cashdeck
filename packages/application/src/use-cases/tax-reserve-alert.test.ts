@@ -1,0 +1,366 @@
+import { describe, expect, it } from 'vitest'
+import { type Bill, Money } from '@cashdeck/domain'
+import { account, bill, fullDeps, invoice } from '@/testing/deps.test-helpers'
+import { TENANT } from '@/testing/scenario.test-helpers'
+import { makeSetAutoDebit } from '@/use-cases/auto-debit'
+import { makeGetBill } from '@/use-cases/bills'
+import { makeRunDailyAlerts } from '@/use-cases/daily-alerts'
+import { makePayroll } from '@/use-cases/payroll'
+import { makeRevenue } from '@/use-cases/revenue'
+
+// December 2026: the competence is 2026-11, whose DAS falls on Friday the
+// 18th (the 20th is a Sunday), while the alert window ends on the nominal 20th.
+const DAY = '2026-12-10'
+const NOMINAL_DUE = '2026-12-20'
+const COMPETENCE = '2026-11'
+const INSS = 55_000
+const DAS_BILL = 116_991
+const DAS_ESTIMATE = 120_000
+
+type Options = {
+  day?: string
+  balance?: number | null
+  revenue?: 'none' | 'entry' | 'invoice' | 'cancelled'
+  payroll?: boolean
+}
+
+async function setup(options: Options = {}) {
+  const deps = fullDeps()
+  deps.clock.set(new Date(`${options.day ?? DAY}T12:00:00Z`))
+  if (options.balance !== null) {
+    await deps.accounts.save(
+      account({
+        id: 'pj-reserve',
+        entityId: 'pj',
+        isReserve: true,
+        balance: Money.of(options.balance ?? 0),
+      }),
+    )
+  }
+  if (options.payroll !== false) {
+    await makePayroll(deps).save(TENANT, COMPETENCE, {
+      proLaboreCents: 500_000,
+      salariesCents: 0,
+      fgtsCents: 0,
+    })
+  }
+  await makePayroll(deps).declare(TENANT, { annex: 'III' })
+  const revenue = options.revenue ?? 'none'
+  if (revenue === 'entry') {
+    await makeRevenue(deps).save(TENANT, COMPETENCE, {
+      domesticCents: 2_000_000,
+      exportCents: 0,
+    })
+  }
+  if (revenue === 'invoice' || revenue === 'cancelled') {
+    await deps.invoices.save(
+      invoice({
+        id: 'sale',
+        competence: COMPETENCE,
+        amount: Money.of(2_000_000),
+        status: revenue === 'invoice' ? 'ISSUED' : 'CANCELLED',
+      }),
+    )
+  }
+  return deps
+}
+
+const dasBill = (overrides: Partial<Bill> = {}) =>
+  bill({
+    id: 'das',
+    entityId: 'pj',
+    kind: 'TAX_BARCODE',
+    status: 'OPEN',
+    amount: Money.of(DAS_BILL),
+    dueDate: NOMINAL_DUE,
+    ...overrides,
+  })
+
+const taxAlerts = (deps: Awaited<ReturnType<typeof setup>>) =>
+  deps.alerts.emitted.filter(alert => alert.type === 'TAX_RESERVE_SHORT')
+
+describe('tax reserve alert', () => {
+  it('criterion 1: a DAS bill due on the 20th plus the INSS estimate is the need when revenue is missing', async () => {
+    const deps = await setup({ balance: 100_000 })
+    await deps.bills.save(dasBill())
+
+    const result = await makeRunDailyAlerts(deps)(TENANT)
+
+    expect(result.taxReserve).toBe(1)
+    expect(taxAlerts(deps)).toHaveLength(1)
+    expect(taxAlerts(deps)[0]).toMatchObject({
+      tenantId: TENANT,
+      entityId: 'pj',
+      data: {
+        neededCents: String(DAS_BILL + INSS),
+        balanceCents: '100000',
+        shortfallCents: String(DAS_BILL + INSS - 100_000),
+        competence: COMPETENCE,
+        due: NOMINAL_DUE,
+        revenueMissing: COMPETENCE,
+      },
+    })
+  })
+
+  it('criterion 2: a DAS bill and the DAS estimate are never summed together', async () => {
+    const deps = await setup({ balance: 0, revenue: 'entry' })
+    await deps.bills.save(dasBill())
+
+    await makeRunDailyAlerts(deps)(TENANT)
+
+    const [alert] = taxAlerts(deps)
+    expect(alert?.data.neededCents).toBe(String(DAS_BILL + INSS))
+    expect(alert?.data.neededCents).not.toBe(
+      String(DAS_BILL + DAS_ESTIMATE + INSS),
+    )
+    expect(alert?.data.revenueMissing ?? '').toBe('')
+  })
+
+  it('criterion 2: without a DAS bill the known revenue sets the DAS estimate', async () => {
+    const deps = await setup({ balance: 0, revenue: 'entry' })
+
+    await makeRunDailyAlerts(deps)(TENANT)
+
+    expect(taxAlerts(deps)[0]?.data.neededCents).toBe(
+      String(DAS_ESTIMATE + INSS),
+    )
+  })
+
+  it('criterion 3: no alert when the balance covers the need and revenue is known', async () => {
+    const deps = await setup({ balance: DAS_BILL + INSS, revenue: 'entry' })
+    await deps.bills.save(dasBill())
+
+    const result = await makeRunDailyAlerts(deps)(TENANT)
+
+    expect(result.taxReserve).toBe(0)
+    expect(taxAlerts(deps)).toHaveLength(0)
+  })
+
+  it('criterion 3 boundary: one cent short raises the alert with a one cent shortfall', async () => {
+    const deps = await setup({ balance: DAS_BILL + INSS - 1, revenue: 'entry' })
+    await deps.bills.save(dasBill())
+
+    const result = await makeRunDailyAlerts(deps)(TENANT)
+
+    expect(result.taxReserve).toBe(1)
+    expect(taxAlerts(deps)[0]?.data.shortfallCents).toBe('1')
+  })
+
+  it('counts the other open company bills due up to the nominal 20th', async () => {
+    const deps = await setup({ balance: 0, revenue: 'entry' })
+    await deps.bills.save(dasBill())
+    await deps.bills.save(
+      bill({
+        id: 'rent',
+        entityId: 'pj',
+        dueDate: '2026-12-15',
+        amount: Money.of(20_000),
+      }),
+    )
+    await deps.bills.save(
+      bill({
+        id: 'on-the-20th',
+        entityId: 'pj',
+        dueDate: NOMINAL_DUE,
+        amount: Money.of(3_000),
+      }),
+    )
+    await deps.bills.save(
+      bill({
+        id: 'after',
+        entityId: 'pj',
+        dueDate: '2026-12-21',
+        amount: Money.of(9_000),
+      }),
+    )
+    await deps.bills.save(
+      bill({
+        id: 'paid',
+        entityId: 'pj',
+        status: 'PAID',
+        dueDate: '2026-12-15',
+        amount: Money.of(7_000),
+      }),
+    )
+    await deps.bills.save(
+      bill({
+        id: 'personal',
+        entityId: 'pf',
+        dueDate: '2026-12-15',
+        amount: Money.of(5_000),
+      }),
+    )
+
+    await makeRunDailyAlerts(deps)(TENANT)
+
+    expect(taxAlerts(deps)[0]?.data.neededCents).toBe(
+      String(DAS_BILL + INSS + 20_000 + 3_000),
+    )
+  })
+
+  it('criterion 4: raises the alert on the 1st, on the nominal 20th and between the moved-back due date and the 20th', async () => {
+    for (const day of ['2026-12-01', '2026-12-19', '2026-12-20']) {
+      const deps = await setup({ day, balance: 0, revenue: 'entry' })
+      const result = await makeRunDailyAlerts(deps)(TENANT)
+      expect([day, result.taxReserve]).toEqual([day, 1])
+    }
+  })
+
+  it('criterion 4: stays quiet after the nominal 20th and before the 1st', async () => {
+    for (const day of ['2026-12-21', '2026-12-31', '2026-11-30']) {
+      const deps = await setup({ day, balance: 0, revenue: 'entry' })
+      const result = await makeRunDailyAlerts(deps)(TENANT)
+      expect([day, result.taxReserve]).toEqual([day, 0])
+      expect(taxAlerts(deps)).toHaveLength(0)
+    }
+  })
+
+  it('criterion 4: stays quiet without a company reserve account', async () => {
+    const deps = await setup({ balance: null, revenue: 'entry' })
+    await deps.accounts.save(
+      account({ id: 'pj-cash', entityId: 'pj', balance: Money.of(0) }),
+    )
+    await deps.bills.save(dasBill())
+
+    const result = await makeRunDailyAlerts(deps)(TENANT)
+
+    expect(result.taxReserve).toBe(0)
+    expect(taxAlerts(deps)).toHaveLength(0)
+  })
+
+  it('criterion 4: never raises it for the personal entity', async () => {
+    const deps = await setup({ balance: null, revenue: 'entry' })
+    await deps.accounts.save(
+      account({
+        id: 'pf-reserve',
+        entityId: 'pf',
+        isReserve: true,
+        balance: Money.of(0),
+      }),
+    )
+    await deps.bills.save(dasBill({ entityId: 'pf' }))
+
+    const result = await makeRunDailyAlerts(deps)(TENANT)
+
+    expect(result.taxReserve).toBe(0)
+    expect(taxAlerts(deps)).toHaveLength(0)
+  })
+
+  it('criterion 5: the same day emits once, under the daily dedupe key', async () => {
+    const deps = await setup({ balance: 0, revenue: 'entry' })
+    const run = makeRunDailyAlerts(deps)
+
+    const first = await run(TENANT)
+    const second = await run(TENANT)
+
+    expect([first.taxReserve, second.taxReserve]).toEqual([1, 0])
+    expect(taxAlerts(deps)).toHaveLength(1)
+    expect(taxAlerts(deps)[0]?.dedupeKey).toBe(
+      `TAX_RESERVE_SHORT:pj:${COMPETENCE}:${DAY}`,
+    )
+  })
+
+  it('criterion 5: the next day emits again', async () => {
+    const deps = await setup({ balance: 0, revenue: 'entry' })
+    const run = makeRunDailyAlerts(deps)
+    await run(TENANT)
+    deps.clock.set(new Date('2026-12-11T12:00:00Z'))
+
+    const next = await run(TENANT)
+
+    expect(next.taxReserve).toBe(1)
+    expect(taxAlerts(deps).map(alert => alert.dedupeKey)).toEqual([
+      `TAX_RESERVE_SHORT:pj:${COMPETENCE}:2026-12-10`,
+      `TAX_RESERVE_SHORT:pj:${COMPETENCE}:2026-12-11`,
+    ])
+  })
+
+  it('criterion 6: missing revenue and no DAS bill alerts even when the balance covers the rest', async () => {
+    const deps = await setup({ balance: 10_000_000 })
+
+    const result = await makeRunDailyAlerts(deps)(TENANT)
+
+    expect(result.taxReserve).toBe(1)
+    expect(taxAlerts(deps)[0]?.data).toMatchObject({
+      neededCents: String(INSS),
+      shortfallCents: '0',
+      revenueMissing: COMPETENCE,
+      competence: COMPETENCE,
+    })
+  })
+
+  it('criterion 7: a cancelled invoice is not revenue', async () => {
+    const deps = await setup({ balance: 10_000_000, revenue: 'cancelled' })
+
+    const result = await makeRunDailyAlerts(deps)(TENANT)
+
+    expect(result.taxReserve).toBe(1)
+    expect(taxAlerts(deps)[0]?.data.revenueMissing).toBe(COMPETENCE)
+    expect(taxAlerts(deps)[0]?.data.neededCents).toBe(String(INSS))
+  })
+
+  it('criterion 7: an issued invoice is revenue and sets the DAS estimate', async () => {
+    const deps = await setup({ balance: 0, revenue: 'invoice' })
+
+    await makeRunDailyAlerts(deps)(TENANT)
+
+    const [alert] = taxAlerts(deps)
+    expect(alert?.data.revenueMissing ?? '').toBe('')
+    expect(alert?.data.neededCents).toBe(String(DAS_ESTIMATE + INSS))
+  })
+
+  it('criterion 8: a bill the bank debits by itself is not funded', async () => {
+    const deps = await setup({ balance: DAS_BILL + INSS, revenue: 'entry' })
+    await deps.bills.save(dasBill())
+    await deps.bills.save(
+      bill({
+        id: 'debit',
+        entityId: 'pj',
+        dueDate: '2026-12-15',
+        amount: Money.of(50_000),
+      }),
+    )
+    await makeSetAutoDebit(deps, makeGetBill(deps))(TENANT, 'debit', true)
+
+    const result = await makeRunDailyAlerts(deps)(TENANT)
+
+    expect(result.taxReserve).toBe(0)
+    expect(taxAlerts(deps)).toHaveLength(0)
+  })
+
+  it('criterion 8: the same bill without auto-debit does raise the alert', async () => {
+    const deps = await setup({ balance: DAS_BILL + INSS, revenue: 'entry' })
+    await deps.bills.save(dasBill())
+    await deps.bills.save(
+      bill({
+        id: 'manual',
+        entityId: 'pj',
+        dueDate: '2026-12-15',
+        amount: Money.of(50_000),
+      }),
+    )
+
+    const result = await makeRunDailyAlerts(deps)(TENANT)
+
+    expect(result.taxReserve).toBe(1)
+    expect(taxAlerts(deps)[0]?.data.shortfallCents).toBe('50000')
+  })
+
+  it('keeps the low balance alert independent of the tax reserve one', async () => {
+    const deps = await setup({ balance: 0, revenue: 'entry' })
+    await deps.bills.save(
+      bill({
+        id: 'tomorrow',
+        entityId: 'pj',
+        dueDate: '2026-12-11',
+        amount: Money.of(8_000),
+      }),
+    )
+
+    const result = await makeRunDailyAlerts(deps)(TENANT)
+
+    expect([result.lowBalance, result.taxReserve]).toEqual([1, 1])
+    expect(deps.alerts.types()).toContain('LOW_BALANCE')
+    expect(deps.alerts.types()).toContain('TAX_RESERVE_SHORT')
+  })
+})
