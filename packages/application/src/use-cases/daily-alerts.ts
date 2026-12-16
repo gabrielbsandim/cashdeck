@@ -178,7 +178,14 @@ export function makeRunDailyAlerts(deps: DailyAlertDeps) {
         ? 1
         : 0
     }
-    const taxReserve = (await taxReserveAlert(tenantId, day, unpaid)) ? 1 : 0
+    const taxReserve = (await taxReserveAlert(
+      tenantId,
+      day,
+      unpaid,
+      isAutoDebit,
+    ))
+      ? 1
+      : 0
     const budgets = await runBudgetAlerts(tenantId)
     return {
       ...result,

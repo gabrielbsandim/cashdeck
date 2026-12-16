@@ -384,6 +384,18 @@ describe('tax reserve alert', () => {
     expect(taxAlerts(deps)[0]?.data.shortfallCents).toBe('50000')
   })
 
+  it('criterion 8: a guide the bank debits by itself replaces its estimate and adds nothing', async () => {
+    for (const day of [DAY, '2026-12-19']) {
+      const deps = await setup({ day, balance: INSS, revenue: 'entry' })
+      await deps.bills.save(dasBill())
+      await makeSetAutoDebit(deps, makeGetBill(deps))(TENANT, 'das', true)
+
+      const result = await makeRunDailyAlerts(deps)(TENANT)
+
+      expect([day, result.taxReserve]).toEqual([day, 0])
+    }
+  })
+
   it('keeps the low balance alert independent of the tax reserve one', async () => {
     const deps = await setup({ balance: 0, revenue: 'entry' })
     await deps.bills.save(
