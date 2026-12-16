@@ -258,6 +258,8 @@ type NoteOptions = {
   competence?: string | null
   amount?: string | null
   issuer?: string
+  provider?: string
+  emit?: string
   taxIssued?: string
   toma?: string | null
 }
@@ -268,6 +270,8 @@ function noteXml(key: string, options: NoteOptions = {}): string {
     competence = '2026-11-01',
     amount = '20505.80',
     issuer = COMPANY,
+    provider = issuer,
+    emit = `<CNPJ>${issuer}</CNPJ>`,
     taxIssued = '1',
     toma = `<CNPJ>${TAKER_CNPJ}</CNPJ><xNome>FICTIONAL BUYER SA</xNome>`,
   } = options
@@ -275,7 +279,7 @@ function noteXml(key: string, options: NoteOptions = {}): string {
   const compet = competence === null ? '' : `<dCompet>${competence}</dCompet>`
   const serv = amount === null ? '' : `<vServ>${amount}</vServ>`
   const num = number === null ? '' : `<nNFSe>${number}</nNFSe>`
-  return `<?xml version="1.0" encoding="UTF-8"?><NFSe versao="1.01" xmlns="${NS}"><infNFSe Id="NFS${key}">${num}<emit><CNPJ>${issuer}</CNPJ><xNome>FICTIONAL ISSUER LTDA</xNome></emit><valores><vLiq>1.00</vLiq></valores><DPS versao="1.01"><infDPS Id="DPS1"><tpAmb>1</tpAmb>${compet}<prest><CNPJ>${issuer}</CNPJ></prest>${tomaXml}<serv/><valores><vServPrest>${serv}</vServPrest><trib><tribMun><tribISSQN>${taxIssued}</tribISSQN></tribMun></trib></valores></infDPS></DPS></infNFSe><Signature/></NFSe>`
+  return `<?xml version="1.0" encoding="UTF-8"?><NFSe versao="1.01" xmlns="${NS}"><infNFSe Id="NFS${key}">${num}<emit>${emit}<xNome>FICTIONAL ISSUER LTDA</xNome></emit><valores><vLiq>1.00</vLiq></valores><DPS versao="1.01"><infDPS Id="DPS1"><tpAmb>1</tpAmb>${compet}<prest><CNPJ>${provider}</CNPJ></prest>${tomaXml}<serv/><valores><vServPrest>${serv}</vServPrest><trib><tribMun><tribISSQN>${taxIssued}</tribISSQN></tribMun></trib></valores></infDPS></DPS></infNFSe><Signature/></NFSe>`
 }
 
 function eventXml(cancelledKey: string, element: string): string {
@@ -547,5 +551,96 @@ describe('readDistribution (S1 behaviours)', () => {
     expect(result.lastNsu).toBe(6)
     expect(result.notes.map(n => n.accessKey)).toEqual([keyOf(5)])
     expect(result.cancelledKeys).toEqual([keyOf(3)])
+  })
+})
+
+describe('readDistribution refuses what it cannot classify', () => {
+  const envelope = (fields: Record<string, unknown>) => JSON.stringify(fields)
+
+  it('reads the issuer from emit, not prest', () => {
+    const body = lot([
+      note(5, { provider: OTHER_COMPANY }),
+      note(6, { issuer: OTHER_COMPANY, provider: COMPANY }),
+    ])
+    const result = readDistribution(200, body, COMPANY, 4)
+    expect(result.notes.map(n => n.accessKey)).toEqual([keyOf(5)])
+  })
+
+  it('leaves out a note issued by a person (emit CPF)', () => {
+    const body = lot([note(5, { emit: `<CPF>${TAKER_CPF}</CPF>` })])
+    expect(readDistribution(200, body, COMPANY, 4).notes).toEqual([])
+  })
+
+  it('throws naming the NSU when a note names no issuer', () => {
+    const body = lot([note(731, { emit: '' })])
+    expect(messageOf(() => readDistribution(200, body, COMPANY, 4))).toContain(
+      '731',
+    )
+  })
+
+  it('throws naming the NSU when a cancellation names no NFS-e', () => {
+    const xml = eventXml(keyOf(3), 'e101101').replace(
+      /<chNFSe>\d+<\/chNFSe>/,
+      '',
+    )
+    const body = lot([{ nsu: 731, type: 'EVENTO', xml }])
+    expect(messageOf(() => readDistribution(200, body, COMPANY, 4))).toContain(
+      '731',
+    )
+  })
+
+  it('reads the document kind in any casing', () => {
+    const body = lot([note(5)]).replace('"NFSE"', '"nfse"')
+    expect(readDistribution(200, body, COMPANY, 4).notes).toHaveLength(1)
+  })
+
+  it('throws naming the NSU on a document of an unknown kind', () => {
+    const body = lot([note(731)]).replace('"NFSE"', '"PEDIDO"')
+    expect(messageOf(() => readDistribution(200, body, COMPANY, 4))).toContain(
+      '731',
+    )
+  })
+
+  it('treats a 404 with E2230 as nothing found', () => {
+    const body = envelope({ Erros: [{ Codigo: 'E2230', Descricao: 'x' }] })
+    expect(readDistribution(404, body, COMPANY, 12).lastNsu).toBe(12)
+  })
+
+  it('throws on a 404 that is not the nothing-found answer', () => {
+    const body = envelope({ Erros: [{ Codigo: 'E0001', Descricao: 'Route' }] })
+    expect(messageOf(() => readDistribution(404, body, COMPANY, 12))).toContain(
+      'E0001',
+    )
+  })
+
+  it.each([
+    ['a page that is not JSON', '<html>maintenance</html>'],
+    [
+      'an unknown status',
+      envelope({ StatusProcessamento: 'OUTRO', LoteDFe: [] }),
+    ],
+    [
+      'a lot that is not a list',
+      envelope({ StatusProcessamento: 'DOCUMENTOS_LOCALIZADOS' }),
+    ],
+  ])('throws on a 200 with %s', (_, body) => {
+    expect(messageOf(() => readDistribution(200, body, COMPANY, 7))).toContain(
+      '7',
+    )
+  })
+
+  it('stays linear on a document of unclosed tags', () => {
+    const toma = '<toma>'.repeat(200_000)
+    const body = lot([
+      note(5, { toma: null }),
+      {
+        nsu: 6,
+        type: 'NFSE',
+        xml: noteXml(keyOf(6), { toma: null }).replace('<serv/>', toma),
+      },
+    ])
+    const started = Date.now()
+    readDistribution(200, body, COMPANY, 4)
+    expect(Date.now() - started).toBeLessThan(1000)
   })
 })

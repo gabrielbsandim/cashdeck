@@ -395,15 +395,19 @@ export class FakeInvoiceIssuer implements InvoiceIssuer {
 
 export class FakeNfseDistribution implements NfseDistribution {
   readonly lots: Record<number, NfseLot> = {}
-  readonly calls: Array<{ nsu: number; scope: IssuerScope }> = []
+  readonly calls: Array<{ nsu: number; scope: IssuerScope; taxId: string }> = []
   private failure: unknown = null
 
   failWith(error: unknown): void {
     this.failure = error
   }
 
-  async after(nsu: number, scope: IssuerScope): Promise<NfseLot> {
-    this.calls.push({ nsu, scope })
+  async after(
+    nsu: number,
+    scope: IssuerScope,
+    taxId: string,
+  ): Promise<NfseLot> {
+    this.calls.push({ nsu, scope, taxId })
     const failure = this.failure
     if (failure) {
       this.failure = null

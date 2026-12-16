@@ -1390,7 +1390,7 @@ describe('S1 behaviour 10: after reads the ADN distribution', () => {
   it('sends GET /DFe/{nsu}?lote=true&cnpjConsulta={cnpj} on the adn service', async () => {
     const { issuer, sefin } = setup()
     sefin.on(route(40), res(200, lotBody))
-    const result = await issuer.after(40, SCOPE)
+    const result = await issuer.after(40, SCOPE, CNPJ)
     expect(sefin.routesCalled).toEqual([route(40)])
     expect(result).toEqual({
       lastNsu: 41,
@@ -1402,7 +1402,7 @@ describe('S1 behaviour 10: after reads the ADN distribution', () => {
   it('uses the CNPJ of the certificate, letters included', async () => {
     const { issuer, sefin } = setup({ fixture: fixtures.letters })
     sefin.on(route(0, LETTERS), res(404, ''))
-    const result = await issuer.after(0, SCOPE)
+    const result = await issuer.after(0, SCOPE, LETTERS)
     expect(result).toEqual({ lastNsu: 0, notes: [], cancelledKeys: [] })
     expect(sefin.routesCalled).toEqual([route(0, LETTERS)])
   })
@@ -1410,21 +1410,21 @@ describe('S1 behaviour 10: after reads the ADN distribution', () => {
   it('asks for NFSE_CERTIFICATE under the scope', async () => {
     const { issuer, sefin, asked } = setup()
     sefin.on(route(3), res(404, ''))
-    await issuer.after(3, SCOPE)
+    await issuer.after(3, SCOPE, CNPJ)
     expect(asked[0]).toEqual({ name: 'NFSE_CERTIFICATE', scope: SCOPE })
   })
 
   it('throws when the ADN rejects, naming the NSU', async () => {
     const { issuer, sefin } = setup()
     sefin.on(route(3), res(500, rejection(['E9999', 'Unavailable'])))
-    const error = await failureOf(issuer.after(3, SCOPE))
+    const error = await failureOf(issuer.after(3, SCOPE, CNPJ))
     expect((error as Error).message).toContain('3')
     expect((error as Error).message).toContain('E9999')
   })
 
   it('throws ProviderNotConfiguredError with no certificate and no call', async () => {
     const { issuer, sefin } = setup({ credential: null })
-    expect(await failureOf(issuer.after(3, SCOPE))).toBeInstanceOf(
+    expect(await failureOf(issuer.after(3, SCOPE, CNPJ))).toBeInstanceOf(
       ProviderNotConfiguredError,
     )
     expect(sefin.calls).toHaveLength(0)
@@ -1434,7 +1434,51 @@ describe('S1 behaviour 10: after reads the ADN distribution', () => {
 describe('after with a certificate that carries no CNPJ', () => {
   it('refuses before calling the ADN', async () => {
     const { issuer, sefin } = setup({ fixture: fixtures.noCnpj })
-    expect(await failureOf(issuer.after(3, SCOPE))).toBeInstanceOf(
+    expect(await failureOf(issuer.after(3, SCOPE, CNPJ))).toBeInstanceOf(
+      ValidationError,
+    )
+    expect(sefin.calls).toHaveLength(0)
+  })
+})
+
+describe('after keeps to the company it was asked for', () => {
+  const noteLot = (issuer: string) =>
+    JSON.stringify({
+      StatusProcessamento: 'DOCUMENTOS_LOCALIZADOS',
+      LoteDFe: [
+        {
+          NSU: 9,
+          ChaveAcesso: KEY,
+          TipoDocumento: 'NFSE',
+          ArquivoXml: pack(
+            `<NFSe><infNFSe><nNFSe>12</nNFSe><emit><CNPJ>${issuer}</CNPJ></emit><DPS><infDPS><dCompet>2026-11-01</dCompet><valores><vServPrest><vServ>150.00</vServ></vServPrest></valores></infDPS></DPS></infNFSe></NFSe>`,
+          ),
+        },
+      ],
+    })
+
+  it('returns the notes the certificate company issued', async () => {
+    const { issuer, sefin } = setup()
+    sefin.on(
+      `adn GET /DFe/8?lote=true&cnpjConsulta=${CNPJ}`,
+      res(200, noteLot(CNPJ)),
+    )
+    const lot = await issuer.after(8, SCOPE, CNPJ)
+    expect(lot.notes.map(note => [note.accessKey, note.brlCents])).toEqual([
+      [KEY, 15000],
+    ])
+  })
+
+  it('accepts the company CNPJ masked', async () => {
+    const { issuer, sefin } = setup()
+    const masked = `${CNPJ.slice(0, 2)}.${CNPJ.slice(2, 5)}.${CNPJ.slice(5, 8)}/${CNPJ.slice(8, 12)}-${CNPJ.slice(12)}`
+    sefin.on(`adn GET /DFe/8?lote=true&cnpjConsulta=${CNPJ}`, res(404, ''))
+    expect((await issuer.after(8, SCOPE, masked)).lastNsu).toBe(8)
+  })
+
+  it('refuses a certificate of another company before calling the ADN', async () => {
+    const { issuer, sefin } = setup({ fixture: fixtures.other })
+    expect(await failureOf(issuer.after(8, SCOPE, CNPJ))).toBeInstanceOf(
       ValidationError,
     )
     expect(sefin.calls).toHaveLength(0)

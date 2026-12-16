@@ -143,8 +143,13 @@ const REJECTED = 'REJEICAO'
 const COMPETENCE = /^(\d{4}-\d{2})-\d{2}$/
 const AMOUNT = /^(\d+)(?:\.(\d{1,2}))?$/
 
+// indexOf, not a lazy regex: a hostile document of unclosed tags stays linear.
 function readBlock(xml: string, name: string): string {
-  return new RegExp(`<${name}>[\\s\\S]*?</${name}>`).exec(xml)?.[0] ?? ''
+  const start = xml.indexOf(`<${name}>`)
+  const close = `</${name}>`
+  const end = start < 0 ? -1 : xml.indexOf(close, start)
+  if (end < 0) return ''
+  return xml.slice(start, end + close.length)
 }
 
 function rejectionText(body: string): string {
@@ -212,8 +217,28 @@ function readEntryOf(entry: unknown): LotEntry {
   }
 }
 
+const FOUND = 'DOCUMENTOS_LOCALIZADOS'
+// E2220: nothing after the NSU asked; E2230: nothing at it.
+const NOTHING_CODES = new Set(['E2220', 'E2230'])
+
+function refused(status: number, body: string, nsu: number): Error {
+  return new Error(
+    `The ADN refused the documents after NSU ${nsu} (${status}): ${rejectionText(body)}`,
+  )
+}
+
+function foundNothing(
+  envelope: Record<string, unknown>,
+  body: string,
+): boolean {
+  if (!body.trim()) return true
+  if (envelope.statusprocessamento === NOTHING_FOUND) return true
+  const codes = readRejections(body).map(({ code }) => code)
+  return codes.every(code => NOTHING_CODES.has(code))
+}
+
 // Notes the company took also come back; only its own are revenue, but every
-// NSU read moves the cursor.
+// NSU read moves the cursor, so a document that cannot be classified throws.
 export function readDistribution(
   status: number,
   body: string,
@@ -221,19 +246,23 @@ export function readDistribution(
   nsu: number,
 ): NfseLot {
   const empty = { lastNsu: nsu, notes: [], cancelledKeys: [] }
-  if (status === 404) return empty
   const parsed = parseJson(body)
   const envelope = isRecord(parsed) ? lowerKeys(parsed) : {}
-  const processing = envelope.statusprocessamento
-  if (status < 200 || status >= 300 || processing === REJECTED) {
+  if (status === 404 && foundNothing(envelope, body)) return empty
+  if (status < 200 || status >= 300) throw refused(status, body, nsu)
+  if (envelope.statusprocessamento === NOTHING_FOUND) return empty
+  if (envelope.statusprocessamento === REJECTED) {
+    throw refused(status, body, nsu)
+  }
+  if (
+    envelope.statusprocessamento !== FOUND ||
+    !Array.isArray(envelope.lotedfe)
+  ) {
     throw new Error(
-      `The ADN refused the documents after NSU ${nsu} (${status}): ${rejectionText(body)}`,
+      `The ADN answered the documents after NSU ${nsu} in an unknown shape.`,
     )
   }
-  if (processing === NOTHING_FOUND) return empty
-  const entries = (Array.isArray(envelope.lotedfe) ? envelope.lotedfe : []).map(
-    readEntryOf,
-  )
+  const entries = envelope.lotedfe.map(readEntryOf)
   const lot: NfseLot = {
     lastNsu: Math.max(nsu, ...entries.map(entry => entry.nsu)),
     notes: [],
@@ -246,12 +275,31 @@ export function readDistribution(
 }
 
 function collect(lot: NfseLot, entry: LotEntry, companyCnpj: string): void {
-  if (entry.kind === 'EVENTO') {
-    const key = readTag(entry.xml, 'chNFSe')
-    if (key && CANCELLING_ELEMENT.test(entry.xml)) lot.cancelledKeys.push(key)
-    return
+  switch (entry.kind.toUpperCase()) {
+    case 'EVENTO':
+      return collectEvent(lot, entry)
+    case 'NFSE':
+      return collectNote(lot, entry, companyCnpj)
+    default:
+      throw new Error(`The document at NSU ${entry.nsu} is of an unknown kind.`)
   }
-  if (entry.kind !== 'NFSE') return
-  if (readTag(readBlock(entry.xml, 'emit'), 'CNPJ') !== companyCnpj) return
+}
+
+function collectEvent(lot: NfseLot, entry: LotEntry): void {
+  if (!CANCELLING_ELEMENT.test(entry.xml)) return
+  const key = readTag(entry.xml, 'chNFSe')
+  if (!key) {
+    throw new Error(`The cancellation at NSU ${entry.nsu} names no NFS-e.`)
+  }
+  lot.cancelledKeys.push(key)
+}
+
+function collectNote(lot: NfseLot, entry: LotEntry, companyCnpj: string): void {
+  const emit = readBlock(entry.xml, 'emit')
+  const issuer = readTag(emit, 'CNPJ') ?? readTag(emit, 'CPF')
+  if (!issuer) {
+    throw new Error(`The NFS-e at NSU ${entry.nsu} names no issuer.`)
+  }
+  if (issuer !== companyCnpj) return
   lot.notes.push(readNote(entry.xml, entry.accessKey, entry.nsu))
 }

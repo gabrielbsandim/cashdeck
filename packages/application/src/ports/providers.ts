@@ -312,8 +312,9 @@ export type NfseLot = {
 }
 
 export interface NfseDistribution {
-  // The documents after nsu (exclusive) for the company of the scope's certificate.
-  after(nsu: number, scope: IssuerScope): Promise<NfseLot>
+  // The documents after nsu (exclusive) of the company with this CNPJ; the
+  // scope's certificate must belong to it, since the resolver may fall back.
+  after(nsu: number, scope: IssuerScope, taxId: string): Promise<NfseLot>
 }
 
 export type NotificationText = { title: string; body: string }
