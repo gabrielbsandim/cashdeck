@@ -183,8 +183,8 @@ monthly average of `GET /home/personal/funding`). The `ReserveFunder` port is
 kept for the check before each personal Asaas payment: `ManualTopUpFunder`
 reads the Asaas balance (`AsaasRail.balanceCents`) and, when it falls short,
 fails the round with a reason that asks for a top-up, so the bills fall to
-assisted with `RESERVE_FUNDING_FAILED`. `LOW_BALANCE` warns the day before,
-for any entity whose reserve account falls short of its bills due tomorrow.
+assisted with `RESERVE_FUNDING_FAILED`. `LOW_BALANCE` warns the day before a
+ladder run that the reserve account of the entity does not cover.
 
 ### Asaas account (`AsaasStatementProvider`, PF)
 
@@ -215,8 +215,8 @@ The Inter Empresas account is read the same way as the Asaas one:
 `InterEmpresasRail`. An entity gets it once its routes go through Inter and
 the rail is enabled, which today is PJ only. Without Inter credentials the
 entity is skipped quietly. The account starts as the reserve unless the entity
-already has one, so `LOW_BALANCE` checks the PJ bills due tomorrow against the
-Inter balance. The home sync time leaves it out, as it does the Asaas one.
+already has one, so `LOW_BALANCE` checks the PJ bills of tomorrow's ladder run
+against the Inter balance. The home sync time leaves it out, as it does the Asaas one.
 
 - `listAccounts`: `GET /banking/v2/saldo`; the balance is `disponivel`.
 - `listTransactions`: `GET /banking/v2/extrato/completo` with `dataInicio`,
