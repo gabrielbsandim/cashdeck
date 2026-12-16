@@ -31,6 +31,7 @@ String alertKindLabel(AppLocalizations l10n, AlertKind kind) => switch (kind) {
   AlertKind.budgetLimitReached => l10n.alertKindBudgetLimitReached,
   AlertKind.monthlyRecap => l10n.alertKindMonthlyRecap,
   AlertKind.cardChargeCaptured => l10n.alertKindCardChargeCaptured,
+  AlertKind.taxReserveShort => l10n.alertKindTaxReserveShort,
   AlertKind.other => l10n.alertKindOther,
 };
 
@@ -57,6 +58,7 @@ IconData alertKindIcon(AlertKind kind) => switch (kind) {
   AlertKind.budgetLimitReached => Symbols.donut_large_rounded,
   AlertKind.monthlyRecap => Symbols.auto_stories_rounded,
   AlertKind.cardChargeCaptured => Symbols.contactless_rounded,
+  AlertKind.taxReserveShort => Symbols.account_balance_rounded,
   AlertKind.other => Symbols.notifications_rounded,
 };
 
@@ -204,7 +206,24 @@ final Map<AlertKind, _Builder> _builders = {
     body: l10n.alertTextRecapBody(d['income'], d['expenses']),
   ),
   AlertKind.cardChargeCaptured: _cardChargeCaptured,
+  AlertKind.taxReserveShort: _taxReserveShort,
 };
+
+// The server asks for the month's revenue, the shortfall, or both at once.
+AlertText _taxReserveShort(AppLocalizations l10n, _AlertData d) {
+  final short = d['shortfallCents'] != '0';
+  final missing = d.fields['revenueMissing'] != null;
+  final parts = [
+    if (missing) l10n.alertTextTaxRevenueBody(d['month']),
+    if (short) l10n.alertTextTaxReserveBody(d['shortfall'], d['dueDate']),
+  ];
+  return (
+    title: short
+        ? l10n.alertTextTaxReserveTitle
+        : l10n.alertTextTaxRevenueTitle,
+    body: parts.join(' '),
+  );
+}
 
 AlertText _cardChargeCaptured(AppLocalizations l10n, _AlertData d) {
   final title = d.fields['kind'] == 'REFUND'

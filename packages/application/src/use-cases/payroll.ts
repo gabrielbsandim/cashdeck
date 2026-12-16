@@ -1,4 +1,9 @@
-import { estimateCpp, Money, type SimplesAnnex } from '@cashdeck/domain'
+import {
+  estimateCpp,
+  Money,
+  proLaboreInss,
+  type SimplesAnnex,
+} from '@cashdeck/domain'
 import { type z } from 'zod'
 import { money } from '@/dtos/common'
 import {
@@ -94,6 +99,18 @@ export async function payrollWindow(
   return all
     .filter(entry => entry.month >= first && entry.month <= last)
     .sort((a, b) => b.month.localeCompare(a.month))
+}
+
+// A month without payroll entered repeats the latest pro-labore before it.
+export async function proLaboreGuide(
+  deps: Pick<Deps, 'documents'>,
+  tenantId: string,
+  competence: string,
+): Promise<Money | null> {
+  const entry = (await payrollWindow(deps, tenantId, competence)).find(
+    candidate => candidate.proLaboreCents > 0,
+  )
+  return entry ? proLaboreInss(Money.of(entry.proLaboreCents)) : null
 }
 
 const NOTHING_ENTERED: RevenueEntry = {

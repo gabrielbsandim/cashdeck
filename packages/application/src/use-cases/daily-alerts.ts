@@ -11,7 +11,8 @@ import { billAlert, formatDay, formatMoney } from '@/use-cases/alert-events'
 import { loadAutoDebit } from '@/use-cases/auto-debit'
 import { makeRunBudgetAlerts } from '@/use-cases/budget-alerts'
 import { type Deps } from '@/use-cases/deps'
-import { allPages } from '@/use-cases/shared'
+import { allPages, firstDay, monthOf } from '@/use-cases/shared'
+import { makeTaxReserveAlert } from '@/use-cases/tax-reserve-alert'
 import {
   makeWatchAlerts,
   type WatchAlertDeps,
@@ -32,12 +33,14 @@ type DailyAlertDeps = Pick<
   | 'budgets'
   | 'audit'
   | 'ids'
+  | 'invoices'
 > &
   WatchAlertDeps
 
 export type DailyAlertsResult = {
   dueSoon: number
   lowBalance: number
+  taxReserve: number
   budgets: number
 } & WatchAlertsResult
 
@@ -52,9 +55,13 @@ const UNPAID: readonly BillStatus[] = [
 // bills are paid from elsewhere.
 const FUNDED: readonly BillStatus[] = ['OPEN', 'NEEDS_CONFIRMATION']
 
+// Wide enough for tomorrow's ladder run and for this month's tax guides.
+const MONTH_DAYS = 31
+
 export function makeRunDailyAlerts(deps: DailyAlertDeps) {
   const runWatchAlerts = makeWatchAlerts(deps)
   const runBudgetAlerts = makeRunBudgetAlerts(deps)
+  const taxReserveAlert = makeTaxReserveAlert(deps)
 
   async function dueBetween(
     tenantId: string,
@@ -143,8 +150,15 @@ export function makeRunDailyAlerts(deps: DailyAlertDeps) {
     const horizon = addBusinessDays(tomorrow, 1)
     const isAutoDebit = await loadAutoDebit(deps, tenantId)
     // The bank debits these by itself: nothing to pay and nothing to fund.
-    const bills = (await dueBetween(tenantId, tomorrow, horizon)).filter(
-      bill => !isAutoDebit(bill),
+    const unpaid = (
+      await dueBetween(
+        tenantId,
+        firstDay(monthOf(day)),
+        addDays(day, MONTH_DAYS),
+      )
+    ).filter(bill => !isAutoDebit(bill))
+    const bills = unpaid.filter(
+      bill => bill.dueDate >= tomorrow && bill.dueDate <= horizon,
     )
     const result = { dueSoon: 0, lowBalance: 0 }
     for (const bill of bills.filter(item => item.dueDate === tomorrow)) {
@@ -164,7 +178,13 @@ export function makeRunDailyAlerts(deps: DailyAlertDeps) {
         ? 1
         : 0
     }
+    const taxReserve = (await taxReserveAlert(tenantId, day, unpaid)) ? 1 : 0
     const budgets = await runBudgetAlerts(tenantId)
-    return { ...result, budgets, ...(await runWatchAlerts(tenantId)) }
+    return {
+      ...result,
+      taxReserve,
+      budgets,
+      ...(await runWatchAlerts(tenantId)),
+    }
   }
 }

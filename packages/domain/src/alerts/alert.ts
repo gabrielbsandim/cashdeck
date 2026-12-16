@@ -21,6 +21,7 @@ export const ALERT_TYPES = [
   'BUDGET_LIMIT_REACHED',
   'MONTHLY_RECAP',
   'CARD_CHARGE_CAPTURED',
+  'TAX_RESERVE_SHORT',
 ] as const
 export type AlertType = (typeof ALERT_TYPES)[number]
 

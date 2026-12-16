@@ -13,7 +13,6 @@ import {
   type LocalDate,
   Money,
   projectBalances,
-  proLaboreInss,
   type Transaction,
 } from '@cashdeck/domain'
 import { money } from '@/dtos/common'
@@ -24,7 +23,7 @@ import {
 } from '@/dtos/home'
 import { type Deps } from '@/use-cases/deps'
 import { commitmentsAhead } from '@/use-cases/funding-plan'
-import { payrollWindow } from '@/use-cases/payroll'
+import { proLaboreGuide } from '@/use-cases/payroll'
 import { isRailAccountItem } from '@/use-cases/rail-accounts'
 import { issQuote } from '@/use-cases/revenue'
 import {
@@ -332,7 +331,6 @@ export function makeCompanySummary(
 }
 
 // The pro-labore guide still to pay: last month's until its due date passes.
-// A month without payroll entered repeats the latest pro-labore before it.
 async function inssOf(
   deps: Pick<Deps, 'documents'>,
   tenantId: string,
@@ -340,16 +338,11 @@ async function inssOf(
 ): Promise<CompanySummary['inss']> {
   const previous = addMonths(monthOf(day), -1)
   const competence = dasDueDate(previous) >= day ? previous : monthOf(day)
-  const entry = (await payrollWindow(deps, tenantId, competence)).find(
-    candidate => candidate.proLaboreCents > 0,
-  )
-  if (!entry) {
+  const guide = await proLaboreGuide(deps, tenantId, competence)
+  if (!guide) {
     return null
   }
-  return {
-    estimate: money(proLaboreInss(Money.of(entry.proLaboreCents))),
-    due: dasDueDate(competence),
-  }
+  return { estimate: money(guide), due: dasDueDate(competence) }
 }
 
 async function draftsOf(

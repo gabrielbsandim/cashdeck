@@ -3622,6 +3622,28 @@
       }
     }
   },
+  "alertKindTaxReserveShort": "Reserva de impostos",
+  "alertTextTaxReserveTitle": "Reserva curta para os impostos",
+  "alertTextTaxReserveBody": "Faltam {shortfall} na reserva da PJ para as guias e contas até {dueDate}.",
+  "@alertTextTaxReserveBody": {
+    "placeholders": {
+      "shortfall": {
+        "type": "String"
+      },
+      "dueDate": {
+        "type": "String"
+      }
+    }
+  },
+  "alertTextTaxRevenueTitle": "Receita do mês em falta",
+  "alertTextTaxRevenueBody": "Lance a receita de {month} para estimar o DAS.",
+  "@alertTextTaxRevenueBody": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
   "approvalPaidToast": "O banco confirmou e a conta está paga.",
   "approvalPendingToast": "O banco ainda não confirmou. A conta se atualiza sozinha quando ele confirmar.",
   "approvalUpdatedToast": "A conta foi atualizada com a resposta do banco.",

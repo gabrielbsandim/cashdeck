@@ -48,6 +48,11 @@ const SOURCE_NAMES_EN: Record<string, string> = { GMAIL: 'email', DDA: 'DDA' }
 
 const due = (d: AlertData) => `${d.payee} · ${d.amount}`
 
+const isShort = (d: AlertData) => d.shortfallCents !== '0'
+const onlyRevenueMissing = (d: AlertData) => !isShort(d) && !!d.revenueMissing
+const sentences = (parts: readonly string[]) =>
+  parts.filter(part => part !== '').join(' ')
+
 // Built-in categories are stored with their English name.
 export const CATEGORY_NAMES_PT: Record<string, string> = {
   groceries: 'Mercado',
@@ -184,6 +189,19 @@ export const ALERT_TEXTS: Record<AlertType, (d: AlertData) => AlertText> = {
         : 'Compra no cartão registrada',
     body: `${d.card}: ${d.merchant} · ${d.amount} em ${d.day}${installmentPt(d)}.`,
   }),
+  TAX_RESERVE_SHORT: d => ({
+    title: onlyRevenueMissing(d)
+      ? 'Receita do mês em falta'
+      : 'Reserva curta para os impostos',
+    body: sentences([
+      d.revenueMissing
+        ? `Lance a receita de ${d.month} para estimar o DAS.`
+        : '',
+      isShort(d)
+        ? `Faltam ${d.shortfall} na reserva da PJ para as guias e contas até ${d.dueDate}.`
+        : '',
+    ]),
+  }),
 }
 
 export const ALERT_TEXTS_EN: Record<AlertType, (d: AlertData) => AlertText> = {
@@ -292,6 +310,19 @@ export const ALERT_TEXTS_EN: Record<AlertType, (d: AlertData) => AlertText> = {
     title:
       d.kind === 'REFUND' ? 'Card refund recorded' : 'Card purchase recorded',
     body: `${d.card}: ${d.merchant} · ${d.amount} on ${d.day}${installmentEn(d)}.`,
+  }),
+  TAX_RESERVE_SHORT: d => ({
+    title: onlyRevenueMissing(d)
+      ? 'Monthly revenue missing'
+      : 'Reserve short for taxes',
+    body: sentences([
+      d.revenueMissing
+        ? `Enter the revenue of ${d.month} to estimate the DAS.`
+        : '',
+      isShort(d)
+        ? `${d.shortfall} short in the company reserve for the guides and bills due by ${d.dueDate}.`
+        : '',
+    ]),
   }),
 }
 

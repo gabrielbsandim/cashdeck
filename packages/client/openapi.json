@@ -28517,7 +28517,8 @@
                               "BUDGET_NEAR_LIMIT",
                               "BUDGET_LIMIT_REACHED",
                               "MONTHLY_RECAP",
-                              "CARD_CHARGE_CAPTURED"
+                              "CARD_CHARGE_CAPTURED",
+                              "TAX_RESERVE_SHORT"
                             ]
                           },
                           "entityId": {
@@ -28729,7 +28730,8 @@
                             "BUDGET_NEAR_LIMIT",
                             "BUDGET_LIMIT_REACHED",
                             "MONTHLY_RECAP",
-                            "CARD_CHARGE_CAPTURED"
+                            "CARD_CHARGE_CAPTURED",
+                            "TAX_RESERVE_SHORT"
                           ]
                         },
                         "entityId": {
@@ -28928,7 +28930,8 @@
                                   "BUDGET_NEAR_LIMIT",
                                   "BUDGET_LIMIT_REACHED",
                                   "MONTHLY_RECAP",
-                                  "CARD_CHARGE_CAPTURED"
+                                  "CARD_CHARGE_CAPTURED",
+                                  "TAX_RESERVE_SHORT"
                                 ]
                               },
                               "muted": {
@@ -29051,7 +29054,8 @@
                                   "BUDGET_NEAR_LIMIT",
                                   "BUDGET_LIMIT_REACHED",
                                   "MONTHLY_RECAP",
-                                  "CARD_CHARGE_CAPTURED"
+                                  "CARD_CHARGE_CAPTURED",
+                                  "TAX_RESERVE_SHORT"
                                 ]
                               },
                               "muted": {

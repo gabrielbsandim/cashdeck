@@ -26,6 +26,7 @@ enum AlertKind {
   budgetLimitReached('BUDGET_LIMIT_REACHED'),
   monthlyRecap('MONTHLY_RECAP'),
   cardChargeCaptured('CARD_CHARGE_CAPTURED'),
+  taxReserveShort('TAX_RESERVE_SHORT'),
   other('OTHER');
 
   new(this.wire);
