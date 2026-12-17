@@ -267,6 +267,9 @@ type NoteOptions = {
   toma?: string | null
   end?: string
   infDpsId?: string | null
+  issuedAt?: string | null
+  tribNac?: string | null
+  description?: string | null
 }
 
 function noteXml(key: string, options: NoteOptions = {}): string {
@@ -281,13 +284,20 @@ function noteXml(key: string, options: NoteOptions = {}): string {
     toma = `<CNPJ>${TAKER_CNPJ}</CNPJ><xNome>FICTIONAL BUYER SA</xNome>`,
     end = '<end/>',
     infDpsId = DPS_ID,
+    issuedAt = '2026-11-03T14:22:05-03:00',
+    tribNac = '010101',
+    description = 'Software development services',
   } = options
   const tomaXml = toma === null ? '' : `<toma>${toma}${end}</toma>`
   const dpsAttr = infDpsId === null ? '' : ` Id="${infDpsId}"`
   const compet = competence === null ? '' : `<dCompet>${competence}</dCompet>`
   const serv = amount === null ? '' : `<vServ>${amount}</vServ>`
+  const emitted = issuedAt === null ? '' : `<dhEmi>${issuedAt}</dhEmi>`
+  const code = tribNac === null ? '' : `<cTribNac>${tribNac}</cTribNac>`
+  const desc =
+    description === null ? '' : `<xDescServ>${description}</xDescServ>`
   const num = number === null ? '' : `<nNFSe>${number}</nNFSe>`
-  return `<?xml version="1.0" encoding="UTF-8"?><NFSe versao="1.01" xmlns="${NS}"><infNFSe Id="NFS${key}">${num}<emit>${emit}<xNome>FICTIONAL ISSUER LTDA</xNome></emit><valores><vLiq>1.00</vLiq></valores><DPS versao="1.01"><infDPS${dpsAttr}><tpAmb>1</tpAmb>${compet}<prest><CNPJ>${provider}</CNPJ></prest>${tomaXml}<serv/><valores><vServPrest>${serv}</vServPrest><trib><tribMun><tribISSQN>${taxIssued}</tribISSQN></tribMun></trib></valores></infDPS></DPS></infNFSe><Signature/></NFSe>`
+  return `<?xml version="1.0" encoding="UTF-8"?><NFSe versao="1.01" xmlns="${NS}"><infNFSe Id="NFS${key}">${num}<emit>${emit}<xNome>FICTIONAL ISSUER LTDA</xNome></emit><valores><vLiq>1.00</vLiq></valores><DPS versao="1.01"><infDPS${dpsAttr}><tpAmb>1</tpAmb>${emitted}${compet}<prest><CNPJ>${provider}</CNPJ></prest>${tomaXml}<serv><cServ>${code}${desc}</cServ></serv><valores><vServPrest>${serv}</vServPrest><trib><tribMun><tribISSQN>${taxIssued}</tribISSQN></tribMun></trib></valores></infDPS></DPS></infNFSe><Signature/></NFSe>`
 }
 
 function eventXml(cancelledKey: string, element: string): string {
@@ -333,6 +343,9 @@ describe('readDistribution (S1 behaviours)', () => {
         competence: '2026-11',
         brlCents: 2050580,
         isExport: false,
+        issuedOn: '2026-11-03',
+        serviceCode: '01.01',
+        description: 'Software development services',
         dpsId: DPS_ID,
         taker: { name: 'FICTIONAL BUYER SA', taxId: TAKER_CNPJ, country: 'BR' },
       },
@@ -634,6 +647,79 @@ describe('readDistribution (S1 behaviours)', () => {
       expect(message).toContain('731')
     },
   )
+
+  it('A1: issuedOn is the date part of dhEmi, as written with its offset', () => {
+    const issuedAt = '2026-11-30T23:59:59-03:00'
+    const [only] = readDistribution(
+      200,
+      lot([note(5, { issuedAt })]),
+      COMPANY,
+      4,
+    ).notes
+    expect(only?.issuedOn).toBe('2026-11-30')
+  })
+
+  it.each([
+    ['010101', '01.01'],
+    ['170201', '17.02'],
+    ['070502', '07.05'],
+  ])('A1: cTribNac %s is the service code %s', (tribNac, serviceCode) => {
+    const [only] = readDistribution(
+      200,
+      lot([note(5, { tribNac })]),
+      COMPANY,
+      4,
+    ).notes
+    expect(only?.serviceCode).toBe(serviceCode)
+  })
+
+  it.each([
+    ['dhEmi', { issuedAt: null }],
+    ['cTribNac', { tribNac: null }],
+    ['a short cTribNac', { tribNac: '010' }],
+    ['xDescServ', { description: null }],
+  ] as const)(
+    'A1: an own note missing %s throws naming its NSU',
+    (_, options) => {
+      const body = lot([note(5), note(731, options)])
+      expect(
+        messageOf(() => readDistribution(200, body, COMPANY, 4)),
+      ).toContain('731')
+    },
+  )
+
+  it('A1: decodes XML entities in the description', () => {
+    const description = 'A &amp; B &#233; &#xE9; &lt;x&gt; &quot;q&quot; &apos;'
+    const [only] = readDistribution(
+      200,
+      lot([note(5, { description })]),
+      COMPANY,
+      4,
+    ).notes
+    expect(only?.description).toBe('A & B é é <x> "q" \'')
+  })
+
+  it('A1: decodes XML entities in the taker name', () => {
+    const toma = `<CNPJ>${TAKER_CNPJ}</CNPJ><xNome>A &amp; B &#233;</xNome>`
+    const [only] = readDistribution(
+      200,
+      lot([note(5, { toma })]),
+      COMPANY,
+      4,
+    ).notes
+    expect(only?.taker.name).toBe('A & B é')
+  })
+
+  it('A1: does not decode an escaped entity twice', () => {
+    const description = '&amp;lt;'
+    const [only] = readDistribution(
+      200,
+      lot([note(5, { description })]),
+      COMPANY,
+      4,
+    ).notes
+    expect(only?.description).toBe('&lt;')
+  })
 
   it.each([
     ['16107.50', 1610750],
