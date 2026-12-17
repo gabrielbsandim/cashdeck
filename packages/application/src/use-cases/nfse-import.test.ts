@@ -501,6 +501,15 @@ describe('nfse import: failures keep the cursor (criterion 6)', () => {
     expect(await cursorOf(deps)).toBeNull()
   })
 
+  it('names a thrown value that is not an Error', async () => {
+    const { fake, run } = setup()
+    fake.failWith('socket closed')
+    const error = await caught(run(TENANT))
+    expect(error.message).toBe(
+      'NFS-e import stopped after NSU 0: socket closed',
+    )
+  })
+
   it('does not advance the cursor when a note fails to store', async () => {
     const { deps, fake, run } = setup()
     fake.lots[0] = lotOf(10, [note(1), note(2)])
