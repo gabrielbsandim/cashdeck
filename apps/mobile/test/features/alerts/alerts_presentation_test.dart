@@ -267,6 +267,10 @@ void main() {
       '$due: use the barcode in your bank app.',
     );
     expect(
+      textOf(AlertKind.paymentAssisted, {...bill, 'method': 'PIX_KEY'}).body,
+      '$due: send the Pix to the key in your bank app.',
+    );
+    expect(
       textOf(AlertKind.paymentAssisted, {...bill, 'method': 'NONE'}).body,
       '$due: pay in your bank app and mark it as paid.',
     );

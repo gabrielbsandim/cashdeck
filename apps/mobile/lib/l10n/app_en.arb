@@ -787,6 +787,7 @@
   "alertTextAssistedTitle": "Pay manually",
   "alertTextAssistedBody": "{due}: {hint}",
   "alertTextHintPix": "use the Pix copy and paste in your bank app.",
+  "alertTextHintPixKey": "send the Pix to the key in your bank app.",
   "alertTextHintBarcode": "use the barcode in your bank app.",
   "alertTextHintNone": "pay in your bank app and mark it as paid.",
   "alertTextApprovalTitle": "Approval pending in the bank",

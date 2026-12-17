@@ -316,6 +316,7 @@ String _category(AppLocalizations l10n, _AlertData d) {
 
 String _hint(AppLocalizations l10n, String method) => switch (method) {
   'PIX' => l10n.alertTextHintPix,
+  'PIX_KEY' => l10n.alertTextHintPixKey,
   'BARCODE' => l10n.alertTextHintBarcode,
   _ => l10n.alertTextHintNone,
 };

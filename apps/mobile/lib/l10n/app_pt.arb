@@ -1936,6 +1936,7 @@
     }
   },
   "alertTextHintPix": "use o Pix copia e cola no app do banco.",
+  "alertTextHintPixKey": "faça o Pix para a chave no app do banco.",
   "alertTextHintBarcode": "use o código de barras no app do banco.",
   "alertTextHintNone": "pague pelo app do banco e marque como paga.",
   "alertTextApprovalTitle": "Aprovação pendente no banco",

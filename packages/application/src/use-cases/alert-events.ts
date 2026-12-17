@@ -34,12 +34,14 @@ export const RAIL_NAMES: Record<RailId, string> = {
 
 const MANUAL_HINT: Record<string, string> = {
   PIX: 'use o Pix copia e cola no app do banco.',
+  PIX_KEY: 'faça o Pix para a chave no app do banco.',
   BARCODE: 'use o código de barras no app do banco.',
   NONE: 'pague pelo app do banco e marque como paga.',
 }
 
 const MANUAL_HINT_EN: Record<string, string> = {
   PIX: 'use the Pix copy and paste in your bank app.',
+  PIX_KEY: 'send the Pix to the key in your bank app.',
   BARCODE: 'use the barcode in your bank app.',
   NONE: 'pay in your bank app and mark it as paid.',
 }
@@ -369,6 +371,9 @@ export function monthName(
 export function manualMethod(bill: Bill): string {
   if (bill.pixCode) {
     return 'PIX'
+  }
+  if (bill.kind === 'PIX_KEY') {
+    return 'PIX_KEY'
   }
   return bill.code ? 'BARCODE' : 'NONE'
 }
