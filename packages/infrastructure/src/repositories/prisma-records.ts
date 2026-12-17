@@ -697,6 +697,18 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
     return row ? clientFromRow(row) : null
   }
 
+  async findClientByTaxId(
+    tenantId: string,
+    entityId: string,
+    taxId: string,
+  ): Promise<InvoiceClient | null> {
+    const row = await this.db.invoiceClient.findFirst({
+      where: { tenantId, entityId, taxId },
+      orderBy: { id: 'asc' },
+    })
+    return row ? clientFromRow(row) : null
+  }
+
   async saveClient(client: InvoiceClient): Promise<void> {
     const row = clientToRow(client)
     await this.db.invoiceClient.upsert({

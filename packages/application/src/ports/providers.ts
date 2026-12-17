@@ -302,7 +302,9 @@ export type DistributedNfse = {
   competence: string
   brlCents: number
   isExport: boolean
-  taker: { name: string; taxId: string | null }
+  // What the issuer stores as externalId while the note is still processing.
+  dpsId: string | null
+  taker: { name: string; taxId: string | null; country: string }
 }
 
 export type NfseLot = {

@@ -270,6 +270,11 @@ export interface InvoiceRepository {
     entityId: string,
     name: string,
   ): Promise<InvoiceClient | null>
+  findClientByTaxId(
+    tenantId: string,
+    entityId: string,
+    taxId: string,
+  ): Promise<InvoiceClient | null>
   saveClient(client: InvoiceClient): Promise<void>
   // Writes the content only while the row is a DRAFT with no DPS number.
   saveDraft(invoice: Invoice): Promise<boolean>

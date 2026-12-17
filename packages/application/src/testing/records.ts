@@ -376,6 +376,22 @@ export class InMemoryInvoiceRepository
     return found ?? null
   }
 
+  async findClientByTaxId(
+    tenantId: string,
+    entityId: string,
+    taxId: string,
+  ): Promise<InvoiceClient | null> {
+    const [oldest] = [...this.clients.values()]
+      .filter(
+        client =>
+          client.tenantId === tenantId &&
+          client.entityId === entityId &&
+          client.taxId === taxId,
+      )
+      .sort((a, b) => a.id.localeCompare(b.id))
+    return oldest ?? null
+  }
+
   async saveClient(client: InvoiceClient): Promise<void> {
     this.clients.set(key(client.tenantId, client.id), client)
   }
