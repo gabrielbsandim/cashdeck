@@ -28,6 +28,7 @@ const CURSOR = 'nfse-distribution'
 // Bounds one cron run; the next run carries on from the stored NSU.
 const MAX_LOTS = 5
 const UNIDENTIFIED_TAKER = 'Tomador não identificado'
+const ISSUER = 'sefin'
 
 const numberOf = (number: string) => number.replace(/^0+(?=\d)/, '')
 
@@ -81,16 +82,34 @@ export function makeNfseImport(deps: ImportDeps) {
     ) {
       return true
     }
-    // Notaas keeps its own id as externalId, so its notes are known by number.
+    // Notaas keeps its own id as externalId, so its notes are known by number;
+    // one it still processes has none yet, and the lot waits for the poll.
     const sameMonth = await deps.invoices.all(tenantId, {
       entityId: company.id,
       competenceFrom: note.competence,
       competenceTo: note.competence,
     })
     const number = numberOf(note.number)
-    return sameMonth.some(
-      invoice => invoice.number !== null && numberOf(invoice.number) === number,
+    if (
+      sameMonth.some(
+        invoice =>
+          invoice.number !== null && numberOf(invoice.number) === number,
+      )
+    ) {
+      return true
+    }
+    const pending = sameMonth.find(
+      invoice =>
+        invoice.number === null &&
+        invoice.status === 'PROCESSING' &&
+        invoice.issuer !== ISSUER,
     )
+    if (pending) {
+      throw new Error(
+        `The NFS-e ${note.number} may be invoice ${pending.id}, still processing at ${pending.issuer}; the import waits for its number.`,
+      )
+    }
+    return false
   }
 
   async function record(invoice: Invoice, action: string, details: object) {
@@ -126,7 +145,7 @@ export function makeNfseImport(deps: ImportDeps) {
       entityId: company.id,
       clientId: client.id,
       templateId: null,
-      issuer: 'sefin',
+      issuer: ISSUER,
       externalId: note.accessKey,
       number: note.number,
       status: 'ISSUED',
