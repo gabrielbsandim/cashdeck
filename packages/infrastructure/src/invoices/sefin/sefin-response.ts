@@ -166,11 +166,29 @@ function centsOf(amount: string): number | null {
   return Number(units) * 100 + Number(fraction.padEnd(2, '0'))
 }
 
-function takerOf(xml: string): DistributedNfse['taker'] {
+const DPS_ID = /<infDPS\s+Id="(DPS\d{42})"/
+const COUNTRY = /^[A-Z]{2}$/
+
+// A Brazilian id means a Brazilian taker; a foreign one must name its country,
+// so it is never saved as BR by default.
+function countryOf(toma: string, nsu: number): string {
+  if (!toma || readTag(toma, 'CNPJ') || readTag(toma, 'CPF')) return 'BR'
+  const country = readTag(readBlock(toma, 'endExt'), 'cPais') ?? ''
+  if (!COUNTRY.test(country)) {
+    throw new Error(`The NFS-e at NSU ${nsu} names no taker country.`)
+  }
+  return country
+}
+
+function takerOf(xml: string, nsu: number): DistributedNfse['taker'] {
   const toma = readBlock(xml, 'toma')
   const taxId =
     readTag(toma, 'CNPJ') ?? readTag(toma, 'CPF') ?? readTag(toma, 'NIF')
-  return { name: readTag(toma, 'xNome') ?? '', taxId }
+  return {
+    name: readTag(toma, 'xNome') ?? '',
+    taxId,
+    country: countryOf(toma, nsu),
+  }
 }
 
 function readNote(
@@ -192,7 +210,8 @@ function readNote(
     competence,
     brlCents,
     isExport: readTag(xml, 'tribISSQN') === '3',
-    taker: takerOf(xml),
+    dpsId: DPS_ID.exec(xml)?.[1] ?? null,
+    taker: takerOf(xml, nsu),
   }
 }
 

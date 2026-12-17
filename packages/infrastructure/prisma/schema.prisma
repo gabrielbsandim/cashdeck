@@ -659,7 +659,7 @@ model Invoice {
 
   @@unique([tenantId, entityId, dpsSeries, dpsNumber])
   @@index([tenantId, entityId, competence])
-  @@index([tenantId, externalId])
+  @@unique([tenantId, externalId])
   @@map("invoices")
 }
 
