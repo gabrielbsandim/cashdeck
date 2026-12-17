@@ -26,6 +26,7 @@ import {
 import {
   FakeInvoiceIssuer,
   FakeLlmProvider,
+  FakeNfseDistribution,
   FakeNotifier,
   FakeOpenFinanceProvider,
   FakePreviewProvider,
@@ -118,6 +119,7 @@ export function fullDeps(options: Options = {}) {
       (new FakeOpenFinanceProvider() as OpenFinanceProvider),
     preview: options.preview ?? new FakePreviewProvider(),
     issuer: new FakeInvoiceIssuer(),
+    nfseDistribution: new FakeNfseDistribution(),
     billSources: new Map<string, BillSource>(
       (options.billSources ?? []).map(source => [source.source, source]),
     ),

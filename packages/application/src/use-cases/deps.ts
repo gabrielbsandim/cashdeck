@@ -16,6 +16,7 @@ import { type RailId } from '@cashdeck/domain'
 import {
   type BillSource,
   type InvoiceIssuer,
+  type NfseDistribution,
   type Notifier,
   type OpenFinanceProvider,
   type RecipientDirectory,
@@ -105,6 +106,7 @@ export type Deps = {
   issuer: InvoiceIssuer
   // By id, so an invoice keeps reaching the issuer that issued it.
   issuers?: ReadonlyMap<string, InvoiceIssuer>
+  nfseDistribution: NfseDistribution
   billSources: ReadonlyMap<string, BillSource>
   pixLocations: PixLocationResolver
   recipientDirectory: RecipientDirectory

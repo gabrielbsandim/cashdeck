@@ -302,6 +302,10 @@ export type DistributedNfse = {
   competence: string
   brlCents: number
   isExport: boolean
+  issuedOn: string
+  // The LC 116 item, as invoices store it (01.01).
+  serviceCode: string
+  description: string
   // What the issuer stores as externalId while the note is still processing.
   dpsId: string | null
   taker: { name: string; taxId: string | null; country: string }

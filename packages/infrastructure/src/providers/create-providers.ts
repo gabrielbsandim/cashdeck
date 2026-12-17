@@ -2,6 +2,7 @@ import {
   type BillSource,
   type DocumentTextReader,
   type InvoiceIssuer,
+  type NfseDistribution,
   type LlmProvider,
   type MarketData,
   type VehiclePrices,
@@ -83,6 +84,7 @@ export type Providers = {
   vehiclePrices: VehiclePrices
   invoiceIssuer: InvoiceIssuer
   invoiceIssuers: InvoiceIssuer[]
+  nfseDistribution: NfseDistribution
   billSources: BillSource[]
   pixLocations: PixLocationResolver
   recipientDirectory: RecipientDirectory
@@ -148,6 +150,7 @@ export function createProviders(input: CreateProvidersInput): Providers {
     vehiclePrices: new FipeVehiclePrices({ transport }),
     invoiceIssuer: nfse[input.nfseIssuer ?? 'notaas'],
     invoiceIssuers: [nfse.notaas, nfse.sefin],
+    nfseDistribution: nfse.sefin,
     billSources: [
       new GmailBillSource({
         credentials,

@@ -169,6 +169,39 @@ function centsOf(amount: string): number | null {
 // Letters stay: an alphanumeric CNPJ keeps them in the DPS id (dps-xml.ts).
 const DPS_ID = /<infDPS\s+Id="(DPS[0-9A-Z]{42})"/
 const COUNTRY = /^[A-Z]{2}$/
+const ISSUED_ON = /^(\d{4}-\d{2}-\d{2})T/
+// cTribNac opens with the LC 116 item and subitem, which the app stores as 01.01.
+const SERVICE_ITEM = /^(\d{2})(\d{2})\d*$/
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+}
+const ENTITY = /&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g
+
+function entityText(entity: string): string {
+  if (entity.startsWith('#x')) {
+    return String.fromCodePoint(parseInt(entity.slice(2), 16))
+  }
+  if (entity.startsWith('#'))
+    return String.fromCodePoint(Number(entity.slice(1)))
+  return NAMED_ENTITIES[entity] ?? ''
+}
+
+// readTag keeps the escaped text; names and descriptions reach the user decoded.
+function readText(xml: string, name: string): string | null {
+  const text = readTag(xml, name)
+  return (
+    text?.replace(ENTITY, (_, entity: string) => entityText(entity)) ?? null
+  )
+}
+
+function serviceCodeOf(cTribNac: string): string | null {
+  const match = SERVICE_ITEM.exec(cTribNac)
+  return match ? `${match[1]}.${match[2]}` : null
+}
 
 // A Brazilian id means a Brazilian taker; a foreign one must name its country,
 // so it is never saved as BR by default.
@@ -186,7 +219,7 @@ function takerOf(xml: string, nsu: number): DistributedNfse['taker'] {
   const taxId =
     readTag(toma, 'CNPJ') ?? readTag(toma, 'CPF') ?? readTag(toma, 'NIF')
   return {
-    name: readTag(toma, 'xNome') ?? '',
+    name: readText(toma, 'xNome') ?? '',
     taxId,
     country: countryOf(toma, nsu),
   }
@@ -205,12 +238,23 @@ function readNote(
       `The NFS-e at NSU ${nsu} has no readable number, competence or amount.`,
     )
   }
+  const issuedOn = ISSUED_ON.exec(readTag(xml, 'dhEmi') ?? '')?.[1]
+  const serviceCode = serviceCodeOf(readTag(xml, 'cTribNac') ?? '')
+  const description = readText(xml, 'xDescServ')
+  if (!issuedOn || !serviceCode || !description) {
+    throw new Error(
+      `The NFS-e at NSU ${nsu} has no readable emission date, service code or description.`,
+    )
+  }
   return {
     accessKey,
     number,
     competence,
     brlCents,
     isExport: readTag(xml, 'tribISSQN') === '3',
+    issuedOn,
+    serviceCode,
+    description,
     dpsId: DPS_ID.exec(xml)?.[1] ?? null,
     taker: takerOf(xml, nsu),
   }

@@ -1451,7 +1451,7 @@ describe('after keeps to the company it was asked for', () => {
           ChaveAcesso: KEY,
           TipoDocumento: 'NFSE',
           ArquivoXml: pack(
-            `<NFSe><infNFSe><nNFSe>12</nNFSe><emit><CNPJ>${issuer}</CNPJ></emit><DPS><infDPS><dCompet>2026-11-01</dCompet><valores><vServPrest><vServ>150.00</vServ></vServPrest></valores></infDPS></DPS></infNFSe></NFSe>`,
+            `<NFSe><infNFSe><nNFSe>12</nNFSe><emit><CNPJ>${issuer}</CNPJ></emit><DPS><infDPS><dhEmi>2026-11-03T10:00:00-03:00</dhEmi><dCompet>2026-11-01</dCompet><serv><cServ><cTribNac>010101</cTribNac><xDescServ>Software development</xDescServ></cServ></serv><valores><vServPrest><vServ>150.00</vServ></vServPrest></valores></infDPS></DPS></infNFSe></NFSe>`,
           ),
         },
       ],
