@@ -40,7 +40,18 @@ type InterEntry = {
   descricao?: string | null
 }
 
-type InterPage = { ultimaPagina?: boolean; transacoes?: InterEntry[] }
+type InterPage = {
+  ultimaPagina?: boolean
+  totalPaginas?: number
+  transacoes?: InterEntry[]
+}
+
+// Inter can flag an empty window as not the last page, so the flag alone would
+// page until the rate limit refuses the sync.
+const hasMore = (answer: InterPage, page: number) =>
+  answer.ultimaPagina === false &&
+  (answer.transacoes ?? []).length > 0 &&
+  page + 1 < (answer.totalPaginas ?? Infinity)
 
 export type InterStatementProviderDeps = {
   credentials: Credentials
@@ -140,7 +151,7 @@ export class InterStatementProvider implements OpenFinanceProvider {
         `statement ${window.from} to ${window.to}, page ${page}`,
       )
       entries.push(...(answer.transacoes ?? []))
-      if (answer.ultimaPagina !== false) {
+      if (!hasMore(answer, page)) {
         return entries
       }
     }

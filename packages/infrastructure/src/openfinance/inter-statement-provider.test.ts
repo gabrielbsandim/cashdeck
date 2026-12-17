@@ -241,6 +241,29 @@ describe('InterStatementProvider', () => {
     expect(result[1]?.description).toBe('Pix recebido')
   })
 
+  it.each([
+    ['an empty page', emptyPage({ ultimaPagina: false, totalPaginas: 5 })],
+    [
+      'the page count',
+      emptyPage({ ultimaPagina: false, totalPaginas: 1, transacoes: [credit] }),
+    ],
+  ])('stops paging at %s even when Inter says more follow', async (_, page) => {
+    const scripted = new ScriptedTransport().on(
+      'GET',
+      `${API}/extrato/completo`,
+      { json: page },
+      { json: emptyPage({ transacoes: [debit] }) },
+    )
+    await setup(scripted).listTransactions(link, ITEM, {
+      from: '2026-11-01',
+      to: '2026-11-30',
+    })
+    const calls = scripted.requests.filter(request =>
+      request.url.includes('/extrato/completo'),
+    )
+    expect(calls).toHaveLength(1)
+  })
+
   it('follows pages until the last one', async () => {
     const scripted = new ScriptedTransport().on(
       'GET',
@@ -373,7 +396,11 @@ describe('InterStatementProvider', () => {
       'GET',
       `${API}/extrato/completo`,
       {
-        json: emptyPage({ ultimaPagina: false, transacoes: [credit] }),
+        json: emptyPage({
+          ultimaPagina: false,
+          totalPaginas: 2,
+          transacoes: [credit],
+        }),
       },
       { status: 500, text: 'down' },
     )
