@@ -56,4 +56,18 @@ describe('cron schedule', () => {
     expect(Number(day)).toBeGreaterThanOrEqual(5)
     expect(rest).toEqual(['*', '*'])
   })
+
+  // The tax reserve alert reads the month's notes, so the import lands first.
+  it('imports the ADN notes daily, before the alerts run', () => {
+    const [minute, hour, ...daily] = (
+      scheduleOf('/api/cron/nfse-import') ?? ''
+    ).split(' ')
+    const [alertsMinute, alertsHour] = (
+      scheduleOf('/api/cron/alerts') ?? ''
+    ).split(' ')
+    expect(daily).toEqual(['*', '*', '*'])
+    expect(Number(hour) * 60 + Number(minute)).toBeLessThan(
+      Number(alertsHour) * 60 + Number(alertsMinute),
+    )
+  })
 })
