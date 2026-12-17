@@ -555,6 +555,40 @@ describe('invoices', () => {
     )
   })
 
+  it('finds a client by tax id within tenant and entity, oldest id first', async () => {
+    const { db, repos } = mockClient()
+    const row = {
+      id: 'c1',
+      tenantId: TENANT,
+      entityId: 'pj',
+      name: 'Client',
+      taxId: '11444777000161',
+      country: 'BR',
+      email: null,
+    }
+    db.invoiceClient.findFirst
+      .mockResolvedValueOnce(row)
+      .mockResolvedValueOnce(null)
+    expect(
+      await repos.invoices.findClientByTaxId(TENANT, 'pj', '11444777000161'),
+    ).toEqual({
+      id: 'c1',
+      tenantId: TENANT,
+      entityId: 'pj',
+      name: 'Client',
+      taxId: '11444777000161',
+      country: 'BR',
+      address: null,
+    })
+    expect(db.invoiceClient.findFirst.mock.calls[0]?.[0]).toEqual({
+      where: { tenantId: TENANT, entityId: 'pj', taxId: '11444777000161' },
+      orderBy: { id: 'asc' },
+    })
+    expect(
+      await repos.invoices.findClientByTaxId(TENANT, 'pj', '52998224725'),
+    ).toBeNull()
+  })
+
   it('writes and reads each address column of a client', async () => {
     const { db, repos } = mockClient()
     const client = {

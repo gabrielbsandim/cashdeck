@@ -248,6 +248,9 @@ const OTHER_COMPANY = '99888777000166'
 const TAKER_CNPJ = '11444777000161'
 const TAKER_CPF = '52998224725'
 const NS = 'http://www.sped.fazenda.gov.br/nfse'
+const DPS_ID = `DPS35503082${COMPANY}00001000000000000001`
+const ABROAD_END =
+  '<end><endExt><cPais>US</cPais><cEndPost>10001</cEndPost><xCidade>Springfield</xCidade><xEstProvReg>IL</xEstProvReg></endExt><xLgr>Main St</xLgr><nro>100</nro></end>'
 
 function keyOf(seed: number): string {
   return String(seed).padStart(50, '0')
@@ -262,6 +265,8 @@ type NoteOptions = {
   emit?: string
   taxIssued?: string
   toma?: string | null
+  end?: string
+  infDpsId?: string | null
 }
 
 function noteXml(key: string, options: NoteOptions = {}): string {
@@ -274,12 +279,15 @@ function noteXml(key: string, options: NoteOptions = {}): string {
     emit = `<CNPJ>${issuer}</CNPJ>`,
     taxIssued = '1',
     toma = `<CNPJ>${TAKER_CNPJ}</CNPJ><xNome>FICTIONAL BUYER SA</xNome>`,
+    end = '<end/>',
+    infDpsId = DPS_ID,
   } = options
-  const tomaXml = toma === null ? '' : `<toma>${toma}<end/></toma>`
+  const tomaXml = toma === null ? '' : `<toma>${toma}${end}</toma>`
+  const dpsAttr = infDpsId === null ? '' : ` Id="${infDpsId}"`
   const compet = competence === null ? '' : `<dCompet>${competence}</dCompet>`
   const serv = amount === null ? '' : `<vServ>${amount}</vServ>`
   const num = number === null ? '' : `<nNFSe>${number}</nNFSe>`
-  return `<?xml version="1.0" encoding="UTF-8"?><NFSe versao="1.01" xmlns="${NS}"><infNFSe Id="NFS${key}">${num}<emit>${emit}<xNome>FICTIONAL ISSUER LTDA</xNome></emit><valores><vLiq>1.00</vLiq></valores><DPS versao="1.01"><infDPS Id="DPS1"><tpAmb>1</tpAmb>${compet}<prest><CNPJ>${provider}</CNPJ></prest>${tomaXml}<serv/><valores><vServPrest>${serv}</vServPrest><trib><tribMun><tribISSQN>${taxIssued}</tribISSQN></tribMun></trib></valores></infDPS></DPS></infNFSe><Signature/></NFSe>`
+  return `<?xml version="1.0" encoding="UTF-8"?><NFSe versao="1.01" xmlns="${NS}"><infNFSe Id="NFS${key}">${num}<emit>${emit}<xNome>FICTIONAL ISSUER LTDA</xNome></emit><valores><vLiq>1.00</vLiq></valores><DPS versao="1.01"><infDPS${dpsAttr}><tpAmb>1</tpAmb>${compet}<prest><CNPJ>${provider}</CNPJ></prest>${tomaXml}<serv/><valores><vServPrest>${serv}</vServPrest><trib><tribMun><tribISSQN>${taxIssued}</tribISSQN></tribMun></trib></valores></infDPS></DPS></infNFSe><Signature/></NFSe>`
 }
 
 function eventXml(cancelledKey: string, element: string): string {
@@ -325,7 +333,8 @@ describe('readDistribution (S1 behaviours)', () => {
         competence: '2026-11',
         brlCents: 2050580,
         isExport: false,
-        taker: { name: 'FICTIONAL BUYER SA', taxId: TAKER_CNPJ },
+        dpsId: DPS_ID,
+        taker: { name: 'FICTIONAL BUYER SA', taxId: TAKER_CNPJ, country: 'BR' },
       },
     ])
   })
@@ -343,20 +352,25 @@ describe('readDistribution (S1 behaviours)', () => {
       COMPANY,
       4,
     ).notes
-    expect(only?.taker).toEqual({ name: 'FICTIONAL PERSON', taxId: TAKER_CPF })
+    expect(only?.taker).toEqual({
+      name: 'FICTIONAL PERSON',
+      taxId: TAKER_CPF,
+      country: 'BR',
+    })
   })
 
   it('2: a foreign taker keeps its NIF', () => {
     const toma = '<NIF>PT123456789</NIF><xNome>FICTIONAL ABROAD INC</xNome>'
     const [only] = readDistribution(
       200,
-      lot([note(5, { toma })]),
+      lot([note(5, { toma, end: ABROAD_END })]),
       COMPANY,
       4,
     ).notes
     expect(only?.taker).toEqual({
       name: 'FICTIONAL ABROAD INC',
       taxId: 'PT123456789',
+      country: 'US',
     })
   })
 
@@ -364,13 +378,14 @@ describe('readDistribution (S1 behaviours)', () => {
     const toma = '<cNaoNIF>2</cNaoNIF><xNome>FICTIONAL ABROAD INC</xNome>'
     const [only] = readDistribution(
       200,
-      lot([note(5, { toma })]),
+      lot([note(5, { toma, end: ABROAD_END })]),
       COMPANY,
       4,
     ).notes
     expect(only?.taker).toEqual({
       name: 'FICTIONAL ABROAD INC',
       taxId: null,
+      country: 'US',
     })
   })
 
@@ -382,6 +397,116 @@ describe('readDistribution (S1 behaviours)', () => {
       4,
     ).notes
     expect(only?.taker.taxId).toBeNull()
+  })
+
+  it('1: reads the DPS id from the infDPS Id attribute', () => {
+    const [only] = readDistribution(200, lot([note(5)]), COMPANY, 4).notes
+    expect(only?.dpsId).toBe(DPS_ID)
+    expect(DPS_ID).toMatch(/^DPS\d{42}$/)
+  })
+
+  it('1: a note with no infDPS Id has a null DPS id and does not throw', () => {
+    const body = lot([note(5, { infDpsId: null })])
+    const [only] = readDistribution(200, body, COMPANY, 4).notes
+    expect(only?.dpsId).toBeNull()
+  })
+
+  it.each([
+    ['too short', `DPS${'1'.repeat(41)}`],
+    ['too long', `DPS${'1'.repeat(43)}`],
+    ['with a letter', `DPS${'1'.repeat(41)}A`],
+    ['without the prefix', '1'.repeat(45)],
+    ['lower case prefix', `dps${'1'.repeat(42)}`],
+    ['padded with a space', ` DPS${'1'.repeat(42)}`],
+    ['empty', ''],
+  ])('1: a malformed infDPS Id (%s) is a null DPS id', (_, infDpsId) => {
+    const body = lot([note(5, { infDpsId })])
+    const [only] = readDistribution(200, body, COMPANY, 4).notes
+    expect(only?.dpsId).toBeNull()
+  })
+
+  it('1: the DPS id is the attribute, not an Id on another element', () => {
+    const other = `DPS${'9'.repeat(42)}`
+    const xml = noteXml(keyOf(5), { infDpsId: null }).replace(
+      '<tpAmb>',
+      `<tpAmb Id="${other}">`,
+    )
+    const body = lot([{ nsu: 5, type: 'NFSE', xml }])
+    const [only] = readDistribution(200, body, COMPANY, 4).notes
+    expect(only?.dpsId).toBeNull()
+  })
+
+  it('2: a taker with NIF and endExt cPais US is country US with the NIF', () => {
+    const toma = '<NIF>US123456789</NIF><xNome>FICTIONAL ABROAD INC</xNome>'
+    const [only] = readDistribution(
+      200,
+      lot([note(5, { toma, end: ABROAD_END })]),
+      COMPANY,
+      4,
+    ).notes
+    expect(only?.taker.country).toBe('US')
+    expect(only?.taker.taxId).toBe('US123456789')
+  })
+
+  it('2: a CNPJ taker is BR even when an endExt names another country', () => {
+    const [only] = readDistribution(
+      200,
+      lot([note(5, { end: ABROAD_END })]),
+      COMPANY,
+      4,
+    ).notes
+    expect(only?.taker.country).toBe('BR')
+  })
+
+  it('2: a CPF taker is BR', () => {
+    const toma = `<CPF>${TAKER_CPF}</CPF><xNome>FICTIONAL PERSON</xNome>`
+    const [only] = readDistribution(
+      200,
+      lot([note(5, { toma })]),
+      COMPANY,
+      4,
+    ).notes
+    expect(only?.taker.country).toBe('BR')
+  })
+
+  it('2: a note with no toma block is BR', () => {
+    const [only] = readDistribution(
+      200,
+      lot([note(5, { toma: null })]),
+      COMPANY,
+      4,
+    ).notes
+    expect(only?.taker.country).toBe('BR')
+  })
+
+  it.each([
+    [
+      'a NIF and no endExt',
+      '<NIF>PT123456789</NIF><xNome>ABROAD</xNome>',
+      '<end/>',
+    ],
+    ['no id and no endExt', '<xNome>ABROAD</xNome>', '<end/>'],
+    ['no id and no end', '<xNome>ABROAD</xNome>', ''],
+    [
+      'a lower case cPais',
+      '<NIF>PT123456789</NIF><xNome>ABROAD</xNome>',
+      '<end><endExt><cPais>us</cPais></endExt></end>',
+    ],
+    [
+      'a three letter cPais',
+      '<NIF>PT123456789</NIF><xNome>ABROAD</xNome>',
+      '<end><endExt><cPais>USA</cPais></endExt></end>',
+    ],
+    [
+      'an empty cPais',
+      '<NIF>PT123456789</NIF><xNome>ABROAD</xNome>',
+      '<end><endExt><cPais></cPais></endExt></end>',
+    ],
+  ])('2: a toma with %s throws naming the NSU', (_, toma, end) => {
+    const body = lot([note(731, { toma, end })])
+    expect(messageOf(() => readDistribution(200, body, COMPANY, 4))).toContain(
+      '731',
+    )
   })
 
   it('2: tribISSQN 3 is an export and 1 is not', () => {

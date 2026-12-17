@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Money, ValidationError } from '@cashdeck/domain'
+import type { InvoiceClient } from '@/ports/records'
 import { generateExportSchema } from '@/dtos/accountant-export'
 import { saveRailCredentialsSchema } from '@/dtos/rails'
 import { NotFoundError } from '@/errors/errors'
@@ -7,6 +8,7 @@ import { transaction } from '@/testing/deps.test-helpers'
 import {
   InMemoryCardBillRepository,
   InMemoryInstitutionRepository,
+  InMemoryInvoiceRepository,
   InMemoryTransactionRepository,
   InMemoryTransferRepository,
 } from '@/testing/records'
@@ -171,6 +173,72 @@ describe('record fakes', () => {
     await expect(requireEntityById(entities, TENANT, 'pj')).rejects.toThrow(
       NotFoundError,
     )
+  })
+})
+
+describe('InMemoryInvoiceRepository.findClientByTaxId', () => {
+  const TAX_ID = '11444777000161'
+  const client = (id: string, overrides: Partial<InvoiceClient> = {}) => ({
+    id,
+    tenantId: TENANT,
+    entityId: 'pj',
+    name: `Client ${id}`,
+    taxId: TAX_ID,
+    country: 'BR',
+    address: null,
+    ...overrides,
+  })
+
+  async function seeded(clients: InvoiceClient[]) {
+    const repo = new InMemoryInvoiceRepository()
+    for (const item of clients) await repo.saveClient(item)
+    return repo
+  }
+
+  it('returns the client of that tenant and entity with exactly that tax id', async () => {
+    const repo = new InMemoryInvoiceRepository()
+    await repo.saveClient(client('c1', { taxId: '52998224725' }))
+    await repo.saveClient(client('c2'))
+    expect(await repo.findClientByTaxId(TENANT, 'pj', TAX_ID)).toEqual(
+      client('c2'),
+    )
+  })
+
+  it('returns the oldest id when two clients match, whatever the save order', async () => {
+    const repo = new InMemoryInvoiceRepository()
+    await repo.saveClient(client('c9'))
+    await repo.saveClient(client('c2'))
+    await repo.saveClient(client('c5'))
+    expect((await repo.findClientByTaxId(TENANT, 'pj', TAX_ID))?.id).toBe('c2')
+  })
+
+  it('returns null for another tenant, another entity or no match', async () => {
+    const repo = await seeded([
+      client('c1'),
+      client('c2', { tenantId: 'other-tenant', taxId: '52998224725' }),
+    ])
+    expect(
+      await repo.findClientByTaxId('other-tenant', 'pj', TAX_ID),
+    ).toBeNull()
+    expect(
+      await repo.findClientByTaxId(TENANT, 'other-entity', TAX_ID),
+    ).toBeNull()
+    expect(await repo.findClientByTaxId(TENANT, 'pj', '52998224725')).toBeNull()
+  })
+
+  it('matches the stored tax id exactly, not by prefix or formatting', async () => {
+    const repo = await seeded([client('c1')])
+    expect(
+      await repo.findClientByTaxId(TENANT, 'pj', '1144477700016'),
+    ).toBeNull()
+    expect(
+      await repo.findClientByTaxId(TENANT, 'pj', '11.444.777/0001-61'),
+    ).toBeNull()
+  })
+
+  it('never matches a client with a null tax id', async () => {
+    const repo = await seeded([client('c1', { taxId: null })])
+    expect(await repo.findClientByTaxId(TENANT, 'pj', '')).toBeNull()
   })
 })
 
