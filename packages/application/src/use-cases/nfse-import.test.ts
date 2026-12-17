@@ -211,6 +211,61 @@ describe('nfse import: duplicates (criterion 3)', () => {
     expect(imported.map(row => row.number).sort()).toEqual(['8', '9'])
   })
 
+  it('waits while another issuer still processes an unnumbered note of that month', async () => {
+    const { deps, fake, run } = setup()
+    const queued = invoice({
+      id: 'queued',
+      issuer: 'notaas',
+      externalId: 'notaas-invoice-2',
+      status: 'PROCESSING',
+      number: null,
+      competence: '2026-11',
+    })
+    await deps.invoices.save(queued)
+    await deps.invoices.save(
+      invoice({
+        id: 'own-processing',
+        issuer: 'sefin',
+        externalId: 'DPS-other',
+        status: 'PROCESSING',
+        number: null,
+        competence: '2026-10',
+      }),
+    )
+    fake.lots[0] = lotOf(5, [note(42)])
+
+    const error = await caught(run(TENANT))
+
+    expect(error.message).toContain('NFS-e import stopped after NSU 0')
+    expect(error.message).toContain('queued')
+    expect(await cursorOf(deps)).toBeNull()
+    expect(
+      (await stored(deps)).filter(row => row.issuer === 'sefin'),
+    ).toHaveLength(1)
+
+    await deps.invoices.save({ ...queued, status: 'ISSUED', number: '42' })
+    const result = await run(TENANT)
+
+    expect(result).toMatchObject({ imported: 0, skipped: 1, lastNsu: 5 })
+  })
+
+  it('does not wait on an unnumbered note of its own issuer', async () => {
+    const { deps, fake, run } = setup()
+    await deps.invoices.save(
+      invoice({
+        id: 'own-processing',
+        issuer: 'sefin',
+        externalId: 'DPS-other',
+        status: 'PROCESSING',
+        number: null,
+        competence: '2026-11',
+      }),
+    )
+    fake.lots[0] = lotOf(5, [note(43)])
+
+    expect(await run(TENANT)).toMatchObject({ imported: 1, lastNsu: 5 })
+  })
+
   it('skips a note whose DPS id is still the stored external id', async () => {
     const { deps, fake, run } = setup()
     await deps.invoices.save(invoice({ id: 'old', externalId: dpsOf(1) }))
