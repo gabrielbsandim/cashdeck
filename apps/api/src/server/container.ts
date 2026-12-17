@@ -88,6 +88,7 @@ import {
   makeInvoiceLifecycle,
   makeInvoiceReceipt,
   makeInvoiceDrafts,
+  makeNfseImport,
   makeInvoiceTemplates,
   makeIssueInvoice,
   makeInvoiceViews,
@@ -343,6 +344,7 @@ export function buildContainer(
     issuers: new Map(
       providers.invoiceIssuers.map(issuer => [issuer.id, issuer]),
     ),
+    nfseDistribution: providers.nfseDistribution,
     billSources: new Map<string, BillSource>(
       providers.billSources.map(billSource => [billSource.source, billSource]),
     ),
@@ -466,6 +468,7 @@ export function buildContainer(
     invoiceLifecycle: makeInvoiceLifecycle(deps),
     invoiceTemplates: makeInvoiceTemplates(deps),
     invoiceDrafts: makeInvoiceDrafts(deps),
+    nfseImport: makeNfseImport(deps),
     recurringInvoices: makeRecurringInvoices(deps),
     receiveWebhook: makeReceiveWebhook(deps),
     processWebhookEvents: makeProcessWebhookEvents(deps),

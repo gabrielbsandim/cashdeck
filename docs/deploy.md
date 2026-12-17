@@ -19,6 +19,7 @@ The API runs on Vercel and the database on Neon Postgres.
   | `/api/cron/open-finance-sync` | `0 15 * * *` |
   | `/api/cron/preview-sync` | `0 11-23/3 * * *` |
   | `/api/cron/capture` | `30 9 * * *` |
+  | `/api/cron/nfse-import` | `30 11 * * *` |
   | `/api/cron/payment-ladder` | `0 11 * * 1-5` |
   | `/api/cron/reconcile-payments` | `0 21 * * 1-5` |
   | `/api/cron/invoices` | `0 12 * * 1-5` |

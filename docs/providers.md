@@ -416,6 +416,17 @@ it, so Notaas invoices keep working after the switch.
   decompressed) with its `nNFSe`; `readRejections` lists the `erros` or
   `erro` entries; `hasCancellationEvent` reads the ADN events list for a
   cancellation or substitution (101101, 105102, 105104, 305101).
+- The same class implements `NfseDistribution`: `after(nsu, scope, taxId)`
+  asks the ADN for the company's documents after an NSU
+  (`GET /contribuintes/DFe/{NSU}?lote=true&cnpjConsulta=`, mTLS with the same
+  certificate, refused when its CNPJ is not the company's). `readDistribution`
+  keeps the notes the company issued (key, number, competence, `vServ`
+  cents, export flag, DPS id, `dhEmi` date, LC 116 item of `cTribNac`,
+  `xDescServ`, taker) and the keys of cancellation events; 404 E2220/E2230 is
+  an empty lot. The daily `nfse-import` cron stores them as invoices
+  (`makeNfseImport`, cursor in the `nfse-distribution` document). It does
+  not depend on `NFSE_ISSUER`, but only `SEFIN_ENVIRONMENT=production` reads
+  the real notes.
 - Schemas: the official 1.02 XSD set (esquemas-xsd-v1.02-20261208) vendored in
   `packages/infrastructure/test/xsd` validates every built DPS and the
   cancellation event in the tests. The cancellation event also declares 1.02.
