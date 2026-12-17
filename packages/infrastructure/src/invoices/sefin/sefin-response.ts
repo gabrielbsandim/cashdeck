@@ -166,7 +166,8 @@ function centsOf(amount: string): number | null {
   return Number(units) * 100 + Number(fraction.padEnd(2, '0'))
 }
 
-const DPS_ID = /<infDPS\s+Id="(DPS\d{42})"/
+// Letters stay: an alphanumeric CNPJ keeps them in the DPS id (dps-xml.ts).
+const DPS_ID = /<infDPS\s+Id="(DPS[0-9A-Z]{42})"/
 const COUNTRY = /^[A-Z]{2}$/
 
 // A Brazilian id means a Brazilian taker; a foreign one must name its country,
