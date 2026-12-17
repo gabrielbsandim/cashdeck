@@ -29,6 +29,8 @@ const CURSOR = 'nfse-distribution'
 const MAX_LOTS = 5
 const UNIDENTIFIED_TAKER = 'Tomador não identificado'
 
+const numberOf = (number: string) => number.replace(/^0+(?=\d)/, '')
+
 export function makeNfseImport(deps: ImportDeps) {
   async function findClient(
     company: FinancialEntity,
@@ -68,12 +70,27 @@ export function makeNfseImport(deps: ImportDeps) {
     return client
   }
 
-  async function isKnown(tenantId: string, note: DistributedNfse) {
+  async function isKnown(company: FinancialEntity, note: DistributedNfse) {
+    const { tenantId } = company
     if (await deps.invoices.findByExternalId(tenantId, note.accessKey)) {
       return true
     }
-    if (!note.dpsId) return false
-    return (await deps.invoices.findByExternalId(tenantId, note.dpsId)) !== null
+    if (
+      note.dpsId &&
+      (await deps.invoices.findByExternalId(tenantId, note.dpsId))
+    ) {
+      return true
+    }
+    // Notaas keeps its own id as externalId, so its notes are known by number.
+    const sameMonth = await deps.invoices.all(tenantId, {
+      entityId: company.id,
+      competenceFrom: note.competence,
+      competenceTo: note.competence,
+    })
+    const number = numberOf(note.number)
+    return sameMonth.some(
+      invoice => invoice.number !== null && numberOf(invoice.number) === number,
+    )
   }
 
   async function record(invoice: Invoice, action: string, details: object) {
@@ -98,7 +115,7 @@ export function makeNfseImport(deps: ImportDeps) {
     if (!note.accessKey) {
       throw new Error(`The NFS-e ${note.number} has no access key.`)
     }
-    if (await isKnown(company.tenantId, note)) {
+    if (await isKnown(company, note)) {
       result.skipped += 1
       return
     }

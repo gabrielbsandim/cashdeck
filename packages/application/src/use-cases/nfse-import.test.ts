@@ -180,6 +180,37 @@ describe('nfse import: duplicates (criterion 3)', () => {
     expect(await stored(deps)).toHaveLength(2)
   })
 
+  it('skips a note the company already holds under the same number and month', async () => {
+    const { deps, fake, run } = setup()
+    await deps.invoices.save(
+      invoice({
+        id: 'notaas',
+        issuer: 'notaas',
+        externalId: 'notaas-invoice-1',
+        number: '0007',
+        competence: '2026-11',
+      }),
+    )
+    await deps.invoices.save(
+      invoice({ id: 'other-month', number: '8', competence: '2026-10' }),
+    )
+    await deps.invoices.save(
+      invoice({
+        id: 'personal',
+        entityId: 'pf',
+        number: '9',
+        competence: '2026-11',
+      }),
+    )
+    fake.lots[0] = lotOf(5, [note(7), note(8), note(9)])
+
+    const result = await run(TENANT)
+
+    expect(result).toMatchObject({ imported: 2, skipped: 1 })
+    const imported = (await stored(deps)).filter(row => row.issuer === 'sefin')
+    expect(imported.map(row => row.number).sort()).toEqual(['8', '9'])
+  })
+
   it('skips a note whose DPS id is still the stored external id', async () => {
     const { deps, fake, run } = setup()
     await deps.invoices.save(invoice({ id: 'old', externalId: dpsOf(1) }))
