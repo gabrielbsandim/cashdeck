@@ -27,17 +27,25 @@ async function raiseJobAlert(
 }
 
 // Jobs list what they skipped under `failures`, at the top or in a sub-result.
-export function failuresIn(result: unknown): number {
+function failureListOf(result: unknown): unknown[] {
   if (typeof result !== 'object' || result === null || Array.isArray(result)) {
-    return 0
+    return []
   }
-  return Object.entries(result).reduce(
-    (sum, [key, value]) =>
-      sum +
-      (key === 'failures' && Array.isArray(value)
-        ? value.length
-        : failuresIn(value)),
-    0,
+  return Object.entries(result).flatMap(([key, value]) =>
+    key === 'failures' && Array.isArray(value) ? value : failureListOf(value),
+  )
+}
+
+export const failuresIn = (result: unknown) => failureListOf(result).length
+
+// The alert only counts what failed, so the log keeps each reason.
+function logFailures(source: string, result: unknown) {
+  const failures = failureListOf(result)
+  if (failures.length === 0) {
+    return
+  }
+  console.warn(
+    `[cron:${source}] ${failures.length} failed: ${JSON.stringify(failures)}`,
   )
 }
 
@@ -54,6 +62,7 @@ export async function runCronJob(
   const startedAt = Date.now()
   try {
     const result = await job()
+    logFailures(source, result)
     await raiseJobAlert(source, tenantId =>
       getContainer().reportJobPartialFailure(
         tenantId,

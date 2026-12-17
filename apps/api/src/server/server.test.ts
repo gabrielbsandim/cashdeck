@@ -189,6 +189,22 @@ describe('runCronJob', () => {
     ])
   })
 
+  it('logs why each listed item failed, since the alert only counts them', async () => {
+    vi.stubEnv('CRON_SECRET', 'secret')
+    const logged = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await runCronJob(request('Bearer secret'), 'preview-sync', async () => ({
+      railAccounts: {
+        failures: [{ entityId: 'company', reason: 'Error: Inter 400' }],
+      },
+    }))
+    await runCronJob(request('Bearer secret'), 'capture', async () => ({
+      failures: [],
+    }))
+    expect(logged.mock.calls.map(call => String(call[0]))).toEqual([
+      '[cron:preview-sync] 1 failed: [{"entityId":"company","reason":"Error: Inter 400"}]',
+    ])
+  })
+
   it('counts failures only where a job lists them', () => {
     expect(failuresIn(null)).toBe(0)
     expect(failuresIn([{ failures: [1] }])).toBe(0)
