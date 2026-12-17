@@ -178,6 +178,23 @@ describe('alert text', () => {
     })
   })
 
+  it('points a Pix key transfer to the key, not to a barcode', () => {
+    const transfer = bill({
+      id: 'k',
+      kind: 'PIX_KEY',
+      code: 'contact@example.com',
+      payee: 'Savings',
+    })
+    expect(manualMethod(transfer)).toBe('PIX_KEY')
+    const data = assistedAlert(transfer, null).data
+    expect(alertText('PAYMENT_ASSISTED', data, 'pt').body).toMatch(
+      /faça o Pix para a chave no app do banco\.$/,
+    )
+    expect(alertText('PAYMENT_ASSISTED', data, 'en').body).toMatch(
+      /send the Pix to the key in your bank app\.$/,
+    )
+  })
+
   it('alerts issued and rejected invoices only', () => {
     expect(
       invoiceAlert(invoice({ id: 'i', number: '7' }), 'Client'),
