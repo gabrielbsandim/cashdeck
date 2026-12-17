@@ -405,6 +405,13 @@ describe('readDistribution (S1 behaviours)', () => {
     expect(DPS_ID).toMatch(/^DPS\d{42}$/)
   })
 
+  it('1: keeps the letters of an alphanumeric CNPJ in the DPS id', () => {
+    const lettered = `DPS35503082${'12ABC34501DE35'}00001${'0'.repeat(14)}7`
+    const body = lot([note(5, { infDpsId: lettered })])
+    const [only] = readDistribution(200, body, COMPANY, 4).notes
+    expect(only?.dpsId).toBe(lettered)
+  })
+
   it('1: a note with no infDPS Id has a null DPS id and does not throw', () => {
     const body = lot([note(5, { infDpsId: null })])
     const [only] = readDistribution(200, body, COMPANY, 4).notes
@@ -414,7 +421,7 @@ describe('readDistribution (S1 behaviours)', () => {
   it.each([
     ['too short', `DPS${'1'.repeat(41)}`],
     ['too long', `DPS${'1'.repeat(43)}`],
-    ['with a letter', `DPS${'1'.repeat(41)}A`],
+    ['with a lower-case letter', `DPS${'1'.repeat(41)}a`],
     ['without the prefix', '1'.repeat(45)],
     ['lower case prefix', `dps${'1'.repeat(42)}`],
     ['padded with a space', ` DPS${'1'.repeat(42)}`],

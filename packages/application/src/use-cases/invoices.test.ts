@@ -310,6 +310,26 @@ describe('invoices', () => {
     })
   })
 
+  it('stores no external id when the issuer answers without one', async () => {
+    const deps = fullDeps()
+    await deps.invoices.saveClient(client)
+    await deps.invoices.save(invoice({ id: 'd', status: 'DRAFT' }))
+    await deps.invoices.save(invoice({ id: 'e', status: 'DRAFT' }))
+    const unnamed = {
+      externalId: '',
+      number: null,
+      status: 'REJECTED' as const,
+      pdfUrl: null,
+      xmlUrl: null,
+    }
+    deps.issuer.issued.set('invoice:d', unnamed)
+    deps.issuer.issued.set('invoice:e', unnamed)
+    await makeIssueInvoice(deps)(TENANT, 'd')
+    await makeIssueInvoice(deps)(TENANT, 'e')
+    expect((await deps.invoices.findById(TENANT, 'd'))?.externalId).toBeNull()
+    expect((await deps.invoices.findById(TENANT, 'e'))?.externalId).toBeNull()
+  })
+
   it('criterion 16: an issue without a rejection leaves no rejection key', async () => {
     const deps = fullDeps()
     await deps.invoices.saveClient(client)

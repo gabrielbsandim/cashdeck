@@ -535,7 +535,8 @@ export function makeIssueInvoice(
       ...invoice,
       dps,
       issuer: deps.issuer.id,
-      externalId: issued.externalId,
+      // An answer without an id stores none: '' would collide on the unique index.
+      externalId: issued.externalId || null,
       number: issued.number,
       status: issued.status,
       pdfUrl: issued.pdfUrl,
