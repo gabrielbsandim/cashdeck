@@ -37,6 +37,7 @@ function setup(scripted = new ScriptedTransport()) {
     credentials: credentials(env),
     clients: new BankClients(() => scripted.transport),
     now: () => SEEN,
+    sleep: async () => undefined,
   })
 }
 
@@ -377,6 +378,53 @@ describe('InterStatementProvider', () => {
         to: '2026-11-30',
       }),
     ).rejects.toThrow(ProviderHttpError)
+  })
+
+  it('reads the balance again after a momentary 503', async () => {
+    const scripted = new ScriptedTransport().on(
+      'GET',
+      `${API}/saldo`,
+      { status: 503, text: 'Service Unavailable' },
+      { json: { disponivel: 10.5 } },
+    )
+    const [account] = await setup(scripted).listAccounts(link)
+    expect(account?.balanceCents).toBe(1_050)
+  })
+
+  it('reads a refused page again without repeating the ones it has', async () => {
+    const scripted = new ScriptedTransport().on(
+      'GET',
+      `${API}/extrato/completo`,
+      {
+        json: emptyPage({
+          ultimaPagina: false,
+          totalPaginas: 2,
+          transacoes: [credit],
+        }),
+      },
+      { status: 429, text: '' },
+      { json: emptyPage({ totalPaginas: 2, transacoes: [debit] }) },
+    )
+    const result = await setup(scripted).listTransactions(link, ITEM, {
+      from: '2026-11-01',
+      to: '2026-11-30',
+    })
+    expect(result.map(entry => entry.externalId)).toEqual([
+      'inter:id-credit',
+      'inter:id-debit',
+    ])
+  })
+
+  it('names the read it lost when Inter stays down', async () => {
+    const scripted = new ScriptedTransport().on('GET', `${API}/saldo`, {
+      status: 503,
+      text: 'Service Unavailable',
+    })
+    await expect(setup(scripted).listAccounts(link)).rejects.toThrow(
+      'Inter answered 503: balance',
+    )
+    const reads = scripted.requests.filter(r => r.url === `${API}/saldo`)
+    expect(reads).toHaveLength(4)
   })
 
   it('does not turn a failed later window or page into a shorter list', async () => {

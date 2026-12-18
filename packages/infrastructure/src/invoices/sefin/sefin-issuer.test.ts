@@ -228,6 +228,7 @@ function setup(options: Options = {}) {
     appVersion: APP_VERSION,
     now: () => NOW,
     client: sefin.client,
+    sleep: async () => undefined,
     ...(options.withReport === false ? {} : { report }),
   }
   return { issuer: new SefinNacionalIssuer(deps), sefin, report, asked }
@@ -1420,6 +1421,33 @@ describe('S1 behaviour 10: after reads the ADN distribution', () => {
     const error = await failureOf(issuer.after(3, SCOPE, CNPJ))
     expect((error as Error).message).toContain('3')
     expect((error as Error).message).toContain('E9999')
+  })
+
+  it('reads again after a dropped connection and a momentary 503', async () => {
+    const { issuer, sefin } = setup()
+    const path = `/DFe/40?lote=true&cnpjConsulta=${CNPJ}`
+    sefin.on(
+      route(40),
+      new SefinTransportError('indeterminate', 'GET', path, 'lost it'),
+      res(503, ''),
+      res(200, lotBody),
+    )
+    expect((await issuer.after(40, SCOPE, CNPJ)).lastNsu).toBe(41)
+    expect(sefin.count(route(40))).toBe(3)
+  })
+
+  it('surfaces the drop when the ADN stays down, and a timeout at once', async () => {
+    const { issuer, sefin } = setup()
+    const failure = (kind: 'indeterminate' | 'timeout') =>
+      new SefinTransportError(kind, 'GET', '/DFe', kind)
+    const down = failure('indeterminate')
+    sefin.on(route(3), down)
+    expect(await failureOf(issuer.after(3, SCOPE, CNPJ))).toBe(down)
+    expect(sefin.count(route(3))).toBe(4)
+    const late = failure('timeout')
+    sefin.on(route(5), late)
+    expect(await failureOf(issuer.after(5, SCOPE, CNPJ))).toBe(late)
+    expect(sefin.count(route(5))).toBe(1)
   })
 
   it('throws ProviderNotConfiguredError with no certificate and no call', async () => {

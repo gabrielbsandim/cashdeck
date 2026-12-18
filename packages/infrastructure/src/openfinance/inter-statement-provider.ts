@@ -9,6 +9,7 @@ import {
   railProviderOf,
 } from '@cashdeck/application'
 import { type Credentials } from '@/credentials/credential-resolver'
+import { retryRead, type Sleep } from '@/http/retry-read'
 import {
   bodySummary,
   isSuccess,
@@ -58,6 +59,7 @@ export type InterStatementProviderDeps = {
   clients?: BankClients
   now?: () => Date
   timeoutMs?: number
+  sleep?: Sleep
 }
 
 // The Inter Empresas account read as a bank account: its balance and statement.
@@ -157,8 +159,14 @@ export class InterStatementProvider implements OpenFinanceProvider {
     }
   }
 
+  private get<T>(client: InterClient, path: string, label: string) {
+    return retryRead(() => this.getOnce<T>(client, path, label), {
+      sleep: this.deps.sleep,
+    })
+  }
+
   // The label names what a failure lost, so the sync report can say it.
-  private async get<T>(
+  private async getOnce<T>(
     client: InterClient,
     path: string,
     label: string,

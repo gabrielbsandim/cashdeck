@@ -13,7 +13,7 @@
     { "path": "/api/cron/open-finance-sync", "schedule": "0 15 * * *" },
     { "path": "/api/cron/preview-sync", "schedule": "0 11-23/3 * * *" },
     { "path": "/api/cron/capture", "schedule": "30 9 * * *" },
-    { "path": "/api/cron/nfse-import", "schedule": "30 11 * * *" },
+    { "path": "/api/cron/nfse-import", "schedule": "30 11,17 * * *" },
     { "path": "/api/cron/payment-ladder", "schedule": "0 11 * * 1-5" },
     { "path": "/api/cron/reconcile-payments", "schedule": "0 21 * * 1-5" },
     { "path": "/api/cron/invoices", "schedule": "0 12 * * 1-5" },
