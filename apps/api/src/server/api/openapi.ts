@@ -1,12 +1,14 @@
 import { z } from 'zod'
 import {
   createPixContactSchema,
+  createPixRequestSchema,
   createSessionSchema,
   createdSessionSchema,
   sessionViewSchema,
   pixContactQuerySchema,
   pixContactViewSchema,
   pixPreviewViewSchema,
+  pixRequestViewSchema,
   previewPixSchema,
   sendPixSchema,
   regenerateSchema,
@@ -1446,6 +1448,22 @@ const OPERATIONS: Operation[] = [
       instructions: assistedInstructionsSchema.nullable(),
     }),
   },
+  {
+    method: 'post',
+    path: '/pix-requests',
+    id: 'createPixRequest',
+    summary: 'Ask for a Pix to a saved contact, approved later in the app',
+    body: createPixRequestSchema,
+    status: '201',
+    response: pixRequestViewSchema,
+  },
+  {
+    method: 'get',
+    path: '/pix-requests/{id}',
+    id: 'getPixRequest',
+    summary: 'A Pix request of this session and how it ended',
+    response: pixRequestViewSchema,
+  },
 ]
 
 function schema(value: z.ZodType, io: 'input' | 'output' = 'output') {
@@ -1465,10 +1483,9 @@ function json(description: string, body: z.ZodType) {
 
 const ERROR = { $ref: '#/components/responses/Error' }
 const ERRORS = Object.fromEntries(
-  ['400', '401', '404', '409', '422', '429', '500', '502', '503'].map(code => [
-    code,
-    ERROR,
-  ]),
+  ['400', '401', '403', '404', '409', '422', '429', '500', '502', '503'].map(
+    code => [code, ERROR],
+  ),
 )
 
 const FILE = {

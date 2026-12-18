@@ -28,11 +28,11 @@ const pixRoute = (path: string) =>
   fileURLToPath(new URL(`./v1/pix-requests/${path}`, import.meta.url))
 
 async function pixHandler(path: string, method: 'GET' | 'POST') {
-  const module = (await import(/* @vite-ignore */ pixRoute(path))) as Record<
+  const exported = (await import(/* @vite-ignore */ pixRoute(path))) as Record<
     string,
     Handler
   >
-  return module[method] as Handler
+  return exported[method] as Handler
 }
 
 function routeFiles(dir: string): string[] {

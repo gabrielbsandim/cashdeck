@@ -35,7 +35,7 @@ import { makeReadBillFile } from '@/use-cases/capture-file'
 import { ensureCategories } from '@/use-cases/categorization'
 import { type Deps } from '@/use-cases/deps'
 import { makePixContacts, recipientFrom } from '@/use-cases/pix-contacts'
-import { checkedRecipient } from '@/use-cases/pix-transfers'
+import { checkedRecipient, pixDetails } from '@/use-cases/pix-transfers'
 import { isoDate } from '@/dtos/common'
 
 export type Proposal = Pick<
@@ -1040,16 +1040,13 @@ export function makeChatTools(deps: ToolDeps) {
           entity,
           needsEntity: entity === null,
           target: { ...target, amountCents: String(amount.cents) },
-          details: {
-            payee: sanitize(contact.name, 80),
-            amount: amount.toJSON(),
-            dueDate: today(deps.clock.now()),
-            pixKey: contact.pixKey,
-            pixKeyType: contact.pixKeyType,
-            contactHandle: contact.handle,
-            newContact: isNew,
+          details: pixDetails({
+            contact,
+            isNew,
+            amount,
+            day: today(deps.clock.now()),
             recipient,
-          },
+          }),
         })
         return {
           ...pendingReply(action),

@@ -44,6 +44,7 @@ describe('device sessions', () => {
         id: 's_1',
         deviceName: 'Pixel',
         platform: 'ANDROID',
+        scope: 'FULL',
         createdAt: NOW.toISOString(),
         lastUsedAt: NOW.toISOString(),
         expiresAt: later(SESSION_TTL_MS).toISOString(),
@@ -60,7 +61,7 @@ describe('device sessions', () => {
         actorId: 'token:abc',
         requestId: 'req-1',
         result: 'OK',
-        details: { deviceName: 'Pixel', platform: 'ANDROID' },
+        details: { deviceName: 'Pixel', platform: 'ANDROID', scope: 'FULL' },
       }),
     ])
   })

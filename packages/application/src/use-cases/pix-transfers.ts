@@ -1,10 +1,20 @@
-import { type BillSource, createBill, Money } from '@cashdeck/domain'
+import {
+  type BillSource,
+  createBill,
+  type LocalDate,
+  Money,
+  type PixContact,
+} from '@cashdeck/domain'
 import {
   type PixPreviewView,
   type PreviewPixInput,
   type SendPixInput,
 } from '@/dtos/pix-contacts'
-import { type ChatRecipient } from '@/ports/chat'
+import {
+  type ChatActionDetails,
+  type ChatRecipient,
+  EMPTY_DETAILS,
+} from '@/ports/chat'
 import { type VerifiedPayee } from '@/ports/providers'
 import { type Actor } from '@/ports/repositories'
 import { sanitize } from '@/use-cases/chat/hardening'
@@ -28,6 +38,28 @@ export async function checkedRecipient(
     taxId: payee.taxId && sanitize(payee.taxId, 20),
     bank: payee.bank && sanitize(payee.bank, 120),
     verified: true,
+  }
+}
+
+// What the card shows of a Pix waiting for the user, whoever proposed it.
+export function pixDetails(input: {
+  contact: PixContact
+  isNew: boolean
+  amount: Money
+  day: LocalDate
+  recipient: ChatRecipient
+}): ChatActionDetails {
+  const { contact } = input
+  return {
+    ...EMPTY_DETAILS,
+    payee: sanitize(contact.name, 80),
+    amount: input.amount.toJSON(),
+    dueDate: input.day,
+    pixKey: contact.pixKey,
+    pixKeyType: contact.pixKeyType,
+    contactHandle: contact.handle,
+    newContact: input.isNew,
+    recipient: input.recipient,
   }
 }
 

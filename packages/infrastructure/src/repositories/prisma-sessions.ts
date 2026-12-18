@@ -1,12 +1,20 @@
 import { type PrismaClient } from '@prisma/client'
 import { type DeviceSessionRepository } from '@cashdeck/application'
-import { type DeviceSession, type SessionPlatform } from '@cashdeck/domain'
+import {
+  type DeviceSession,
+  type SessionPlatform,
+  type SessionScope,
+} from '@cashdeck/domain'
 
-type SessionRow = Omit<DeviceSession, 'platform'> & { platform: string }
+type SessionRow = Omit<DeviceSession, 'platform' | 'scope'> & {
+  platform: string
+  scope: string
+}
 
 const sessionFromRow = (row: SessionRow): DeviceSession => ({
   ...row,
   platform: row.platform as SessionPlatform,
+  scope: row.scope as SessionScope,
 })
 
 export class PrismaDeviceSessionRepository implements DeviceSessionRepository {
