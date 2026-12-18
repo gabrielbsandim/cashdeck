@@ -304,6 +304,21 @@ describe('company summary', () => {
       due: '2026-11-19',
     })
   })
+
+  it('estimates the pro-labore guide as INSS plus IRRF', async () => {
+    const deps = fullDeps()
+    deps.clock.set(new Date('2026-10-25T12:00:00Z'))
+    await deps.documents.put(TENANT, PAYROLL_COLLECTION, '2026-07', {
+      month: '2026-07',
+      proLaboreCents: 550000,
+      salariesCents: 0,
+      fgtsCents: 0,
+    })
+    expect((await makeCompanySummary(deps)(TENANT)).inss).toEqual({
+      estimate: expect.objectContaining({ cents: 79547 }),
+      due: '2026-11-19',
+    })
+  })
 })
 
 describe('consolidated summary', () => {

@@ -460,6 +460,21 @@ describe('tax reserve alert', () => {
     expect(taxAlerts(deps)[0]?.data.neededCents).toBe(String(DAS_BILL + INSS))
   })
 
+  it('estimates the DARF as INSS plus IRRF when none is registered', async () => {
+    const deps = await setup({ balance: 0, revenue: 'entry' })
+    await makePayroll(deps).save(TENANT, COMPETENCE, {
+      proLaboreCents: 550_000,
+      salariesCents: 0,
+      fgtsCents: 0,
+    })
+
+    await makeRunDailyAlerts(deps)(TENANT)
+
+    expect(taxAlerts(deps)[0]?.data.neededCents).toBe(
+      String(DAS_ESTIMATE + 79_547),
+    )
+  })
+
   it('lets a DARF replace the INSS estimate and never the unknown DAS', async () => {
     const deps = await setup({ balance: 10_000_000 })
     await deps.bills.save(
