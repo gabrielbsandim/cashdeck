@@ -12,6 +12,13 @@ import {
 import { ValidationError } from '@cashdeck/domain'
 import { type Credentials } from '@/credentials/credential-resolver'
 import {
+  isTransientFailure,
+  isTransientStatus,
+  retryRead,
+  type Sleep,
+} from '@/http/retry-read'
+import { ProviderHttpError } from '@/http/transport'
+import {
   dpsInputFrom,
   layoutEnvironment,
   sefinIssuedAt,
@@ -50,6 +57,7 @@ export type SefinIssuerDeps = {
   now?: () => Date
   client?: (config: SefinClientConfig) => Pick<SefinClient, 'send'>
   report?: (error: unknown, context: string) => void
+  sleep?: Sleep
 }
 
 type Sender = Pick<SefinClient, 'send'>
@@ -131,7 +139,10 @@ export class SefinNacionalIssuer implements InvoiceIssuer, NfseDistribution {
       )
     }
     const path = `/DFe/${nsu}?lote=true&cnpjConsulta=${cnpj}`
-    const response = await session.adn.send('GET', path)
+    const response = await retryRead(() => readLot(session.adn, path), {
+      isTransient: isDroppedRead,
+      sleep: this.deps.sleep,
+    })
     return readDistribution(response.status, response.body, cnpj, nsu)
   }
 
@@ -446,6 +457,20 @@ function isUnder(url: URL, root: URL): boolean {
     url.hostname === root.hostname &&
     url.pathname.startsWith(`${root.pathname}/`)
   )
+}
+
+async function readLot(adn: Sender, path: string): Promise<SefinResponse> {
+  const response = await adn.send('GET', path)
+  if (isTransientStatus(response.status)) {
+    throw new ProviderHttpError('ADN', response.status, `GET ${path}`)
+  }
+  return response
+}
+
+function isDroppedRead(error: unknown): boolean {
+  return error instanceof SefinTransportError
+    ? error.kind !== 'timeout'
+    : isTransientFailure(error)
 }
 
 function neverArrived(error: unknown): boolean {

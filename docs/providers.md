@@ -228,7 +228,8 @@ tax guides. The home sync time leaves it out, as it does the Asaas one.
   entre as datas é de 90 dias"), so longer ranges are read in windows of at
   most 89 days. Measured on production on 2026-12-16, as was the error body.
 - Each call times out after 20 seconds, and a failure names the window and
-  page it lost.
+  page it lost. A dropped connection, 429, 502, 503 or 504 is read again after
+  2, 8 and 20 seconds (`retryRead`); a timeout is not, and payments never are.
 
 ### Inter Empresas (`InterEmpresasRail`, PJ)
 
@@ -423,7 +424,8 @@ it, so Notaas invoices keep working after the switch.
   keeps the notes the company issued (key, number, competence, `vServ`
   cents, export flag, DPS id, `dhEmi` date, LC 116 item of `cTribNac`,
   `xDescServ`, taker) and the keys of cancellation events; 404 E2220/E2230 is
-  an empty lot. The daily `nfse-import` cron stores them as invoices
+  an empty lot. A dropped connection, 429, 502, 503 or 504 is read again as in
+  the Inter statement. The `nfse-import` cron, twice a day, stores them as invoices
   (`makeNfseImport`, cursor in the `nfse-distribution` document). It does
   not depend on `NFSE_ISSUER`, but only `SEFIN_ENVIRONMENT=production` reads
   the real notes.

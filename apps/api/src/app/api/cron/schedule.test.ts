@@ -58,10 +58,13 @@ describe('cron schedule', () => {
   })
 
   // The tax reserve alert reads the month's notes, so the import lands first.
-  it('imports the ADN notes daily, before the alerts run', () => {
-    const [minute, hour, ...daily] = (
+  // The second run covers an ADN outage that outlasts the first one's retries.
+  it('imports the ADN notes twice a day, first before the alerts run', () => {
+    const [minute, hours, ...daily] = (
       scheduleOf('/api/cron/nfse-import') ?? ''
     ).split(' ')
+    const [hour, second] = (hours ?? '').split(',')
+    expect(Number(second) - Number(hour)).toBeGreaterThanOrEqual(3)
     const [alertsMinute, alertsHour] = (
       scheduleOf('/api/cron/alerts') ?? ''
     ).split(' ')
