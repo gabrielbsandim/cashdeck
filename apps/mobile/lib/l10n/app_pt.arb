@@ -48,7 +48,7 @@
     }
   },
   "billStatusPending": "Pendente",
-  "billStatusScheduled": "Agendado",
+  "billStatusProcessing": "Processando",
   "billStatusAwaitingApproval": "Aprovar no banco",
   "billStatusPaid": "Paga",
   "billStatusFailed": "Falhou",
@@ -203,14 +203,6 @@
   "billStatusAssisted": "Passo 3 · código pronto",
   "billStatusNeedsConfirmation": "Confirmar no app",
   "billHomeOverdue": "Vencido · pagar",
-  "billHomeAutomatic": "Automático {date}",
-  "@billHomeAutomatic": {
-    "placeholders": {
-      "date": {
-        "type": "String"
-      }
-    }
-  },
   "billPaidByYou": "Pago por você",
   "billPaidAutomatically": "Pago automaticamente",
   "billPaidInStatement": "Visto no extrato do banco",

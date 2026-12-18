@@ -27,7 +27,7 @@ import 'package:material_symbols_icons/symbols.dart';
       l10n.billStatusNeedsConfirmation,
       MoneyTone.pending,
     ),
-    BillStatus.scheduled => (l10n.billStatusScheduled, MoneyTone.scheduled),
+    BillStatus.scheduled => (l10n.billStatusProcessing, MoneyTone.scheduled),
     BillStatus.awaitingApproval => (
       l10n.billStatusAwaitingApproval,
       MoneyTone.awaitingApproval,
@@ -46,9 +46,6 @@ import 'package:material_symbols_icons/symbols.dart';
 ) {
   if (bill.debitsItself) return (l10n.billAutoDebit, MoneyTone.scheduled);
   if (bill.isOverdue(today)) return (l10n.billHomeOverdue, MoneyTone.overdue);
-  if (bill.status == BillStatus.scheduled) {
-    return (l10n.billHomeAutomatic(bill.dueDate.dayMonth), MoneyTone.scheduled);
-  }
   return billStatusOf(l10n, bill, today);
 }
 

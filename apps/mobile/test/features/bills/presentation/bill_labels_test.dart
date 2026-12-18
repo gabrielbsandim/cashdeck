@@ -56,16 +56,18 @@ void main() {
     expect(billHomeStatusOf(l10n, overdue, testToday).$1, l10n.billHomeOverdue);
   });
 
-  test('Início says when an automatic payment goes out', () {
-    final scheduled = testBill(
+  test('a payment the bank is settling reads as processing', () {
+    final processing = testBill(
       status: BillStatus.scheduled,
       dueDate: testToday.addDays(4),
     );
 
-    expect(billHomeStatusOf(l10n, scheduled, testToday), (
-      l10n.billHomeAutomatic('12/10'),
+    const label = 'Processando';
+    expect(billStatusOf(l10n, processing, testToday), (
+      label,
       MoneyTone.scheduled,
     ));
+    expect(billHomeStatusOf(l10n, processing, testToday).$1, label);
     expect(
       billHomeStatusOf(l10n, testBill(), testToday).$1,
       l10n.billStatusPending,
