@@ -291,6 +291,26 @@ describe('monthly insights', () => {
     ])
   })
 
+  it('does not count a capital contribution as money from the company to the person', async () => {
+    const deps = await seeded()
+    await deps.transfers.save({
+      id: 'contribution',
+      tenantId: TENANT,
+      kind: 'CAPITAL_CONTRIBUTION',
+      amount: Money.of(70_000),
+      at: NOW,
+      rail: 'PIX',
+      fromAccountId: 'checking',
+      toAccountId: 'company',
+      document: null,
+    })
+    const insights = await makeMonthlyInsights(deps)(TENANT, { months: 6 })
+    expect(insights.companyToPersonal).toEqual({
+      transfers: cents(20_000),
+      taxes: cents(4_000),
+    })
+  })
+
   it('answers zeros for a company without history', async () => {
     const deps = fullDeps()
     const insights = await makeMonthlyInsights(deps)(TENANT, {

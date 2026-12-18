@@ -251,6 +251,43 @@ describe('money views', () => {
     expect((await call(h(homeConsolidated), 'GET')).status).toBe(200)
   })
 
+  it('answers 422 for a transfer against the direction of its kind', async () => {
+    const open = (entity: 'PF' | 'PJ') =>
+      call(h(createAccount), 'POST', {
+        body: {
+          entity,
+          institution: 'Bank',
+          name: entity,
+          type: 'CHECKING',
+          balanceCents: 10000,
+        },
+      })
+    const pf = await open('PF')
+    const pj = await open('PJ')
+    const reversed = await call(h(recordTransfer), 'POST', {
+      body: {
+        kind: 'PRO_LABORE',
+        amountCents: 1000,
+        fromAccountId: pf.body.data.id,
+        toAccountId: pj.body.data.id,
+      },
+    })
+    expect([reversed.status, reversed.body.error.code]).toEqual([
+      422,
+      'VALIDATION_ERROR',
+    ])
+    const contribution = await call(h(recordTransfer), 'POST', {
+      body: {
+        kind: 'CAPITAL_CONTRIBUTION',
+        amountCents: 1000,
+        fromAccountId: pf.body.data.id,
+        toAccountId: pj.body.data.id,
+      },
+    })
+    expect(contribution.status).toBe(201)
+    expect(contribution.body.data.neutral).toBe(true)
+  })
+
   it('reports a missing draft or receipt to invoice', async () => {
     const draft = await call(h(approveDraft), 'POST', {
       params: { invoiceId: 'missing' },

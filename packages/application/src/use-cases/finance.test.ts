@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { Money, ValidationError } from '@cashdeck/domain'
+import { createFinancialEntity, Money, ValidationError } from '@cashdeck/domain'
 import { NotFoundError } from '@/errors/errors'
+import { type InMemoryTransferRepository } from '@/testing/records'
 import { account, fullDeps, transaction } from '@/testing/deps.test-helpers'
 import { NOW, TENANT } from '@/testing/scenario.test-helpers'
 import {
@@ -376,4 +377,136 @@ describe('internal transfers', () => {
       NotFoundError,
     )
   })
+})
+
+describe('transfer direction per kind', () => {
+  const base = { amountCents: 1000, rail: 'PIX' }
+  const saved = (deps: { transfers: InMemoryTransferRepository }) =>
+    deps.transfers.list(TENANT, {
+      from: new Date('2000-01-01T00:00:00Z'),
+      to: new Date('2100-01-01T00:00:00Z'),
+    })
+
+  async function withContributions() {
+    const deps = await seeded()
+    await deps.entities.save(
+      createFinancialEntity({
+        id: 'pj-2',
+        tenantId: TENANT,
+        kind: 'PJ',
+        name: 'Other Studio',
+        taxId: '11444777000161',
+        taxRegime: 'SIMPLES_NACIONAL',
+      }),
+    )
+    await deps.accounts.save(account({ id: 'pj-other', entityId: 'pj-2' }))
+    await deps.accounts.save(
+      account({ id: 'pf-2', entityId: 'pf', name: 'Savings' }),
+    )
+    return deps
+  }
+
+  it('records a capital contribution from the person to the company', async () => {
+    const deps = await withContributions()
+    const view = await makeRecordTransfer(deps)(TENANT, {
+      ...base,
+      kind: 'CAPITAL_CONTRIBUTION',
+      fromAccountId: 'pf-1',
+      toAccountId: 'pj-1',
+    })
+    expect(view).toMatchObject({
+      neutral: true,
+      from: { owner: 'PF', account: 'Checking' },
+      to: { owner: 'PJ', accountId: 'pj-1' },
+    })
+    expect(await makeListTransfers(deps)(TENANT, '2026-10')).toHaveLength(1)
+  })
+
+  it('refuses a capital contribution from the company to the person', async () => {
+    const deps = await withContributions()
+    await expect(
+      makeRecordTransfer(deps)(TENANT, {
+        ...base,
+        kind: 'CAPITAL_CONTRIBUTION',
+        fromAccountId: 'pj-1',
+        toAccountId: 'pf-1',
+      }),
+    ).rejects.toThrow(ValidationError)
+    expect(await saved(deps)).toEqual([])
+  })
+
+  it.each(['PRO_LABORE', 'PROFIT_DISTRIBUTION'] as const)(
+    'refuses %s from the person to the company',
+    async kind => {
+      const deps = await withContributions()
+      await expect(
+        makeRecordTransfer(deps)(TENANT, {
+          ...base,
+          kind,
+          fromAccountId: 'pf-1',
+          toAccountId: 'pj-1',
+        }),
+      ).rejects.toThrow(ValidationError)
+      expect(await saved(deps)).toEqual([])
+    },
+  )
+
+  it.each([
+    'PRO_LABORE',
+    'PROFIT_DISTRIBUTION',
+    'CAPITAL_CONTRIBUTION',
+  ] as const)(
+    'refuses %s between two companies or two personal accounts',
+    async kind => {
+      const deps = await withContributions()
+      const record = makeRecordTransfer(deps)
+      await expect(
+        record(TENANT, {
+          ...base,
+          kind,
+          fromAccountId: 'pj-1',
+          toAccountId: 'pj-other',
+        }),
+      ).rejects.toThrow(ValidationError)
+      await expect(
+        record(TENANT, {
+          ...base,
+          kind,
+          fromAccountId: 'pf-1',
+          toAccountId: 'pf-2',
+        }),
+      ).rejects.toThrow(ValidationError)
+      expect(await saved(deps)).toEqual([])
+    },
+  )
+
+  it.each([
+    'PRO_LABORE',
+    'PROFIT_DISTRIBUTION',
+    'CAPITAL_CONTRIBUTION',
+  ] as const)(
+    'fails %s with not found when an account entity does not exist, saving nothing',
+    async kind => {
+      const deps = await withContributions()
+      await deps.accounts.save(account({ id: 'ghost', entityId: 'ghost' }))
+      const record = makeRecordTransfer(deps)
+      await expect(
+        record(TENANT, {
+          ...base,
+          kind,
+          fromAccountId: 'pj-1',
+          toAccountId: 'ghost',
+        }),
+      ).rejects.toThrow(NotFoundError)
+      await expect(
+        record(TENANT, {
+          ...base,
+          kind,
+          fromAccountId: 'ghost',
+          toAccountId: 'pf-1',
+        }),
+      ).rejects.toThrow(NotFoundError)
+      expect(await saved(deps)).toEqual([])
+    },
+  )
 })

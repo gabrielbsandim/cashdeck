@@ -48,6 +48,7 @@ import 'package:cashdeck/features/receipts/data/api_receipts_repository.dart';
 import 'package:cashdeck/features/receipts/domain/receipt.dart';
 import 'package:cashdeck/features/receipts/receipts_providers.dart';
 import 'package:cashdeck/features/transactions/data/api_transfers_repository.dart';
+import 'package:cashdeck/features/transactions/domain/internal_transfer.dart';
 import 'package:cashdeck/features/transactions/transactions_providers.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1293,6 +1294,17 @@ void main() {
             'document': 'ata.pdf',
             'neutral': true,
           },
+          'GET /api/v1/transfers/t2': {
+            'id': 't2',
+            'kind': 'CAPITAL_CONTRIBUTION',
+            'amount': _money(100),
+            'at': '2026-10-08T12:00:00.000Z',
+            'rail': 'PIX',
+            'from': {...party, 'owner': 'PF'},
+            'to': party,
+            'document': null,
+            'neutral': true,
+          },
           'GET /api/v1/transfers/t1/document': StubResponse(
             200,
             Uint8List.fromList([3]),
@@ -1303,12 +1315,41 @@ void main() {
       final transfer = _ok(await repository.transfer('t1'));
       expect(transfer.to.owner, EntityKind.personal);
       expect(transfer.neutral, isTrue);
+      final contribution = _ok(await repository.transfer('t2'));
+      expect(contribution.kind, TransferKind.capitalContribution);
+      expect(contribution.neutral, isTrue);
       final document = _ok(await repository.document('t1'));
       expect(document.name, 'transferencia-t1.pdf');
       expect(document.bytes, [3]);
       expect(
         await repository.document('t2'),
         const Err<LocalFile>(NotFoundFailure()),
+      );
+    });
+
+    test('the consolidated home reads a capital contribution', () async {
+      final repository = ApiHomeRepository(
+        _api({
+          'GET /api/v1/home/consolidated': {
+            'personal': _money(10),
+            'company': _money(20),
+            'externalIn': _money(5),
+            'externalOut': _money(-3),
+            'transfers': [
+              {
+                'id': 'x2',
+                'kind': 'CAPITAL_CONTRIBUTION',
+                'amount': _money(4),
+                'on': '2026-10-01',
+              },
+            ],
+          },
+        }),
+      );
+
+      expect(
+        _ok(await repository.consolidated()).transfers.single.kind,
+        InternalTransferKind.capitalContribution,
       );
     });
 
