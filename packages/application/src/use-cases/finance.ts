@@ -470,9 +470,14 @@ async function refuseRecorded(
   accountId: string,
   cents: number,
   day: string,
+  receiverTaxId: string,
 ): Promise<void> {
   const lines = await linesOf(deps, tenantId, accountId, cents, day)
-  const free = lines.some(tx => tx.transferGroupId === null)
+  const free = lines.some(
+    tx =>
+      tx.transferGroupId === null &&
+      (tx.counterparty === null || tx.counterparty === receiverTaxId),
+  )
   const recorded = lines.some(tx =>
     tx.transferGroupId?.startsWith(PIX_TRANSFER_PREFIX),
   )
@@ -544,7 +549,15 @@ export function makeRecordTransfer(
       document: input.document ?? null,
     }
     const day = today(transfer.at)
-    await refuseRecorded(deps, tenantId, source.id, -input.amountCents, day)
+    const receiver = required(index.get(target.entityId) ?? null, 'Entity')
+    await refuseRecorded(
+      deps,
+      tenantId,
+      source.id,
+      -input.amountCents,
+      day,
+      receiver.taxId.value,
+    )
     await deps.transfers.save(transfer)
     await linkTransaction(
       deps,

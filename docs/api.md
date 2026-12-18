@@ -757,8 +757,9 @@ and the person's income.
   contribution from a PF to a PJ account; any other direction is a 422. Unlinked transactions of the
   same amount within two days on each account are linked to it, and a line
   that arrives later is linked after a sync, for transfers of the last 30 days.
-  409 when the only debit of that amount around that day already belongs to a
-  Pix recorded from the statement. Returns the `TransferDetail`, 201.
+  409 when a debit of that amount within two days already belongs to a Pix
+  recorded from the statement and no other one could be this transfer. Returns
+  the `TransferDetail`, 201.
 - `GET /transfers/{id}/document`: the transfer statement as a one page PDF
   (`application/pdf`): kind, amount, date, rail, both parties and `document`
   as the reference.
@@ -1532,8 +1533,9 @@ found in the statement, and its debit line is in a company cash account (with no
 counterparty or the owner's), the
 [internal transfer](#internal-transfers) `pix:<billId>` is recorded, once, on
 the day of that line. A transfer of the same kind and amount already recorded by
-hand within 2 days of the payment takes its place, and `POST /transfers` answers
-409 once the statement recorded it. A bill marked paid by hand records nothing.
+hand within 2 days of the payment takes its place; recording one by hand after
+the statement did may answer 409 (see `POST /transfers`). A bill marked paid by
+hand records nothing.
 
 `scripts/pix-request.mjs` is a client for both (Node 24, no install):
 
