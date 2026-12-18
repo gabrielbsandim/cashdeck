@@ -449,6 +449,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/home/company/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What stays in the company for a month and what goes to the owner */
+        get: operations["getMonthlyClose"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/home/company/drafts/{invoiceId}/approve": {
         parameters: {
             query?: never;
@@ -4703,6 +4720,89 @@ export interface operations {
                                 };
                                 receivedOn: string;
                             }[];
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    getMonthlyClose: {
+        parameters: {
+            query?: {
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What stays in the company for a month and what goes to the owner */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            competence: string;
+                            cash: {
+                                cents: number;
+                                currency: string;
+                            };
+                            reserve: {
+                                cents: number;
+                                currency: string;
+                            };
+                            pending: {
+                                cents: number;
+                                currency: string;
+                            };
+                            revenueMissing: boolean;
+                            steps: ({
+                                /** @enum {number} */
+                                order: 1;
+                                /** @enum {string} */
+                                kind: "PRO_LABORE";
+                                amount: {
+                                    cents: number;
+                                    currency: string;
+                                };
+                                recorded: {
+                                    cents: number;
+                                    currency: string;
+                                };
+                                left: {
+                                    cents: number;
+                                    currency: string;
+                                };
+                            } | {
+                                /** @enum {number} */
+                                order: 2;
+                                /** @enum {string} */
+                                kind: "PROFIT_DISTRIBUTION";
+                                amount: {
+                                    cents: number;
+                                    currency: string;
+                                } | null;
+                                recorded: {
+                                    cents: number;
+                                    currency: string;
+                                };
+                                left: {
+                                    cents: number;
+                                    currency: string;
+                                } | null;
+                            })[];
                         };
                     };
                 };

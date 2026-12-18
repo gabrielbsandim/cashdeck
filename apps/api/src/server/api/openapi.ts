@@ -40,6 +40,8 @@ import {
   chatActionViewSchema,
   chatMessageViewSchema,
   companySummarySchema,
+  monthlyCloseQuerySchema,
+  monthlyCloseViewSchema,
   confirmActionSchema,
   connectionViewSchema,
   connectItemSchema,
@@ -422,6 +424,14 @@ const OPERATIONS: Operation[] = [
     id: 'getCompanySummary',
     summary: 'Company home',
     response: companySummarySchema,
+  },
+  {
+    method: 'get',
+    path: '/home/company/close',
+    id: 'getMonthlyClose',
+    summary: 'What stays in the company for a month and what goes to the owner',
+    query: monthlyCloseQuerySchema,
+    response: monthlyCloseViewSchema,
   },
   {
     method: 'post',

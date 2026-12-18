@@ -219,6 +219,40 @@ What the Asaas balance pays for the person, to size a recurring top-up.
   withheld, last month's until its due date passes, null without payroll.
 - `unbilled` lists company income of the last 60 days with no invoice linked.
 
+### GET /home/company/close?month=YYYY-MM
+
+The monthly close of competence `month` (default: last month): what stays in
+the company and what goes to the owner, pro-labore first, then profit.
+
+```json
+{
+  "data": {
+    "competence": "YYYY-MM",
+    "cash": Money,
+    "reserve": Money,
+    "pending": Money,
+    "revenueMissing": bool,
+    "steps": [
+      { "order": 1, "kind": "PRO_LABORE", "amount": Money, "recorded": Money, "left": Money },
+      { "order": 2, "kind": "PROFIT_DISTRIBUTION", "amount": Money | null, "recorded": Money, "left": Money | null }
+    ]
+  }
+}
+```
+
+- `cash` is today's balance of every company BRL cash account, the reserve
+  included, so a transfer already sent has already left it.
+- `reserve` is the competence's DAS and pro-labore DARF still unpaid: a guide
+  registered as a bill due next month replaces its estimate, a paid one adds 0.
+- `pending` is every other unpaid company bill due by the end of next month.
+- Step 1 is the net pro-labore (gross less INSS and IRRF, rounded up to the
+  whole real as payroll pays it). `recorded` sums the transfers of that kind
+  made next month and `left` is what is still to send, never negative.
+- Step 2 `left` is cash less reserve, pending and step 1 `left`, never
+  negative; `amount` is `recorded` plus `left`. Both are null with
+  `revenueMissing`, when no revenue or DAS lets the tax be estimated.
+- An invalid month answers 422 `VALIDATION_ERROR`; no company, 404.
+
 ### POST /home/company/drafts/{invoiceId}/approve
 
 Issues the draft through the configured invoice issuer. When the issuer takes
