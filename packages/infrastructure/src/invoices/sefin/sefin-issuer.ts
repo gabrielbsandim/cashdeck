@@ -11,13 +11,7 @@ import {
 } from '@cashdeck/application'
 import { ValidationError } from '@cashdeck/domain'
 import { type Credentials } from '@/credentials/credential-resolver'
-import {
-  isTransientFailure,
-  isTransientStatus,
-  retryRead,
-  type Sleep,
-} from '@/http/retry-read'
-import { ProviderHttpError } from '@/http/transport'
+import { isTransientStatus, retryRead, type Sleep } from '@/http/retry-read'
 import {
   dpsInputFrom,
   layoutEnvironment,
@@ -40,6 +34,7 @@ import {
   sefinRootUrls,
 } from '@/invoices/sefin/sefin-client'
 import {
+  AdnRefusedError,
   hasCancellationEvent,
   readDistribution,
   readDpsAnswer,
@@ -72,6 +67,8 @@ const ACCESS_KEY = /^[0-9A-Z]{50}$/
 // The access key starts with the city (7), ambGer (1) and tpInsc (1), then the CNPJ.
 const KEY_CNPJ_START = 9
 const KEY_CNPJ_END = 23
+// Only the import cron reads the distribution, so nobody waits on these.
+const ADN_DELAYS_MS = [2_000, 8_000, 20_000]
 const UNREADABLE_CREDENTIAL =
   'The issuer certificate credential could not be read.'
 
@@ -139,11 +136,15 @@ export class SefinNacionalIssuer implements InvoiceIssuer, NfseDistribution {
       )
     }
     const path = `/DFe/${nsu}?lote=true&cnpjConsulta=${cnpj}`
-    const response = await retryRead(() => readLot(session.adn, path), {
-      isTransient: isDroppedRead,
+    const read = async () => {
+      const response = await session.adn.send('GET', path)
+      return readDistribution(response.status, response.body, cnpj, nsu)
+    }
+    return retryRead(read, {
+      isTransient: isTransientRead,
       sleep: this.deps.sleep,
+      delaysMs: ADN_DELAYS_MS,
     })
-    return readDistribution(response.status, response.body, cnpj, nsu)
   }
 
   async cancel(
@@ -459,18 +460,9 @@ function isUnder(url: URL, root: URL): boolean {
   )
 }
 
-async function readLot(adn: Sender, path: string): Promise<SefinResponse> {
-  const response = await adn.send('GET', path)
-  if (isTransientStatus(response.status)) {
-    throw new ProviderHttpError('ADN', response.status, `GET ${path}`)
-  }
-  return response
-}
-
-function isDroppedRead(error: unknown): boolean {
-  return error instanceof SefinTransportError
-    ? error.kind !== 'timeout'
-    : isTransientFailure(error)
+function isTransientRead(error: unknown): boolean {
+  if (error instanceof SefinTransportError) return error.kind !== 'timeout'
+  return error instanceof AdnRefusedError && isTransientStatus(error.status)
 }
 
 function neverArrived(error: unknown): boolean {

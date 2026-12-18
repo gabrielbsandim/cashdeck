@@ -46,21 +46,30 @@ describe('retryRead', () => {
       .mockRejectedValueOnce(dropped())
       .mockResolvedValue('ok')
     expect(await retryRead(read, { sleep })).toBe('ok')
-    expect(waits).toEqual([2_000, 8_000])
+    expect(waits).toEqual([1_000, 4_000])
   })
 
-  it('surfaces the last failure after three more reads', async () => {
+  it('surfaces the last failure after two more reads', async () => {
     const { waits, sleep } = recordingSleep()
     const last = answered(504)
     const read = vi
       .fn()
       .mockRejectedValueOnce(answered(503))
       .mockRejectedValueOnce(answered(503))
-      .mockRejectedValueOnce(answered(503))
       .mockRejectedValue(last)
     await expect(retryRead(read, { sleep })).rejects.toBe(last)
+    expect(read).toHaveBeenCalledTimes(3)
+    expect(waits).toEqual([1_000, 4_000])
+  })
+
+  it('follows the waits it is given', async () => {
+    const { waits, sleep } = recordingSleep()
+    const read = vi.fn().mockRejectedValue(dropped())
+    await expect(
+      retryRead(read, { sleep, delaysMs: [5, 6, 7] }),
+    ).rejects.toThrow('reset')
     expect(read).toHaveBeenCalledTimes(4)
-    expect(waits).toEqual([2_000, 8_000, 20_000])
+    expect(waits).toEqual([5, 6, 7])
   })
 
   it('does not read again after a final failure', async () => {
@@ -78,7 +87,7 @@ describe('retryRead', () => {
       .mockRejectedValueOnce(dropped())
       .mockResolvedValue('ok')
     const result = retryRead(read)
-    await vi.advanceTimersByTimeAsync(1_999)
+    await vi.advanceTimersByTimeAsync(999)
     expect(read).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(1)
     expect(await result).toBe('ok')

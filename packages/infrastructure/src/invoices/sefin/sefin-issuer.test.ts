@@ -1436,6 +1436,15 @@ describe('S1 behaviour 10: after reads the ADN distribution', () => {
     expect(sefin.count(route(40))).toBe(3)
   })
 
+  it('keeps the ADN reason, without the CNPJ, when it keeps refusing', async () => {
+    const { issuer, sefin } = setup()
+    sefin.on(route(3), res(503, rejection(['E9999', 'Unavailable'])))
+    const error = (await failureOf(issuer.after(3, SCOPE, CNPJ))) as Error
+    expect(error.message).toContain('after NSU 3 (503): E9999')
+    expect(error.message).not.toContain(CNPJ)
+    expect(sefin.count(route(3))).toBe(4)
+  })
+
   it('surfaces the drop when the ADN stays down, and a timeout at once', async () => {
     const { issuer, sefin } = setup()
     const failure = (kind: 'indeterminate' | 'timeout') =>

@@ -424,7 +424,7 @@ describe('InterStatementProvider', () => {
       'Inter answered 503: balance',
     )
     const reads = scripted.requests.filter(r => r.url === `${API}/saldo`)
-    expect(reads).toHaveLength(4)
+    expect(reads).toHaveLength(3)
   })
 
   it('does not turn a failed later window or page into a shorter list', async () => {

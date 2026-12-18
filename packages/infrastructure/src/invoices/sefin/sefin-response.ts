@@ -285,10 +285,17 @@ const FOUND = 'DOCUMENTOS_LOCALIZADOS'
 // E2220: nothing after the NSU asked; E2230: nothing at it.
 const NOTHING_CODES = new Set(['E2220', 'E2230'])
 
-function refused(status: number, body: string, nsu: number): Error {
-  return new Error(
-    `The ADN refused the documents after NSU ${nsu} (${status}): ${rejectionText(body)}`,
-  )
+export class AdnRefusedError extends Error {
+  constructor(
+    readonly status: number,
+    body: string,
+    nsu: number,
+  ) {
+    super(
+      `The ADN refused the documents after NSU ${nsu} (${status}): ${rejectionText(body)}`,
+    )
+    this.name = 'AdnRefusedError'
+  }
 }
 
 function foundNothing(
@@ -313,10 +320,12 @@ export function readDistribution(
   const parsed = parseJson(body)
   const envelope = isRecord(parsed) ? lowerKeys(parsed) : {}
   if (status === 404 && foundNothing(envelope, body)) return empty
-  if (status < 200 || status >= 300) throw refused(status, body, nsu)
+  if (status < 200 || status >= 300) {
+    throw new AdnRefusedError(status, body, nsu)
+  }
   if (envelope.statusprocessamento === NOTHING_FOUND) return empty
   if (envelope.statusprocessamento === REJECTED) {
-    throw refused(status, body, nsu)
+    throw new AdnRefusedError(status, body, nsu)
   }
   if (
     envelope.statusprocessamento !== FOUND ||
