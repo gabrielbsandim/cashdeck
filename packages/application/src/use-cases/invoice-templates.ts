@@ -74,7 +74,7 @@ function addressOf(
 
 // A client is found by its name, so renaming one creates another; a field the
 // input leaves out keeps the stored value.
-export async function saveClientFor(
+export async function clientFrom(
   deps: Pick<Deps, 'invoices' | 'ids'>,
   entity: FinancialEntity,
   input: ClientInput,
@@ -84,7 +84,7 @@ export async function saveClientFor(
     entity.id,
     input.name,
   )
-  const client: InvoiceClient = {
+  return {
     id: existing?.id ?? deps.ids.next(),
     tenantId: entity.tenantId,
     entityId: entity.id,
@@ -93,6 +93,14 @@ export async function saveClientFor(
     country: input.country ?? existing?.country ?? 'BR',
     address: addressOf(input.address, existing),
   }
+}
+
+export async function saveClientFor(
+  deps: Pick<Deps, 'invoices' | 'ids'>,
+  entity: FinancialEntity,
+  input: ClientInput,
+): Promise<InvoiceClient> {
+  const client = await clientFrom(deps, entity, input)
   await deps.invoices.saveClient(client)
   return client
 }

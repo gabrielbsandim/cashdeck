@@ -422,6 +422,23 @@ describe('a one-off draft created without a template', () => {
     })
   })
 
+  it('a refused export in BRL leaves the stored client as it was', async () => {
+    const { deps, drafts } = await setup()
+    const brl = { currency: 'BRL', brlAmountCents: undefined }
+    await create(drafts, input({ ...brl, client: { name: 'Local Ltda' } }))
+    const stored = () =>
+      deps.invoices.findClientByName(TENANT, 'pj', 'Local Ltda')
+    const before = await stored()
+    await expect(
+      create(
+        drafts,
+        input({ ...brl, client: { name: 'Local Ltda', country: 'US' } }),
+      ),
+    ).rejects.toThrow('foreign currency')
+    expect(before?.country).toBe('BR')
+    expect(await stored()).toEqual(before)
+  })
+
   it('criterion 2: a BRL draft for a US client is refused', async () => {
     const { deps, drafts } = await setup()
     const before = await deps.invoices.all(TENANT, {})
