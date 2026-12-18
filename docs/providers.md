@@ -243,9 +243,13 @@ tax guides. The home sync time leaves it out, as it does the Asaas one.
 | `INTER_ENVIRONMENT` | `sandbox` or `production` (default) |
 
 - BR Code: `POST /banking/v2/pix` with `destinatario.tipo: PIX_COPIA_E_COLA`
-  and `x-id-idempotente`. `tipoRetorno` `APROVACAO` means the account requires
-  approval in the bank. Status: `GET /banking/v2/pix/{codigoSolicitacao}`
+  and `x-id-idempotente`, which must be a UUID here (measured on production on
+  2026-12-18), so the rail derives one from our idempotency key. `tipoRetorno`
+  `APROVACAO` means the account requires approval in the bank. Status: `GET /banking/v2/pix/{codigoSolicitacao}`
   (`transacaoPix.status` `PAGO`, `endToEnd`).
+- A status read the bank refuses (any 4xx) throws, so the bill keeps waiting
+  and the next reconcile asks again; only a status the bank names as failed
+  sends the bill to the assisted step.
 - Pix key: same endpoint with `destinatario.tipo: CHAVE`.
 - Boleto, DAS and DARF with barcode: `POST /banking/v2/pagamento` with
   `codBarraLinhaDigitavel`, `valorPagar`, `dataVencimento`. Status:

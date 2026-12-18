@@ -343,7 +343,7 @@ export class InterEmpresasRail implements PaymentRail, RailStatusReader {
       url: `/pix/${id}`,
     })
     if (!answer.ok) {
-      return statusResult('FAILED', externalId, { reason: answer.reason })
+      throw unreadable(externalId, answer.reason)
     }
     const pix = answer.data.transacaoPix ?? {}
     const outcome = outcomeFrom(PIX_STATUS_OUTCOME, pix.status)
@@ -363,7 +363,7 @@ export class InterEmpresasRail implements PaymentRail, RailStatusReader {
       url: path,
     })
     if (!answer.ok) {
-      return statusResult('FAILED', externalId, { reason: answer.reason })
+      throw unreadable(externalId, answer.reason)
     }
     const item = answer.data[0]
     const outcome = outcomeFrom(PAYMENT_OUTCOME, item?.statusPagamento)
@@ -413,6 +413,14 @@ export async function interClient(
     headers: account ? { 'x-conta-corrente': account } : {},
   })
   return { bank, baseUrl: `${host}/banking/v2` }
+}
+
+// A refused read says nothing about the payment: reporting it as failed would
+// let the user pay the bill again.
+function unreadable(externalId: string, reason: string): Error {
+  return new Error(
+    `${PROVIDER} could not read the payment "${externalId}": ${reason}`,
+  )
 }
 
 async function call<T>(client: Client, request: Call): Promise<Answer<T>> {

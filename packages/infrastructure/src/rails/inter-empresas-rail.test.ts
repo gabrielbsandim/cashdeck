@@ -281,10 +281,9 @@ describe('InterEmpresasRail', () => {
       outcome: 'SUBMITTED',
       endToEndId: null,
     })
-    expect(await rail.status('pix:sol-3', scope)).toMatchObject({
-      outcome: 'FAILED',
-      reason: 'Não encontrado',
-    })
+    await expect(rail.status('pix:sol-3', scope)).rejects.toThrow(
+      'Não encontrado',
+    )
     expect(await rail.status('pix:sol-4', scope)).toMatchObject({
       outcome: 'PAID',
       settledAt: null,
@@ -300,7 +299,9 @@ describe('InterEmpresasRail', () => {
       outcome: 'SUBMITTED',
       settledAt: null,
     })
-    expect((await rail.status('darf:d-2', scope)).outcome).toBe('FAILED')
+    await expect(rail.status('darf:d-2', scope)).rejects.toThrow(
+      'could not read the payment',
+    )
     await expect(rail.status('boleto:1', scope)).rejects.toThrow(
       'does not know',
     )
