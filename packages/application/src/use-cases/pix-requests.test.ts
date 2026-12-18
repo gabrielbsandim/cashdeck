@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Money } from '@cashdeck/domain'
+import { createFinancialEntity, Money, ValidationError } from '@cashdeck/domain'
 import {
   createPixRequestSchema,
   type CreatePixRequestInput,
+  PIX_PURPOSES,
   pixRequestViewSchema,
 } from '@/dtos/pix-requests'
 import { ConflictError, NotFoundError } from '@/errors/errors'
@@ -14,7 +15,7 @@ import { InMemoryChatRepository } from '@/testing/chat'
 import { account, fullDeps } from '@/testing/deps.test-helpers'
 import { FakePaymentRail, FakeRecipientDirectory } from '@/testing/providers'
 import { InMemoryEntityRepository } from '@/testing/repositories'
-import { NOW, personal, TENANT } from '@/testing/scenario.test-helpers'
+import { company, NOW, personal, TENANT } from '@/testing/scenario.test-helpers'
 import { formatMoney } from '@/use-cases/alert-events'
 import { DEFAULT_CHAT_CONFIG, makeChat } from '@/use-cases/chat/chat'
 import { makePixContacts } from '@/use-cases/pix-contacts'
@@ -28,6 +29,13 @@ const ACTION_ID = `${SESSION.id}.req-00000001`
 const OWNER = {
   name: 'Ana Souza Lima',
   taxId: '***.456.789-**',
+  bank: 'Banco Exemplo',
+}
+
+const PF_TAX_ID = '52998224725'
+const SELF = {
+  name: 'Alvaro Exemplo',
+  taxId: '***.982.247-**',
   bank: 'Banco Exemplo',
 }
 
@@ -106,6 +114,12 @@ async function setup(
     recipientDirectory: new FakeRecipientDirectory({
       'ana@example.com': OWNER,
       'down@example.com': new Error('directory down'),
+      'broken@example.com': new Error('directory down'),
+      'self@example.com': SELF,
+      'self-full@example.com': { ...SELF, taxId: PF_TAX_ID },
+      'self-wrong-full@example.com': { ...SELF, taxId: '11144477735' },
+      'self-wrong-mask@example.com': OWNER,
+      'self-other-bank@example.com': { ...SELF, bank: 'Banco Outro' },
     }),
   })
   deps.chat = chatRepo
@@ -825,5 +839,430 @@ describe('the thread of a request', () => {
     const sent = scene.deps.llm.calls[0]?.messages ?? []
     expect(sent[0]?.role).toBe('user')
     expect(sent.at(-1)?.content).toContain('Quem pediu isso?')
+  })
+})
+
+async function purposeScene() {
+  const scene = await setup()
+  const alvaro = createFinancialEntity({
+    id: 'pf',
+    tenantId: TENANT,
+    kind: 'PF',
+    name: 'Álvaro Exemplo',
+    taxId: PF_TAX_ID,
+  })
+  scene.deps.entities = new InMemoryEntityRepository([alvaro, company])
+  const bank = await scene.deps.institutions.ensure({
+    id: 'inst-ex',
+    tenantId: TENANT,
+    name: 'Banco Exemplo',
+    manual: false,
+  })
+  await scene.deps.accounts.save(
+    account({ id: 'pf-ex', entityId: 'pf', institutionId: bank.id }),
+  )
+  return { ...scene, bank }
+}
+
+type PurposeScene = Awaited<ReturnType<typeof purposeScene>>
+
+const contactWithKey = (scene: PurposeScene, key: string) =>
+  scene.contacts.create(TENANT, { name: `Holder ${key}`, pixKey: key })
+
+async function askPurpose(
+  scene: PurposeScene,
+  key = 'self@example.com',
+  overrides: Record<string, unknown> = {},
+) {
+  const contact = await contactWithKey(scene, key)
+  return scene.requests.create(
+    TENANT,
+    ask({
+      handle: undefined,
+      contactId: contact.id,
+      purpose: 'PRO_LABORE',
+      ...overrides,
+    }),
+    SESSION,
+    ACTOR,
+  )
+}
+
+async function expectNothingStored(scene: Scene) {
+  expect(await scene.deps.chat.findAction(TENANT, ACTION_ID)).toBeNull()
+  expect(await scene.deps.chat.findThread(TENANT, ACTION_ID)).toBeNull()
+  expect(requested(scene)).toEqual([])
+  expect(pixAlerts(scene)).toEqual([])
+}
+
+describe('criterion 1: the purpose on the schema and the view', () => {
+  const valid = {
+    clientId: 'req-00000001',
+    handle: 'ana.souza',
+    amountCents: 100,
+    entity: 'PJ',
+  }
+
+  it('lists the two purposes', () => {
+    expect(PIX_PURPOSES).toEqual(['PRO_LABORE', 'PROFIT_DISTRIBUTION'])
+  })
+
+  it.each(['PRO_LABORE', 'PROFIT_DISTRIBUTION'])(
+    'accepts %s for the company',
+    purpose => {
+      expect(createPixRequestSchema.parse({ ...valid, purpose })).toMatchObject(
+        { purpose, entity: 'PJ' },
+      )
+    },
+  )
+
+  it('keeps the purpose optional', () => {
+    expect(createPixRequestSchema.parse(valid).purpose).toBeUndefined()
+  })
+
+  it('refuses a purpose with the personal entity and an unknown purpose', () => {
+    expect(
+      createPixRequestSchema.safeParse({
+        ...valid,
+        entity: 'PF',
+        purpose: 'PRO_LABORE',
+      }).success,
+    ).toBe(false)
+    expect(
+      createPixRequestSchema.safeParse({ ...valid, purpose: 'BONUS' }).success,
+    ).toBe(false)
+    expect(
+      createPixRequestSchema.safeParse({ ...valid, entity: 'PF' }).success,
+    ).toBe(true)
+  })
+
+  it('returns a null purpose on a request without one', async () => {
+    const scene = await setup()
+    const view = await scene.requests.create(TENANT, ask(), SESSION, ACTOR)
+    expect(view.purpose).toBeNull()
+    expect(pixRequestViewSchema.parse(view)).toEqual(view)
+    expect(
+      pixRequestViewSchema.safeParse({ ...view, purpose: 'X' }).success,
+    ).toBe(false)
+  })
+
+  it('returns the purpose on create, on a repeat and on a read', async () => {
+    const scene = await purposeScene()
+    const view = await askPurpose(scene, 'self@example.com', {
+      purpose: 'PROFIT_DISTRIBUTION',
+    })
+    expect(view.purpose).toBe('PROFIT_DISTRIBUTION')
+    expect(pixRequestViewSchema.parse(view)).toEqual(view)
+    expect(await scene.requests.get(TENANT, view.id, SESSION.id)).toEqual(view)
+  })
+
+  it('answers a repeat of a purpose request with the same card', async () => {
+    const scene = await purposeScene()
+    const first = await askPurpose(scene)
+    const contact = await scene.deps.pixContacts.findById(
+      TENANT,
+      (await scene.deps.chat.findAction(TENANT, first.id))?.target
+        .contactId as string,
+    )
+    const again = await scene.requests.create(
+      TENANT,
+      ask({
+        handle: undefined,
+        contactId: contact?.id,
+        purpose: 'PRO_LABORE',
+      }),
+      SESSION,
+      ACTOR,
+    )
+    expect(again).toEqual(first)
+    expect(requested(scene)).toHaveLength(1)
+    expect(pixAlerts(scene)).toHaveLength(1)
+  })
+
+  it.each([
+    ['another purpose', 'PRO_LABORE', 'PROFIT_DISTRIBUTION'],
+    ['no purpose after a purpose', 'PRO_LABORE', undefined],
+    ['a purpose after none', undefined, 'PRO_LABORE'],
+  ])(
+    'refuses the same client id with %s',
+    async (_name, firstPurpose, secondPurpose) => {
+      const scene = await purposeScene()
+      const contact = await contactWithKey(scene, 'self@example.com')
+      const by = (purpose?: string) =>
+        scene.requests.create(
+          TENANT,
+          ask({ handle: undefined, contactId: contact.id, purpose }),
+          SESSION,
+          ACTOR,
+        )
+      await by(firstPurpose)
+      await expect(by(secondPurpose)).rejects.toThrow(ConflictError)
+      expect(requested(scene)).toHaveLength(1)
+      expect(pixAlerts(scene)).toHaveLength(1)
+    },
+  )
+})
+
+describe('criterion 2: who may receive a purpose Pix', () => {
+  it('asks the directory with the personal entity and keeps the company scope without a purpose', async () => {
+    const scene = await purposeScene()
+    await askPurpose(scene)
+    expect(scene.deps.recipientDirectory.lookups.at(-1)?.scope).toEqual({
+      tenantId: TENANT,
+      entityId: 'pf',
+    })
+    await scene.requests.create(
+      TENANT,
+      ask({ clientId: 'req-00000002' }),
+      SESSION,
+      ACTOR,
+    )
+    expect(scene.deps.recipientDirectory.lookups.at(-1)?.scope).toEqual({
+      tenantId: TENANT,
+      entityId: 'pj',
+    })
+  })
+
+  it('stores the card from the company for the single personal account of that bank', async () => {
+    const scene = await purposeScene()
+    const view = await askPurpose(scene)
+    expect(view).toMatchObject({
+      status: 'PENDING',
+      purpose: 'PRO_LABORE',
+      recipient: { ...SELF, verified: true },
+    })
+    expect(await scene.deps.chat.findAction(TENANT, ACTION_ID)).toMatchObject({
+      entity: 'PJ',
+    })
+  })
+
+  it.each([
+    ['the whole tax id of the entity', 'self-full@example.com'],
+    ['a mask on the digits of the entity', 'self@example.com'],
+  ])('takes a directory answer with %s', async (_name, key) => {
+    const scene = await purposeScene()
+    expect((await askPurpose(scene, key)).status).toBe('PENDING')
+  })
+
+  it.each([
+    ['a mask on other digits', 'self-wrong-mask@example.com'],
+    ['another whole tax id', 'self-wrong-full@example.com'],
+    ['a directory that is down', 'broken@example.com'],
+    ['a key the directory does not know', 'nobody@example.com'],
+  ])('refuses %s and stores nothing', async (_name, key) => {
+    const scene = await purposeScene()
+    await expect(askPurpose(scene, key)).rejects.toThrow(ValidationError)
+    await expectNothingStored(scene)
+  })
+
+  it('tells the caller to ask without a purpose and record the transfer by hand', async () => {
+    const scene = await purposeScene()
+    const refusal = await askPurpose(scene, 'broken@example.com').catch(
+      (error: Error) => error,
+    )
+    expect(refusal).toBeInstanceOf(ValidationError)
+    expect((refusal as Error).message).toMatch(/without a purpose/i)
+    expect((refusal as Error).message).toMatch(/by hand/i)
+  })
+
+  it('refuses a receiver of another bank than the personal account', async () => {
+    const scene = await purposeScene()
+    await expect(
+      askPurpose(scene, 'self-other-bank@example.com'),
+    ).rejects.toThrow(ValidationError)
+    await expectNothingStored(scene)
+  })
+
+  it('refuses when the personal account is not a checking account', async () => {
+    const scene = await purposeScene()
+    await scene.deps.accounts.save(
+      account({
+        id: 'pf-ex',
+        entityId: 'pf',
+        institutionId: scene.bank.id,
+        type: 'SAVINGS',
+      }),
+    )
+    await expect(askPurpose(scene)).rejects.toThrow(ValidationError)
+    await expectNothingStored(scene)
+  })
+
+  it('does not count a company account of that bank', async () => {
+    const scene = await purposeScene()
+    await scene.deps.accounts.save(
+      account({
+        id: 'pf-ex',
+        entityId: 'pj',
+        institutionId: scene.bank.id,
+      }),
+    )
+    await expect(askPurpose(scene)).rejects.toThrow(ValidationError)
+    await expectNothingStored(scene)
+  })
+
+  it('refuses when no personal account is registered at that bank', async () => {
+    const scene = await purposeScene()
+    await scene.deps.accounts.save(
+      account({ id: 'pf-ex', entityId: 'pf', institutionId: 'inst' }),
+    )
+    await expect(askPurpose(scene)).rejects.toThrow(ValidationError)
+    await expectNothingStored(scene)
+  })
+
+  it('refuses two personal accounts of that bank', async () => {
+    const scene = await purposeScene()
+    await scene.deps.accounts.save(
+      account({
+        id: 'pf-ex-2',
+        entityId: 'pf',
+        institutionId: scene.bank.id,
+      }),
+    )
+    await expect(askPurpose(scene)).rejects.toThrow(ValidationError)
+    await expectNothingStored(scene)
+  })
+
+  it.each([
+    ['empty', null],
+    ['the first name of the entity', 'Álvaro Souza'],
+    ['the first name without accents or case', 'ALVARO exemplo'],
+  ])('takes an account whose holder is %s', async (_name, holder) => {
+    const scene = await purposeScene()
+    await scene.deps.accounts.save(
+      account({
+        id: 'pf-ex',
+        entityId: 'pf',
+        institutionId: scene.bank.id,
+        holder,
+      }),
+    )
+    expect((await askPurpose(scene)).status).toBe('PENDING')
+  })
+
+  it('refuses the only account of that bank when it belongs to somebody else', async () => {
+    const scene = await purposeScene()
+    await scene.deps.accounts.save(
+      account({
+        id: 'pf-ex',
+        entityId: 'pf',
+        institutionId: scene.bank.id,
+        holder: 'Maria Souza',
+      }),
+    )
+    await expect(askPurpose(scene)).rejects.toThrow(ValidationError)
+    await expectNothingStored(scene)
+  })
+
+  it("ignores a spouse's account of the same bank and picks the user's own", async () => {
+    const scene = await purposeScene()
+    await scene.deps.accounts.save(
+      account({
+        id: 'pf-spouse',
+        entityId: 'pf',
+        institutionId: scene.bank.id,
+        holder: 'Maria Souza',
+      }),
+    )
+    await askPurpose(scene)
+    expect(
+      (await scene.deps.chat.findAction(TENANT, ACTION_ID))?.target.toAccountId,
+    ).toBe('pf-ex')
+  })
+})
+
+describe('criterion 3: the purpose on the message', () => {
+  it.each([
+    ['PRO_LABORE', 'Finalidade: pró-labore.'],
+    ['PROFIT_DISTRIBUTION', 'Finalidade: distribuição de lucro.'],
+  ])('names %s on its own line', async (purpose, line) => {
+    const scene = await purposeScene()
+    await askPurpose(scene, 'self@example.com', { purpose })
+    const message = await scene.deps.chat.findMessage(TENANT, ACTION_ID)
+    expect(message?.content.split('\n')).toContain(line)
+  })
+
+  it('names no purpose on a request without one', async () => {
+    const scene = await setup()
+    await scene.requests.create(TENANT, ask(), SESSION, ACTOR)
+    const message = await scene.deps.chat.findMessage(TENANT, ACTION_ID)
+    expect(message?.content).not.toContain('Finalidade')
+  })
+})
+
+describe('criterion 4: the reserved bill and the target of a purpose request', () => {
+  it('adds the purpose, the personal account and a fresh bill id to the target', async () => {
+    const scene = await purposeScene()
+    const contact = await contactWithKey(scene, 'self@example.com')
+    await scene.requests.create(
+      TENANT,
+      ask({
+        handle: undefined,
+        contactId: contact.id,
+        purpose: 'PROFIT_DISTRIBUTION',
+      }),
+      SESSION,
+      ACTOR,
+    )
+    const stored = await scene.deps.chat.findAction(TENANT, ACTION_ID)
+    expect(stored?.target).toEqual({
+      contactId: contact.id,
+      amountCents: '470500',
+      purpose: 'PROFIT_DISTRIBUTION',
+      toAccountId: 'pf-ex',
+      billId: expect.any(String),
+    })
+    expect(stored?.target.billId).not.toBe('')
+  })
+
+  it('gives each request its own bill id', async () => {
+    const scene = await purposeScene()
+    const contact = await contactWithKey(scene, 'self@example.com')
+    const billIds = []
+    for (const clientId of ['req-00000001', 'req-00000002']) {
+      const view = await scene.requests.create(
+        TENANT,
+        ask({
+          clientId,
+          handle: undefined,
+          contactId: contact.id,
+          purpose: 'PRO_LABORE',
+        }),
+        SESSION,
+        ACTOR,
+      )
+      billIds.push(
+        (await scene.deps.chat.findAction(TENANT, view.id))?.target.billId,
+      )
+    }
+    expect(new Set(billIds).size).toBe(2)
+  })
+
+  it('keeps the target of a request without a purpose as it was', async () => {
+    const scene = await setup()
+    await scene.requests.create(TENANT, ask(), SESSION, ACTOR)
+    expect(
+      (await scene.deps.chat.findAction(TENANT, ACTION_ID))?.target,
+    ).toEqual({ contactId: scene.ana.id, amountCents: '470500' })
+  })
+
+  it('creates the bill with the reserved id when the card is approved', async () => {
+    const scene = await purposeScene()
+    const view = await askPurpose(scene)
+    const reserved = (await scene.deps.chat.findAction(TENANT, view.id))?.target
+      .billId as string
+    const confirmed = await scene.chat.confirmAction(TENANT, view.id, {})
+    expect(confirmed.status).toBe('CONFIRMED')
+    const bills = await allBills(scene)
+    expect(bills.map(bill => bill.id)).toEqual([reserved])
+    expect(
+      (await scene.deps.chat.findAction(TENANT, view.id))?.result?.billId,
+    ).toBe(reserved)
+  })
+
+  it('keeps a request without a purpose on a generated bill id', async () => {
+    const scene = await setup()
+    const view = await scene.requests.create(TENANT, ask(), SESSION, ACTOR)
+    await scene.chat.confirmAction(TENANT, view.id, {})
+    expect(await allBills(scene)).toHaveLength(1)
   })
 })

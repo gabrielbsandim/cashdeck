@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   categorize,
   createCategoryRule,
@@ -558,5 +558,83 @@ describe('automatic categorization', () => {
       'syncAll',
       `categorize:${TENANT}`,
     ])
+  })
+
+  describe('with a transfer sweep', () => {
+    const empty = async () => ({ byRule: 0, byAi: 0, left: 0 })
+
+    function syncing(calls: string[]) {
+      return {
+        sync: async (_tenant: string, id: string) => {
+          calls.push(`sync:${id}`)
+          return { id }
+        },
+        syncAll: async (_tenant: string) => {
+          calls.push('syncAll')
+          return { all: true }
+        },
+      }
+    }
+
+    it('runs the sweep after the sync and before the categorization', async () => {
+      const calls: string[] = []
+      const wrapped = categorizeAfterSync(
+        syncing(calls),
+        async tenantId => {
+          calls.push(`categorize:${tenantId}`)
+          return empty()
+        },
+        async tenantId => {
+          calls.push(`sweep:${tenantId}`)
+          return { recorded: 0, linked: 0 }
+        },
+      )
+      expect(await wrapped.sync(TENANT, 'c1')).toEqual({ id: 'c1' })
+      expect(await wrapped.syncAll(TENANT)).toEqual({ all: true })
+      expect(calls).toEqual([
+        'sync:c1',
+        `sweep:${TENANT}`,
+        `categorize:${TENANT}`,
+        'syncAll',
+        `sweep:${TENANT}`,
+        `categorize:${TENANT}`,
+      ])
+    })
+
+    it('warns about a sweep that throws and still categorizes and returns the sync', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const calls: string[] = []
+      const wrapped = categorizeAfterSync(
+        syncing(calls),
+        async tenantId => {
+          calls.push(`categorize:${tenantId}`)
+          return empty()
+        },
+        async () => {
+          throw new Error('sweep down')
+        },
+      )
+      expect(await wrapped.sync(TENANT, 'c1')).toEqual({ id: 'c1' })
+      expect(await wrapped.syncAll(TENANT)).toEqual({ all: true })
+      expect(calls).toEqual([
+        'sync:c1',
+        `categorize:${TENANT}`,
+        'syncAll',
+        `categorize:${TENANT}`,
+      ])
+      expect(warn).toHaveBeenCalledTimes(2)
+      expect(JSON.stringify(warn.mock.calls)).toContain('sweep down')
+      warn.mockRestore()
+    })
+
+    it('does not warn when the sweep works', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const sweep = vi.fn(async () => ({ recorded: 1, linked: 0 }))
+      const wrapped = categorizeAfterSync(syncing([]), empty, sweep)
+      await wrapped.sync(TENANT, 'c1')
+      expect(sweep).toHaveBeenCalledWith(TENANT)
+      expect(warn).not.toHaveBeenCalled()
+      warn.mockRestore()
+    })
   })
 })
