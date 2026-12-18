@@ -204,6 +204,10 @@ export const ALERT_TEXTS: Record<AlertType, (d: AlertData) => AlertText> = {
         : '',
     ]),
   }),
+  PIX_REQUESTED: d => ({
+    title: 'Aprove o Pix',
+    body: `${d.device} pediu um Pix de ${d.amount} para ${d.payee}. Confira e confirme no chat.`,
+  }),
 }
 
 export const ALERT_TEXTS_EN: Record<AlertType, (d: AlertData) => AlertText> = {
@@ -325,6 +329,10 @@ export const ALERT_TEXTS_EN: Record<AlertType, (d: AlertData) => AlertText> = {
         ? `${d.shortfall} short in the company reserve for the guides and bills due by ${d.dueDate}.`
         : '',
     ]),
+  }),
+  PIX_REQUESTED: d => ({
+    title: 'Approve the Pix',
+    body: `${d.device} asked for a Pix of ${d.amount} to ${d.payee}. Review and confirm it in the chat.`,
   }),
 }
 

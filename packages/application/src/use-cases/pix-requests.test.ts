@@ -99,7 +99,7 @@ async function setup(
     brokenAlerts?: boolean
   } = {},
 ) {
-  const rail = new FakePaymentRail('ASAAS')
+  const rail = new FakePaymentRail('INTER_EMPRESAS')
   const chatRepo = new RacingChat()
   const deps = fullDeps({
     rails: [rail],
@@ -391,6 +391,19 @@ describe('asking for a Pix', () => {
     })
   })
 
+  it('leaves the reason out when no note was given', async () => {
+    const scene = await setup()
+    await scene.requests.create(
+      TENANT,
+      ask({ note: undefined }),
+      SESSION,
+      ACTOR,
+    )
+    const message = await scene.deps.chat.findMessage(TENANT, ACTION_ID)
+    expect(message?.content).toContain('Notebook')
+    expect(message?.content).not.toContain('Motivo')
+  })
+
   it('strips hidden characters from the note and the device name', async () => {
     const scene = await setup()
     await scene.requests.create(
@@ -564,7 +577,8 @@ describe('approving a requested Pix', () => {
     })
     expect(bills[0]?.amount.cents).toBe(470500)
     expect(scene.rail.requests).toHaveLength(1)
-    expect(await attemptsOf(scene)).toHaveLength(1)
+    const paid = (await attemptsOf(scene)).filter(a => a.outcome === 'PAID')
+    expect(paid).toHaveLength(1)
     const read = await scene.requests.get(TENANT, view.id, SESSION.id)
     expect(read.status).toBe('CONFIRMED')
     expect(read.billStatus).toBe(bills[0]?.status)

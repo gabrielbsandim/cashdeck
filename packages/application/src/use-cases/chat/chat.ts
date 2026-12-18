@@ -27,6 +27,7 @@ import {
   type ChatAttachmentMeta,
   type ChatMessage,
   type ChatThread,
+  EMPTY_DETAILS,
 } from '@/ports/chat'
 import { type LlmMessage, LlmProviderError } from '@/ports/llm-provider'
 import { type Actor, type Page, type PageRequest } from '@/ports/repositories'
@@ -76,7 +77,7 @@ export const DEFAULT_CHAT_CONFIG: ChatConfig = {
 const USAGE = 'chat-usage'
 const LOCKS = 'chat-locks'
 const SENT = 'chat-sent'
-const ACTION_TTL_MS = 24 * 60 * 60 * 1000
+export const ACTION_TTL_MS = 24 * 60 * 60 * 1000
 const LOCK_SLACK_MS = 15_000
 const USER_ACTOR: Actor = { kind: 'USER', id: null, requestId: null }
 
@@ -124,15 +125,26 @@ function actionLine(action: ChatAction) {
   return `[proposed ${action.tool} ${action.id}: ${action.status}]`
 }
 
-function toActionView(action: ChatAction, now: Date): ChatActionView {
+export function actionStatus(action: ChatAction, now: Date) {
   const expired =
     action.status === 'PENDING' &&
     now.getTime() - action.createdAt.getTime() > ACTION_TTL_MS
+  return expired ? 'EXPIRED' : action.status
+}
+
+// A conversation sent to the model starts with the user, also when a Pix
+// request opened the thread or the window cut a pair in half.
+function fromFirstUser(messages: LlmMessage[]): LlmMessage[] {
+  const first = messages.findIndex(message => message.role === 'user')
+  return first === -1 ? [] : messages.slice(first)
+}
+
+function toActionView(action: ChatAction, now: Date): ChatActionView {
   return {
     id: action.id,
     threadId: action.threadId,
     tool: action.tool,
-    status: expired ? 'EXPIRED' : action.status,
+    status: actionStatus(action, now),
     entity: action.entity,
     needsEntity: action.needsEntity,
     details: { ...EMPTY_DETAILS, ...action.details },
@@ -149,21 +161,6 @@ const toThreadView = (thread: ChatThread): ThreadView => ({
   createdAt: thread.createdAt.toISOString(),
   updatedAt: thread.updatedAt.toISOString(),
 })
-
-const EMPTY_DETAILS = {
-  payee: null,
-  amount: null,
-  dueDate: null,
-  fileName: null,
-  pattern: null,
-  category: null,
-  payer: null,
-  pixKey: null,
-  pixKeyType: null,
-  contactHandle: null,
-  newContact: null,
-  recipient: null,
-}
 
 export function makeChat(deps: Deps, config: ChatConfig = DEFAULT_CHAT_CONFIG) {
   const toolsFor = makeChatTools(deps)
@@ -384,7 +381,9 @@ export function makeChat(deps: Deps, config: ChatConfig = DEFAULT_CHAT_CONFIG) {
       clock: deps.clock,
       system: systemPrompt(today(deps.clock.now()), thread.scope, flags),
       messages: [
-        ...history(earlier.slice(-config.historyLimit), attachments, actions),
+        ...fromFirstUser(
+          history(earlier.slice(-config.historyLimit), attachments, actions),
+        ),
         current,
       ],
       tools: toolsFor({
@@ -684,6 +683,23 @@ export function makeChat(deps: Deps, config: ChatConfig = DEFAULT_CHAT_CONFIG) {
     }
   }
 
+  // The user approved the key on the card, not whatever the contact holds now.
+  async function assertSameKey(
+    tenantId: string,
+    contactId: string,
+    shown: string | null,
+  ) {
+    const contact = required(
+      await deps.pixContacts.findById(tenantId, contactId),
+      'Contact',
+    )
+    if (contact.pixKey !== shown) {
+      throw new ValidationError(
+        'The Pix key of this contact changed. Ask for the Pix again.',
+      )
+    }
+  }
+
   async function sendPix(
     tenantId: string,
     action: ChatAction,
@@ -691,6 +707,9 @@ export function makeChat(deps: Deps, config: ChatConfig = DEFAULT_CHAT_CONFIG) {
     actor: Actor,
   ): Promise<ChatActionResult> {
     const { amountCents, ...recipient } = action.target
+    if (recipient.contactId) {
+      await assertSameKey(tenantId, recipient.contactId, action.details.pixKey)
+    }
     const input = sendPixSchema.parse({
       ...recipient,
       amountCents: Number(amountCents),

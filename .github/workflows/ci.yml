@@ -50,6 +50,9 @@ jobs:
       - name: Dependency rules
         run: pnpm depcruise
 
+      - name: Test scripts
+        run: pnpm test:scripts
+
       - name: Test with coverage
         run: pnpm test:coverage
 

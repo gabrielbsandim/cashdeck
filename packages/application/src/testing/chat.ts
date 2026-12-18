@@ -126,6 +126,14 @@ export class InMemoryChatRepository implements ChatRepository {
     this.actions.set(key(action.tenantId, action.id), action)
   }
 
+  async addAction(action: ChatAction): Promise<boolean> {
+    if (this.actions.has(key(action.tenantId, action.id))) {
+      return false
+    }
+    await this.saveAction(action)
+    return true
+  }
+
   async claimPending(
     tenantId: string,
     id: string,

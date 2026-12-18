@@ -46,7 +46,11 @@ export function makeDeviceSessions(deps: DeviceSessionDeps) {
       subjectId: session.id,
       rail: null,
       result: 'OK',
-      details: { deviceName: session.deviceName, platform: session.platform },
+      details: {
+        deviceName: session.deviceName,
+        platform: session.platform,
+        scope: session.scope,
+      },
       at: deps.clock.now(),
     })
   }
@@ -63,6 +67,7 @@ export function makeDeviceSessions(deps: DeviceSessionDeps) {
       tokenHash: deps.sessionTokens.hash(token),
       deviceName: input.deviceName,
       platform: input.platform,
+      scope: input.scope,
       now: deps.clock.now(),
     })
     await deps.sessions.save(session)

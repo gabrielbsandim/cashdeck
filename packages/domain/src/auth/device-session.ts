@@ -3,6 +3,10 @@ import { ValidationError } from '@/shared/domain-error'
 export const SESSION_PLATFORMS = ['ANDROID', 'IOS', 'WEB'] as const
 export type SessionPlatform = (typeof SESSION_PLATFORMS)[number]
 
+// A REQUEST session only asks for a Pix; a FULL one approves and does the rest.
+export const SESSION_SCOPES = ['FULL', 'REQUEST'] as const
+export type SessionScope = (typeof SESSION_SCOPES)[number]
+
 const HOUR_MS = 60 * 60 * 1000
 export const SESSION_TTL_MS = 30 * 24 * HOUR_MS
 export const SESSION_TOUCH_INTERVAL_MS = HOUR_MS
@@ -15,6 +19,7 @@ export type DeviceSession = {
   readonly tokenHash: string
   readonly deviceName: string
   readonly platform: SessionPlatform
+  readonly scope: SessionScope
   readonly createdAt: Date
   readonly lastUsedAt: Date
   readonly expiresAt: Date
@@ -27,6 +32,7 @@ export type NewDeviceSession = {
   tokenHash: string
   deviceName: string
   platform: SessionPlatform
+  scope?: SessionScope
   now: Date
 }
 
@@ -49,6 +55,7 @@ export function createDeviceSession(input: NewDeviceSession): DeviceSession {
     tokenHash: input.tokenHash,
     deviceName: deviceName(input.deviceName),
     platform: input.platform,
+    scope: input.scope ?? 'FULL',
     createdAt: input.now,
     lastUsedAt: input.now,
     expiresAt: expiryFrom(input.now),

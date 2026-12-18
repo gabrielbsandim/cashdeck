@@ -37,7 +37,8 @@ machine-readable version of this file.
 - **Envelope.** Success is `{ "data": ... }`. A paginated list is
   `{ "data": [...], "nextCursor": string | null }`. Failure is
   `{ "error": { "code": string, "message": string, "details"?: unknown } }`.
-- **Error codes.** `UNAUTHORIZED` 401, `NOT_FOUND` 404, `CONFLICT` 409,
+- **Error codes.** `UNAUTHORIZED` 401, `FORBIDDEN` 403 (a `REQUEST` session
+  outside [Pix requests](#pix-requests)), `NOT_FOUND` 404, `CONFLICT` 409,
   `INVALID_TRANSITION` 409, `VALIDATION_ERROR` 422, `AMOUNT_REQUIRED` 422
   (see Bills), `INVALID_JSON` 400,
   `RATE_LIMITED` 429 (the daily AI chat quota),
@@ -75,6 +76,10 @@ is local to the app.
 Sent with `Authorization: Bearer <CASHDECK_API_TOKEN>` and
 `{ "deviceName": "Pixel 9", "platform": "ANDROID" | "IOS" | "WEB" }`. Answers
 201 with `{ "token", "expiresAt", "session" }`; the token is shown only here.
+An optional `"scope": "FULL" | "REQUEST"` (default `FULL`) comes back in every
+session view. A `REQUEST` session may only ask for a Pix and read its own
+requests ([Pix requests](#pix-requests)); every other route answers it 403
+`FORBIDDEN`, approving included.
 Creating and revoking a session each write an audit event, whose actor is
 `session:<id>` for every request made with a session.
 
@@ -1383,6 +1388,7 @@ and `invoiceId` when set, so a tap opens the screen the alert is about.
 | `APPROVAL_PENDING` | the payment waits for approval in the bank |
 | `LOW_BALANCE` | daily cron: the reserve does not cover tomorrow's automatic payments |
 | `TAX_RESERVE_SHORT` | daily cron, from the 1st to the day last month's guides are due (`due`: the latest unpaid DAS or DARF registered this month, never before the DAS date moved back from the 20th to a business day): the company reserve does not cover last month's DAS and pro-labore DARF (the INSS plus the IRRF withheld, 2026 table and reduction) plus the open company bills due by then. A guide is told apart by its barcode collector (0328 DAS, 0385 DARF; a DARF without a barcode is a DARF) and replaces the estimate of its kind; a paid one replaces it without adding to the need, one the bank has not debited still counts. Any other government guide is an ordinary bill. When last month has no revenue (`revenueMissing`) and no DAS is registered, the alert is raised even when nothing is short. `competence`, `month`, `due`, `dueDate`, `needed`, `balance`, `shortfall` with their `*Cents` values. Once per day |
+| `PIX_REQUESTED` | a [Pix request](#pix-requests) waits for the user in the chat; `entityId`, `payee`, `amount`, `device` (the session that asked), `threadId`, `actionId`. Once per request |
 | `INVOICE_ISSUED`, `INVOICE_FAILED` | the issuer answers `ISSUED` or `REJECTED`, on issue, polling or webhook |
 | `CARD_BILL_CLOSED` | a card statement is read |
 | `CARD_CHARGE_CAPTURED` | a forwarded card notification became a provisional charge (see [Card notifications](#card-notifications)); `transactionId`, `card`, `kind` (`PURCHASE` or `REFUND`), `merchant`, `amount`, `day`, `installments` when paid in installments. Once per notification |
@@ -1460,7 +1466,9 @@ failed.
 }
 ```
 
-A pending action expires after 24 hours.
+A pending action expires after 24 hours. Confirming a `SEND_PIX` to a saved
+contact fails, and pays nothing, when the contact's Pix key is no longer the
+one on the card.
 
 - `POST /chat/threads`: body `{ scope?: "PF"|"PJ"|"ALL" }` (default `ALL`).
   `data`: `ChatThread`, 201.
@@ -1494,6 +1502,38 @@ after an empty answer. User text is normalized, stripped of control and
 invisible characters and wrapped in a `<user_message>` block; attachments,
 transaction descriptions and tool results are declared data, and phrases that
 try to override the instructions are flagged and recorded on the reply.
+
+## Pix requests
+
+A program outside the app asks for a Pix and the user approves it on the phone.
+A request stores a chat thread with a pending `SEND_PIX` action, raises
+`PIX_REQUESTED` and pays nothing: the bill is created only when a `FULL`
+session confirms the action. Both routes take a `REQUEST` or a `FULL` session.
+
+- `POST /pix-requests`: body
+  `{ clientId, contactId? | handle?, amountCents, entity: "PF"|"PJ", note? }`.
+  `clientId` is 8 to 64 letters, digits or hyphens, chosen by the caller: the
+  same one again returns the same request, and 409 `CONFLICT` with another
+  contact, amount or entity. Only a saved contact is paid, by id or handle (404
+  when unknown); a Pix key in the body is a 422. `data`, 201:
+  `{ id, threadId, status, billStatus, amountCents, contact, recipient: { name, taxId, bank, verified } | null, error, expiresAt }`.
+  `status` is the one of the chat action (`PENDING`, `CONFIRMED`, `CANCELLED`,
+  `FAILED`, `EXPIRED`) and `billStatus` the one of the bill once confirmed, so
+  a `CONFIRMED` request is paid only when `billStatus` is `PAID`.
+- `GET /pix-requests/{id}`: the same shape; 404 for a request of another session.
+
+`scripts/pix-request.mjs` is a client for both (Node 24, no install):
+
+```sh
+node scripts/pix-request.mjs login --server https://<api domain>
+node scripts/pix-request.mjs ask --to ana.example --amount 4705.00 --from PJ --note "Pro-labore"
+node scripts/pix-request.mjs status <id>
+```
+
+`login` asks for `CASHDECK_API_TOKEN` without showing it, trades it for a
+`REQUEST` session and keeps only that session, in
+`~/.config/cashdeck/pix-request.json` with mode 0600. Revoke it in the app's
+device list.
 
 ## Crons
 

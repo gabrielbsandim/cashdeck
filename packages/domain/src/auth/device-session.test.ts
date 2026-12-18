@@ -37,6 +37,7 @@ describe('device session', () => {
       tokenHash: 'hash',
       deviceName: 'Pixel phone',
       platform: 'ANDROID',
+      scope: 'FULL',
       createdAt: NOW,
       lastUsedAt: NOW,
       expiresAt: later(SESSION_TTL_MS),

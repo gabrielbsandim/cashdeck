@@ -98,6 +98,21 @@ export type ChatActionDetails = {
   recipient: ChatRecipient | null
 }
 
+export const EMPTY_DETAILS: ChatActionDetails = {
+  payee: null,
+  amount: null,
+  dueDate: null,
+  fileName: null,
+  pattern: null,
+  category: null,
+  payer: null,
+  pixKey: null,
+  pixKeyType: null,
+  contactHandle: null,
+  newContact: null,
+  recipient: null,
+}
+
 export type ChatActionResult = {
   billId: string | null
   invoiceId: string | null
@@ -156,6 +171,9 @@ export interface ChatRepository {
     threadId: string,
   ): Promise<ChatAttachmentMeta[]>
   saveAction(action: ChatAction): Promise<void>
+  // Stores a new action; false when its id is already taken, and the stored
+  // one stays as it is.
+  addAction(action: ChatAction): Promise<boolean>
   // Flips a PENDING action to CONFIRMED in one conditional write; false means
   // another request already took it, so the caller must not run it.
   claimPending(

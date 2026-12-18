@@ -18,8 +18,9 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:coverage": "turbo run test:coverage",
+    "test:scripts": "node --test \"scripts/*.test.mjs\"",
     "depcruise": "depcruise packages apps/api/src --config .dependency-cruiser.cjs",
-    "check": "pnpm run lint && pnpm run typecheck && pnpm run format:check && pnpm run depcruise && pnpm run test:coverage",
+    "check": "pnpm run lint && pnpm run typecheck && pnpm run format:check && pnpm run depcruise && pnpm run test:scripts && pnpm run test:coverage",
     "prepare": "simple-git-hooks"
   },
   "devDependencies": {

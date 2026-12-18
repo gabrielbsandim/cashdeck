@@ -159,6 +159,13 @@ const actionFromRow = (row: ActionRow): ChatAction => ({
   result: row.result as ChatActionResult | null,
 })
 
+const actionToRow = (action: ChatAction) => ({
+  ...action,
+  target: json(action.target),
+  details: json(action.details),
+  result: action.result === null ? undefined : json(action.result),
+})
+
 const OLDEST_FIRST = [{ createdAt: 'asc' as const }, { id: 'asc' as const }]
 
 export class PrismaChatRepository implements ChatRepository {
@@ -282,17 +289,20 @@ export class PrismaChatRepository implements ChatRepository {
   }
 
   async saveAction(action: ChatAction): Promise<void> {
-    const data = {
-      ...action,
-      target: json(action.target),
-      details: json(action.details),
-      result: action.result === null ? undefined : json(action.result),
-    }
+    const data = actionToRow(action)
     await this.db.chatAction.upsert({
       where: { id: action.id },
       create: data,
       update: data,
     })
+  }
+
+  async addAction(action: ChatAction): Promise<boolean> {
+    const { count } = await this.db.chatAction.createMany({
+      data: [actionToRow(action)],
+      skipDuplicates: true,
+    })
+    return count === 1
   }
 
   async claimPending(
