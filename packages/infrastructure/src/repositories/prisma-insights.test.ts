@@ -369,12 +369,23 @@ function uniqueActionTable() {
       rows.set(data.id, data)
       return data
     }),
-    createMany: vi.fn(async ({ data }: { data: StoredRow[] }) => {
-      guard()
-      const fresh = data.filter(row => !rows.has(row.id))
-      fresh.forEach(row => rows.set(row.id, row))
-      return { count: fresh.length }
-    }),
+    createMany: vi.fn(
+      async ({
+        data,
+        skipDuplicates,
+      }: {
+        data: StoredRow[]
+        skipDuplicates?: boolean
+      }) => {
+        guard()
+        const fresh = data.filter(row => !rows.has(row.id))
+        if (fresh.length < data.length && !skipDuplicates) {
+          throw duplicate()
+        }
+        fresh.forEach(row => rows.set(row.id, row))
+        return { count: fresh.length }
+      },
+    ),
     upsert: vi.fn(
       async ({
         where,

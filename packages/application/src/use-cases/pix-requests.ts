@@ -69,13 +69,17 @@ export function makePixRequests(deps: Deps) {
     }
   }
 
+  // Compared with what the card holds, never with the contact as it is now, so
+  // a repeat still finds its answer after the contact changed or is gone.
   function assertSame(
     stored: ChatAction,
     input: CreatePixRequestInput,
-    contact: PixContact,
   ): ChatAction {
+    const sameContact = input.contactId
+      ? stored.target.contactId === input.contactId
+      : stored.details.contactHandle === parseHandle(input.handle as string)
     const same =
-      stored.target.contactId === contact.id &&
+      sameContact &&
       stored.target.amountCents === String(input.amountCents) &&
       stored.entity === input.entity
     if (!same) {
@@ -84,15 +88,12 @@ export function makePixRequests(deps: Deps) {
     return stored
   }
 
-  // The thread and the message share the action id, so a repeat after a crash
-  // completes the same card instead of leaving a second one.
   async function propose(
     tenantId: string,
     id: string,
     input: CreatePixRequestInput,
-    contact: PixContact,
-    device: string,
-  ): Promise<{ action: ChatAction; added: boolean }> {
+  ): Promise<ChatAction> {
+    const contact = await contactOf(tenantId, input)
     const owner = await requireEntity(deps.entities, tenantId, input.entity)
     const recipient = await checkedRecipient(
       () =>
@@ -110,7 +111,7 @@ export function makePixRequests(deps: Deps) {
       day: today(now),
       recipient,
     })
-    const action: ChatAction = {
+    return {
       id,
       tenantId,
       threadId: id,
@@ -129,31 +130,45 @@ export function makePixRequests(deps: Deps) {
       createdAt: now,
       resolvedAt: null,
     }
-    const payee = sanitize(contact.name, 80)
+  }
+
+  // Runs only for the request that owns the card, and again on a repeat: the
+  // ids come from the action, so what a crash left out is filled in once.
+  async function complete(
+    action: ChatAction,
+    device: string,
+    note: string | undefined,
+    actor: Actor,
+  ): Promise<void> {
+    await audit(action, actor)
+    const { id, tenantId, createdAt } = action
+    if (await deps.chat.findMessage(tenantId, id)) {
+      return
+    }
+    const payee = action.details.payee as string
     await deps.chat.saveThread({
       id,
       tenantId,
-      scope: input.entity,
+      scope: action.entity as CreatePixRequestInput['entity'],
       title: `Pix para ${payee}`,
-      createdAt: now,
-      updatedAt: now,
+      createdAt,
+      updatedAt: createdAt,
     })
     await deps.chat.saveMessage({
       id,
       tenantId,
       threadId: id,
       role: 'assistant',
-      content: messageText(device, payee, input.note),
+      content: messageText(device, payee, note),
       notice: null,
       tools: [],
-      createdAt: now,
+      createdAt,
     })
-    return { action, added: await deps.chat.addAction(action) }
   }
 
   async function audit(action: ChatAction, actor: Actor): Promise<void> {
-    await deps.audit.record({
-      id: deps.ids.next(),
+    await deps.audit.recordOnce({
+      id: `pix.requested:${action.id}`,
       tenantId: action.tenantId,
       actor: actor.kind,
       actorId: actor.id,
@@ -198,27 +213,17 @@ export function makePixRequests(deps: Deps) {
     tenantId: string,
     id: string,
     input: CreatePixRequestInput,
-    device: string,
-    actor: Actor,
   ): Promise<ChatAction> {
-    const contact = await contactOf(tenantId, input)
     const known = await deps.chat.findAction(tenantId, id)
     if (known) {
-      return assertSame(known, input, contact)
+      return assertSame(known, input)
     }
-    const { action, added } = await propose(
-      tenantId,
-      id,
-      input,
-      contact,
-      device,
-    )
-    if (added) {
-      await audit(action, actor)
+    const action = await propose(tenantId, id, input)
+    if (await deps.chat.addAction(action)) {
       return action
     }
     const winner = required(await deps.chat.findAction(tenantId, id), 'Request')
-    return assertSame(winner, input, contact)
+    return assertSame(winner, input)
   }
 
   async function create(
@@ -229,7 +234,8 @@ export function makePixRequests(deps: Deps) {
   ): Promise<PixRequestView> {
     const device = sanitize(session.deviceName, 80)
     const id = `${prefixOf(session.id)}${input.clientId}`
-    const action = await storeOnce(tenantId, id, input, device, actor)
+    const action = await storeOnce(tenantId, id, input)
+    await complete(action, device, input.note, actor)
     if (actionStatus(action, deps.clock.now()) === 'PENDING') {
       await notify(action, device).catch(() => undefined)
     }

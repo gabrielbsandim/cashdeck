@@ -454,6 +454,13 @@ export class PrismaAuditLog implements AuditLog {
       data: { ...event, details: json(event.details) },
     })
   }
+
+  async recordOnce(event: AuditEvent): Promise<void> {
+    await this.db.auditEvent.createMany({
+      data: [{ ...event, details: json(event.details) }],
+      skipDuplicates: true,
+    })
+  }
 }
 
 export class PrismaIdempotencyStore implements IdempotencyStore {

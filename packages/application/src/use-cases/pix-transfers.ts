@@ -104,9 +104,14 @@ export function makePixTransfers(deps: Deps) {
     input: SendPixInput,
     actor: Actor,
     source: BillSource = 'MANUAL',
+    approvedKey?: string | null,
   ) {
     const owner = await requireEntity(deps.entities, tenantId, input.entity)
-    const contact = await contacts.recordPaid(tenantId, recipientFrom(input))
+    const contact = await contacts.recordPaid(
+      tenantId,
+      recipientFrom(input),
+      approvedKey,
+    )
     const now = deps.clock.now()
     const bill = createBill({
       id: deps.ids.next(),
