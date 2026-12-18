@@ -35,4 +35,16 @@ describe('proLaboreIrrf', () => {
   it('reads the 22.5% bracket when the base stays under 4,664.68', () => {
     expect(irrf(510_000, 56_100)).toBe(3_581)
   })
+
+  it('answers in the currency of the pro-labore', () => {
+    const taxed = proLaboreIrrf(
+      Money.of(550_000, 'USD'),
+      Money.of(60_500, 'USD'),
+    )
+    const exempt = proLaboreIrrf(
+      Money.of(300_000, 'USD'),
+      Money.of(33_000, 'USD'),
+    )
+    expect([taxed.currency, exempt.currency]).toEqual(['USD', 'USD'])
+  })
 })

@@ -245,7 +245,8 @@ final class CompanySummary extends HomeSummary {
   final List<InvoiceDraft> drafts;
   final List<UnbilledReceipt> unbilled;
 
-  /// The pro-labore INSS guide still to pay; null until payroll is entered.
+  /// The pro-labore DARF still to pay, the INSS plus the IRRF withheld; null
+  /// until payroll is entered.
   final TaxEstimate? inss;
 
   @override
