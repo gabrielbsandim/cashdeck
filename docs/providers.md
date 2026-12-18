@@ -228,8 +228,8 @@ tax guides. The home sync time leaves it out, as it does the Asaas one.
   entre as datas é de 90 dias"), so longer ranges are read in windows of at
   most 89 days. Measured on production on 2026-12-16, as was the error body.
 - Each call times out after 20 seconds, and a failure names the window and
-  page it lost, except a dropped connection, which keeps the socket's error. A
-  dropped connection, 429, 502, 503 or 504 is read again after 1 and 4 seconds
+  page it lost, except a dropped connection or a refused token request, which
+  keep their own error. A dropped connection, 429, 502, 503 or 504 is read again after 1 and 4 seconds
   (`retryRead`), since the app waits 30 seconds for a sync; a timeout is not,
   and payments are never sent again by it.
 
