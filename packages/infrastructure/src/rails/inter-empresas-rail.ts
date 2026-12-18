@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   type PaymentRail,
   type PaymentRequest,
@@ -142,6 +143,17 @@ type PaymentListItem = {
 
 type DarfAnswer = { tipoRetorno?: string; codigoSolicitacao?: string }
 
+// Inter takes only a UUID here, and one key must always give the same one or
+// a repeated call would pay twice.
+function uuidOf(idempotencyKey: string): string {
+  const bytes = createHash('sha256').update(idempotencyKey).digest()
+  bytes.writeUInt8((bytes.readUInt8(6) & 0x0f) | 0x40, 6)
+  bytes.writeUInt8((bytes.readUInt8(8) & 0x3f) | 0x80, 8)
+  return bytes
+    .toString('hex', 0, 16)
+    .replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-')
+}
+
 export class InterEmpresasRail implements PaymentRail, RailStatusReader {
   readonly id = 'INTER_EMPRESAS' as const
 
@@ -249,7 +261,7 @@ export class InterEmpresasRail implements PaymentRail, RailStatusReader {
     const answer = await call<PixAnswer>(client, {
       method: 'POST',
       url: '/pix',
-      headers: { 'x-id-idempotente': idempotencyKey },
+      headers: { 'x-id-idempotente': uuidOf(idempotencyKey) },
       json: {
         valor: toDecimal(bill.amount.cents),
         descricao: paymentDescription(bill),
