@@ -41,7 +41,7 @@ TransactionAccount _account(
   isReserve: reserve,
 );
 
-final _accounts = [
+final List<TransactionAccount> _accounts = [
   _account(
     'pj-reserve',
     EntityKind.company,
@@ -93,7 +93,7 @@ Finder get _amountField => find.descendant(
 );
 
 class _Harness {
-  _Harness(this.tester);
+  new(this.tester);
 
   final WidgetTester tester;
   final home = MockHomeRepository();
