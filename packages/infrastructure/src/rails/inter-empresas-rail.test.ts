@@ -47,6 +47,10 @@ function setup(extra: Record<string, string> = {}, withDarf = true) {
   return { scripted, rail, certificates }
 }
 
+const UUID_V4 =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+const FIRST_KEY_UUID = '5391d55e-5d43-49c8-9e35-b8d7a9dfa2d3'
+
 describe('InterEmpresasRail', () => {
   it('covers every company bill kind', () => {
     const { rail } = setup()
@@ -71,7 +75,7 @@ describe('InterEmpresasRail', () => {
     expect(sent.headers).toMatchObject({
       authorization: 'Bearer tok',
       'x-conta-corrente': '12345',
-      'x-id-idempotente': 'bill-1:0',
+      'x-id-idempotente': expect.stringMatching(UUID_V4),
     })
     expect(JSON.parse(sent.body ?? '')).toEqual({
       valor: 123.45,
@@ -108,6 +112,26 @@ describe('InterEmpresasRail', () => {
     expect(scripted.body('POST', `${API}/pix`)).toMatchObject({
       destinatario: { tipo: 'CHAVE', chave: '11222333000181' },
     })
+  })
+
+  it('names a pix by one UUID per idempotency key', async () => {
+    const { scripted, rail } = setup()
+    scripted.on('POST', `${API}/pix`, {
+      json: { tipoRetorno: 'PROCESSADO', codigoSolicitacao: 's4' },
+    })
+    const sentKey = async (idempotencyKey: string) => {
+      await rail.pay({
+        ...payment({ kind: 'PIX_KEY', code: 'ana@example.com' }),
+        idempotencyKey,
+      })
+      return scripted.last('POST', `${API}/pix`).headers?.['x-id-idempotente']
+    }
+    const first = await sentKey('bill-1:0:PIX')
+    expect(first).toBe(FIRST_KEY_UUID)
+    expect(await sentKey('bill-1:0:PIX')).toBe(first)
+    const retried = await sentKey('bill-1:r1:0:PIX')
+    expect(retried).toMatch(UUID_V4)
+    expect(retried).not.toBe(first)
   })
 
   it('pays boletos and tax guides by barcode', async () => {
