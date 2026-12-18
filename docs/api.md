@@ -1513,8 +1513,8 @@ session confirms the action. Both routes take a `REQUEST` or a `FULL` session.
 - `POST /pix-requests`: body
   `{ clientId, contactId? | handle?, amountCents, entity: "PF"|"PJ", note? }`.
   `clientId` is 8 to 64 letters, digits or hyphens, chosen by the caller: the
-  same one again returns the same request, and 409 `CONFLICT` with another
-  contact, amount or entity. Only a saved contact is paid, by id or handle (404
+  same one again returns the same request, and 409 `CONFLICT` with a contact
+  id, handle, amount or entity other than the ones on the card. Only a saved contact is paid, by id or handle (404
   when unknown); a Pix key in the body is a 422. `data`, 201:
   `{ id, threadId, status, billStatus, amountCents, contact, recipient: { name, taxId, bank, verified } | null, error, expiresAt }`.
   `status` is the one of the chat action (`PENDING`, `CONFIRMED`, `CANCELLED`,

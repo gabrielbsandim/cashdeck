@@ -586,15 +586,30 @@ describe('asking twice', () => {
     expect(theirs.id).toBe('sess-2.req-00000001')
   })
 
-  it('completes after a crash without a second thread, message, audit or alert', async () => {
+  it('stores nothing when the card itself fails, so a repeat starts over', async () => {
     const scene = await setup()
     scene.chatRepo.crashNextAdd()
     await expect(
       scene.requests.create(TENANT, ask(), SESSION, ACTOR),
     ).rejects.toThrow('process died')
-    expect(await scene.deps.chat.findAction(TENANT, ACTION_ID)).toBeNull()
+    expect(
+      (await scene.deps.chat.listThreads(TENANT, { limit: 10 })).items,
+    ).toEqual([])
+    expect(requested(scene)).toEqual([])
     const view = await scene.requests.create(TENANT, ask(), SESSION, ACTOR)
     expect(view.status).toBe('PENDING')
+  })
+
+  it('writes the message a crash left out, and still one of each', async () => {
+    const scene = await setup()
+    vi.spyOn(scene.deps.chat, 'saveMessage').mockRejectedValueOnce(
+      new Error('process died'),
+    )
+    await expect(
+      scene.requests.create(TENANT, ask(), SESSION, ACTOR),
+    ).rejects.toThrow('process died')
+    expect(await scene.deps.chat.findThread(TENANT, ACTION_ID)).not.toBeNull()
+    await scene.requests.create(TENANT, ask(), SESSION, ACTOR)
     expect(
       (await scene.deps.chat.listThreads(TENANT, { limit: 10 })).items,
     ).toHaveLength(1)
@@ -604,6 +619,19 @@ describe('asking twice', () => {
     ).toHaveLength(1)
     expect(requested(scene)).toHaveLength(1)
     expect(pixAlerts(scene)).toHaveLength(1)
+  })
+
+  it('keeps the first message when a repeat brings another note', async () => {
+    const scene = await setup()
+    await scene.requests.create(TENANT, ask(), SESSION, ACTOR)
+    const first = await scene.deps.chat.findMessage(TENANT, ACTION_ID)
+    await scene.requests.create(
+      TENANT,
+      ask({ note: 'Something else' }),
+      SESSION,
+      ACTOR,
+    )
+    expect(await scene.deps.chat.findMessage(TENANT, ACTION_ID)).toEqual(first)
   })
 
   it('does not undo or repeat the request when the alert fails', async () => {
