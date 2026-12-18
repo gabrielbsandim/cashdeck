@@ -188,4 +188,6 @@ export const SYSTEM_ACTOR: Actor = { kind: 'SYSTEM', id: null, requestId: null }
 
 export interface AuditLog {
   record(event: AuditEvent): Promise<void>
+  // A second event with the same id is dropped, so a retry can write it again.
+  recordOnce(event: AuditEvent): Promise<void>
 }

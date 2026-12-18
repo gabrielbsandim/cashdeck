@@ -8,6 +8,7 @@ import {
   rankContacts,
   recordPixPaid,
   suggestHandle,
+  ValidationError,
 } from '@cashdeck/domain'
 import {
   type CreatePixContactInput,
@@ -153,11 +154,19 @@ export function makePixContacts(deps: PixContactDeps) {
     return known ? { contact: known, isNew: false } : { contact, isNew: true }
   }
 
+  // `approvedKey` is the key the user saw. It is checked on the same read the
+  // payment takes the key from, so an edit in between cannot slip through.
   async function recordPaid(
     tenantId: string,
     recipient: PixRecipient,
+    approvedKey?: string | null,
   ): Promise<PixContact> {
     const { contact } = await resolve(tenantId, recipient)
+    if (approvedKey !== undefined && contact.pixKey !== approvedKey) {
+      throw new ValidationError(
+        'The Pix key of this contact changed. Ask for the Pix again.',
+      )
+    }
     const paid = recordPixPaid(contact, deps.clock.now())
     await deps.pixContacts.save(paid)
     return paid

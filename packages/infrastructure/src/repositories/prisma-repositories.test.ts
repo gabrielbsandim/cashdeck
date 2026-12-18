@@ -44,6 +44,7 @@ const METHODS = [
   'findUnique',
   'findMany',
   'create',
+  'createMany',
   'aggregate',
   'deleteMany',
 ] as const
@@ -551,6 +552,11 @@ describe('audit, idempotency and secrets', () => {
     }
     await repos.audit.record(event)
     expect(db.auditEvent.create).toHaveBeenCalledWith({ data: event })
+    await repos.audit.recordOnce(event)
+    expect(db.auditEvent.createMany).toHaveBeenCalledWith({
+      data: [event],
+      skipDuplicates: true,
+    })
   })
 
   it('keeps the first idempotent result', async () => {

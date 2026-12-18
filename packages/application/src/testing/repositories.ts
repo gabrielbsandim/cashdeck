@@ -389,4 +389,11 @@ export class InMemoryAuditLog implements AuditLog {
   async record(event: AuditEvent): Promise<void> {
     this.events.push(event)
   }
+
+  async recordOnce(event: AuditEvent): Promise<void> {
+    if (this.events.some(stored => stored.id === event.id)) {
+      return
+    }
+    await this.record(event)
+  }
 }

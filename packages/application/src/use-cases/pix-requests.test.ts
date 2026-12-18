@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Money } from '@cashdeck/domain'
 import {
   createPixRequestSchema,
@@ -515,6 +515,64 @@ describe('asking twice', () => {
     ).toBe('470500')
   })
 
+  it('leaves the card, thread and message of the winner to a loser for someone else', async () => {
+    const scene = await setup()
+    await scene.requests.create(TENANT, ask(), SESSION, ACTOR)
+    const { chat } = scene.deps
+    const before = [
+      await chat.findThread(TENANT, ACTION_ID),
+      await chat.findMessage(TENANT, ACTION_ID),
+    ]
+    scene.deps.clock.set(new Date(scene.deps.clock.now().getTime() + 5000))
+    scene.chatRepo.answerNextLookupsEmpty(1)
+    await expect(
+      scene.requests.create(
+        TENANT,
+        ask({ handle: '@bia.lima', entity: 'PF' }),
+        SESSION,
+        ACTOR,
+      ),
+    ).rejects.toThrow(ConflictError)
+    scene.chatRepo.answerNextLookupsEmpty(1)
+    await scene.requests.create(TENANT, ask(), SESSION, ACTOR)
+    expect([
+      await chat.findThread(TENANT, ACTION_ID),
+      await chat.findMessage(TENANT, ACTION_ID),
+    ]).toEqual(before)
+  })
+
+  it('answers a repeat after the contact was renamed or removed', async () => {
+    const scene = await setup()
+    const first = await scene.requests.create(TENANT, ask(), SESSION, ACTOR)
+    await scene.contacts.update(TENANT, scene.ana.id, { handle: '@other' })
+    const renamed = await scene.requests.create(TENANT, ask(), SESSION, ACTOR)
+    expect(renamed).toEqual(first)
+    await scene.contacts.remove(TENANT, scene.ana.id)
+    const removed = await scene.requests.create(
+      TENANT,
+      ask({ handle: undefined, contactId: scene.ana.id }),
+      SESSION,
+      ACTOR,
+    )
+    expect(removed).toEqual(first)
+  })
+
+  it('writes the audit and the thread a failed first try left out', async () => {
+    const scene = await setup()
+    vi.spyOn(scene.deps.audit, 'recordOnce').mockRejectedValueOnce(
+      new Error('database down'),
+    )
+    await expect(
+      scene.requests.create(TENANT, ask(), SESSION, ACTOR),
+    ).rejects.toThrow('database down')
+    expect(requested(scene)).toEqual([])
+    await scene.requests.create(TENANT, ask(), SESSION, ACTOR)
+    expect(requested(scene)).toHaveLength(1)
+    expect(pixAlerts(scene)).toHaveLength(1)
+    const message = await scene.deps.chat.findMessage(TENANT, ACTION_ID)
+    expect(message?.content).toContain('Ana Souza')
+  })
+
   it('gives each session its own ids for the same client id', async () => {
     const scene = await setup()
     const mine = await scene.requests.create(TENANT, ask(), SESSION, ACTOR)
@@ -601,7 +659,25 @@ describe('approving a requested Pix', () => {
     expect(await attemptsOf(scene)).toEqual([])
     const read = await scene.requests.get(TENANT, view.id, SESSION.id)
     expect(read).toMatchObject({ status: 'FAILED', billStatus: null })
-    expect(read.error).toEqual(expect.any(String))
+    expect(read.error).toContain('Pix key of this contact changed')
+  })
+
+  it('pays the key on the card when the contact changes while the approval runs', async () => {
+    const scene = await setup()
+    const view = await scene.requests.create(TENANT, ask(), SESSION, ACTOR)
+    const { pixContacts } = scene.deps
+    const stored = await pixContacts.findById(TENANT, scene.ana.id)
+    await scene.contacts.update(TENANT, scene.ana.id, {
+      pixKey: 'someone.else@example.com',
+    })
+    vi.spyOn(pixContacts, 'findById').mockResolvedValueOnce(stored)
+    const confirmed = await scene.chat.confirmAction(TENANT, view.id, {})
+    const bills = await allBills(scene)
+    expect(bills.map(bill => bill.code)).not.toContain(
+      'someone.else@example.com',
+    )
+    expect(confirmed.status).toBe('CONFIRMED')
+    expect(bills.map(bill => bill.code)).toEqual(['ana@example.com'])
   })
 
   it('pays nothing when the contact was removed', async () => {

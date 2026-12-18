@@ -683,23 +683,6 @@ export function makeChat(deps: Deps, config: ChatConfig = DEFAULT_CHAT_CONFIG) {
     }
   }
 
-  // The user approved the key on the card, not whatever the contact holds now.
-  async function assertSameKey(
-    tenantId: string,
-    contactId: string,
-    shown: string | null,
-  ) {
-    const contact = required(
-      await deps.pixContacts.findById(tenantId, contactId),
-      'Contact',
-    )
-    if (contact.pixKey !== shown) {
-      throw new ValidationError(
-        'The Pix key of this contact changed. Ask for the Pix again.',
-      )
-    }
-  }
-
   async function sendPix(
     tenantId: string,
     action: ChatAction,
@@ -707,9 +690,6 @@ export function makeChat(deps: Deps, config: ChatConfig = DEFAULT_CHAT_CONFIG) {
     actor: Actor,
   ): Promise<ChatActionResult> {
     const { amountCents, ...recipient } = action.target
-    if (recipient.contactId) {
-      await assertSameKey(tenantId, recipient.contactId, action.details.pixKey)
-    }
     const input = sendPixSchema.parse({
       ...recipient,
       amountCents: Number(amountCents),
@@ -720,6 +700,7 @@ export function makeChat(deps: Deps, config: ChatConfig = DEFAULT_CHAT_CONFIG) {
       input,
       actor,
       'CHAT',
+      recipient.contactId ? action.details.pixKey : undefined,
     )
     return { ...EMPTY_RESULT, billId: run.bill.id, contactId }
   }
