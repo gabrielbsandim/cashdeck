@@ -5,6 +5,7 @@ import {
   deviceName,
   isSessionActive,
   revokeSession,
+  SESSION_SCOPES,
   SESSION_TOUCH_INTERVAL_MS,
   SESSION_TTL_MS,
   touchSession,
@@ -68,5 +69,36 @@ describe('device session', () => {
 
   it('records when it was revoked', () => {
     expect(revokeSession(session(), later(5)).revokedAt).toEqual(later(5))
+  })
+})
+
+describe('device session scope', () => {
+  it('lists FULL and REQUEST as the only scopes', () => {
+    expect([...SESSION_SCOPES]).toEqual(['FULL', 'REQUEST'])
+  })
+
+  it('is FULL when no scope is given', () => {
+    expect(session().scope).toBe('FULL')
+  })
+
+  it('keeps the scope it was created with', () => {
+    const created = createDeviceSession({
+      id: 's2',
+      tenantId: 't1',
+      tokenHash: 'hash',
+      deviceName: 'Terminal',
+      platform: 'ANDROID',
+      scope: 'REQUEST',
+      now: NOW,
+    })
+    expect(created.scope).toBe('REQUEST')
+  })
+
+  it('keeps the scope through touch and revoke', () => {
+    const request = session({ scope: 'REQUEST' })
+    expect(revokeSession(request, later(5)).scope).toBe('REQUEST')
+    expect(touchSession(request, later(SESSION_TOUCH_INTERVAL_MS))?.scope).toBe(
+      'REQUEST',
+    )
   })
 })

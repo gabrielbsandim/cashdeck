@@ -1,4 +1,4 @@
-import { type PrismaClient } from '@prisma/client'
+import { Prisma, type PrismaClient } from '@prisma/client'
 import { describe, expect, it, vi } from 'vitest'
 import { type ChatAction } from '@cashdeck/application'
 import { createCategoryRule } from '@cashdeck/domain'
@@ -338,5 +338,95 @@ describe('PrismaPixContactRepository', () => {
     expect(db.pixContact.deleteMany.mock.calls[0]?.[0]).toEqual({
       where: { tenantId: TENANT, id: 'p1' },
     })
+  })
+})
+
+type StoredRow = { id: string; status: string; [key: string]: unknown }
+
+// A chatAction table that enforces the primary key, whichever write the
+// repository picks to insert-if-absent.
+function uniqueActionTable() {
+  const rows = new Map<string, StoredRow>()
+  let failure: Error | null = null
+  const guard = () => {
+    if (failure) {
+      const error = failure
+      failure = null
+      throw error
+    }
+  }
+  const duplicate = () =>
+    new Prisma.PrismaClientKnownRequestError('duplicate', {
+      code: 'P2002',
+      clientVersion: 'test',
+    })
+  const delegate = {
+    create: vi.fn(async ({ data }: { data: StoredRow }) => {
+      guard()
+      if (rows.has(data.id)) {
+        throw duplicate()
+      }
+      rows.set(data.id, data)
+      return data
+    }),
+    createMany: vi.fn(async ({ data }: { data: StoredRow[] }) => {
+      guard()
+      const fresh = data.filter(row => !rows.has(row.id))
+      fresh.forEach(row => rows.set(row.id, row))
+      return { count: fresh.length }
+    }),
+    upsert: vi.fn(
+      async ({
+        where,
+        create,
+        update,
+      }: {
+        where: { id: string }
+        create: StoredRow
+        update: Partial<StoredRow>
+      }) => {
+        guard()
+        const current = rows.get(where.id)
+        const next = current ? { ...current, ...update } : create
+        rows.set(where.id, next)
+        return next
+      },
+    ),
+    findFirst: vi.fn(async ({ where }: { where: { id: string } }) => {
+      return rows.get(where.id) ?? null
+    }),
+  }
+  const chat = new PrismaChatRepository({
+    chatAction: delegate,
+  } as unknown as PrismaClient)
+  return {
+    chat,
+    rows,
+    failNext: (error: Error) => {
+      failure = error
+    },
+  }
+}
+
+describe('PrismaChatRepository addAction', () => {
+  it('inserts a new action and answers true', async () => {
+    const { chat, rows } = uniqueActionTable()
+    expect(await chat.addAction(action)).toBe(true)
+    expect(rows.get('a1')).toMatchObject({ id: 'a1', status: 'PENDING' })
+  })
+
+  it('answers false and keeps the stored action when the id exists', async () => {
+    const { chat, rows } = uniqueActionTable()
+    await chat.addAction(action)
+    rows.set('a1', { ...rows.get('a1'), status: 'CONFIRMED' } as StoredRow)
+    expect(await chat.addAction(action)).toBe(false)
+    expect(rows.get('a1')?.status).toBe('CONFIRMED')
+    expect(rows.size).toBe(1)
+  })
+
+  it('does not swallow a failure that is not a duplicate', async () => {
+    const { chat, failNext } = uniqueActionTable()
+    failNext(new Error('offline'))
+    await expect(chat.addAction(action)).rejects.toThrow('offline')
   })
 })

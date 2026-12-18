@@ -521,3 +521,36 @@ describe('alert fakes', () => {
     expect(await store.unreadCount(TENANT)).toBe(2)
   })
 })
+
+describe('pix requested alert texts', () => {
+  const data = {
+    payee: 'Ana Souza',
+    amount: 'R$ 4.705,00',
+    device: 'Notebook',
+    threadId: 'sess-1.req-00000001',
+    actionId: 'sess-1.req-00000001',
+  }
+
+  it.each(['pt', 'en'] as const)(
+    'names payee, amount and who asked in %s',
+    locale => {
+      const { title, body } = alertText('PIX_REQUESTED', data, locale)
+      expect(title).not.toBe('')
+      expect(body).toContain('Ana Souza')
+      expect(body).toContain('R$ 4.705,00')
+      expect(body).toContain('Notebook')
+    },
+  )
+
+  it('speaks each language', () => {
+    expect(alertText('PIX_REQUESTED', data, 'pt')).not.toEqual(
+      alertText('PIX_REQUESTED', data, 'en'),
+    )
+    expect(ALERT_TEXTS.PIX_REQUESTED(data)).toEqual(
+      alertText('PIX_REQUESTED', data, 'pt'),
+    )
+    expect(ALERT_TEXTS_EN.PIX_REQUESTED(data)).toEqual(
+      alertText('PIX_REQUESTED', data, 'en'),
+    )
+  })
+})

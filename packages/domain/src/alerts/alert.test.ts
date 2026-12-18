@@ -22,6 +22,10 @@ describe('alerts', () => {
     expect(isAlertType('SOMETHING_ELSE')).toBe(false)
   })
 
+  it('knows the alert for a requested Pix', () => {
+    expect(isAlertType('PIX_REQUESTED')).toBe(true)
+  })
+
   it('keeps the first read time', () => {
     const first = new Date('2026-10-08T13:00:00Z')
     const read = markAlertRead(alert, first)
