@@ -839,6 +839,41 @@ describe('safe to spend', () => {
     })
   })
 
+  it('does not expect a capital contribution as company income', async () => {
+    const deps = await seed()
+    await deps.accounts.save(
+      account({ id: 'pj-chk', entityId: 'pj', balance: Money.of(300000) }),
+    )
+    for (const [id, bookedOn] of [
+      ['k1', '2026-08-20'],
+      ['k2', '2026-09-20'],
+    ] as const) {
+      await deps.transfers.save({
+        id: `tr-${id}`,
+        tenantId: TENANT,
+        kind: 'CAPITAL_CONTRIBUTION',
+        amount: Money.of(200000),
+        at: new Date(`${bookedOn}T12:00:00Z`),
+        rail: 'PIX',
+        fromAccountId: 'chk',
+        toAccountId: 'pj-chk',
+        document: null,
+      })
+      await deps.transactions.save(
+        transaction({
+          id,
+          bookedOn,
+          accountId: 'pj-chk',
+          amount: Money.of(200000),
+          transferGroupId: `tr-${id}`,
+        }),
+      )
+    }
+    const view = await makeSafeToSpend(deps)(TENANT, 'PJ')
+    expect(view.income).toBeNull()
+    expect(view.until).toBe('2026-10-31')
+  })
+
   it('runs the company on cash until its next income and keeps its budgets', async () => {
     const deps = await seed()
     await deps.accounts.save(
