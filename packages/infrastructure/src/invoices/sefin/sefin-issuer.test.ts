@@ -49,6 +49,7 @@ const FISCAL: IssuerFiscalProfile = {
   municipalRegistration: '123456',
   cityCode: '3550308',
   cTribNac: '010101',
+  nbs: '115022000',
   taxRegime: 'SIMPLES_NACIONAL',
   simplesRatePercent: 6.5,
 }
@@ -259,6 +260,16 @@ describe('SefinNacionalIssuer identity', () => {
     const { issuer } = setup()
     expect(issuer.id).toBe('sefin')
     expect(issuer.numbering).toBe('DPS')
+  })
+
+  it('validates a draft that has no number yet, sending nothing', () => {
+    const { issuer, sefin } = setup()
+    const unnumbered = { dps: null }
+    expect(() => issuer.validate(draft(unnumbered))).not.toThrow()
+    expect(() =>
+      issuer.validate(draft({ ...unnumbered, clientTaxId: '123' })),
+    ).toThrow(ValidationError)
+    expect(sefin.calls).toHaveLength(0)
   })
 })
 

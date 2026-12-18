@@ -81,7 +81,7 @@ void main() {
       final setup = (await repository.setup() as Ok<IssuerSetup>).value;
 
       expect(setup.certificateExpiresOn, const CalendarDate(2026, 11, 14));
-      expect(setup.props, hasLength(8));
+      expect(setup.props, hasLength(9));
       expect(setup.cityCode, '4205407');
       expect(setup.cTribNac, '010701');
       expect(FakeIssuerRepository.codes.first.props, [
@@ -192,6 +192,10 @@ void main() {
 
     await tester.enterText(cityCode, '3550308');
     await tester.enterText(cTribNac, '010702');
+    await tester.enterText(
+      find.byKey(InvoiceIssuerSetupScreen.nbsKey),
+      '115022000',
+    );
     await tester.ensureVisible(find.byKey(InvoiceIssuerSetupScreen.saveKey));
     await tester.tap(find.byKey(InvoiceIssuerSetupScreen.saveKey));
     await settle(tester);
@@ -200,6 +204,7 @@ void main() {
     final saved = (result! as Ok<IssuerSetup>).value;
     expect(saved.cityCode, '3550308');
     expect(saved.cTribNac, '010702');
+    expect(saved.nbs, '115022000');
   });
 
   testWidgets('a valid certificate asks for nothing', (tester) async {

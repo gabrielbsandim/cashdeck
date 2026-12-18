@@ -35,6 +35,7 @@ final class FakeIssuerRepository implements IssuerRepository {
             serviceCode: codes.first,
             cityCode: '4205407',
             cTribNac: '010701',
+            nbs: '115013000',
           ),
     );
   }
@@ -89,6 +90,7 @@ final class FakeIssuerRepository implements IssuerRepository {
       serviceCode: current.serviceCode,
       cityCode: current.cityCode,
       cTribNac: current.cTribNac,
+      nbs: current.nbs,
     );
     _saved = next;
     return Ok(next);

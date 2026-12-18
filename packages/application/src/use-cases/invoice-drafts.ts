@@ -7,13 +7,20 @@ import {
 } from '@/dtos/invoices'
 import { type Invoice } from '@/ports/records'
 import { type Deps } from '@/use-cases/deps'
-import { toInvoiceView } from '@/use-cases/invoices'
+import { findUnbilledReceipt, toInvoiceView } from '@/use-cases/invoices'
 import { isExportFor, saveClientFor } from '@/use-cases/invoice-templates'
 import { required, requireEntity } from '@/use-cases/shared'
 
 type DraftDeps = Pick<
   Deps,
-  'entities' | 'invoices' | 'audit' | 'clock' | 'ids' | 'issuer'
+  | 'entities'
+  | 'accounts'
+  | 'transactions'
+  | 'invoices'
+  | 'audit'
+  | 'clock'
+  | 'ids'
+  | 'issuer'
 >
 
 type DraftPatch = z.infer<typeof updateInvoiceDraftSchema>
@@ -130,7 +137,13 @@ export function makeInvoiceDrafts(deps: DraftDeps) {
     const entity = await requireEntity(deps.entities, tenantId, 'PJ')
     const amount = Money.of(input.amountCents, input.currency)
     refuseBrlTotalOnBrl(amount, input.brlAmountCents)
+    const receipt = input.receiptId
+      ? await findUnbilledReceipt(deps, entity, input.receiptId)
+      : null
     const client = await saveClientFor(deps, entity, input.client)
+    if (isExportFor(client) && amount.currency === 'BRL') {
+      throw new ValidationError('An export needs its foreign currency.')
+    }
     const now = deps.clock.now()
     const draft: Invoice = {
       id: deps.ids.next(),
@@ -155,6 +168,9 @@ export function makeInvoiceDrafts(deps: DraftDeps) {
       createdAt: now,
     }
     await deps.invoices.save(draft)
+    if (receipt) {
+      await deps.transactions.save({ ...receipt, invoiceId: draft.id })
+    }
     await deps.audit.record({
       id: deps.ids.next(),
       tenantId,
@@ -163,7 +179,7 @@ export function makeInvoiceDrafts(deps: DraftDeps) {
       subjectId: draft.id,
       rail: null,
       result: 'DRAFT',
-      details: { clientId: client.id },
+      details: { clientId: client.id, receiptId: receipt?.id ?? null },
       at: now,
     })
     return view(draft)

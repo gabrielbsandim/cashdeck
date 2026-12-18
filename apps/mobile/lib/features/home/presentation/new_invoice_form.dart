@@ -13,6 +13,7 @@ import 'package:cashdeck/core/widgets/inputs/cd_filter_chip.dart';
 import 'package:cashdeck/core/widgets/inputs/cd_segmented.dart';
 import 'package:cashdeck/core/widgets/inputs/cd_text_field.dart';
 import 'package:cashdeck/core/widgets/states/cd_skeleton.dart';
+import 'package:cashdeck/features/home/domain/home_summary.dart';
 import 'package:cashdeck/features/home/domain/new_invoice_draft.dart';
 import 'package:cashdeck/features/home/home_providers.dart';
 import 'package:cashdeck/features/home/presentation/home_controller.dart';
@@ -32,6 +33,7 @@ String newInvoiceProblemMessage(
   NewInvoiceProblem.descriptionMissing => l10n.draftDescriptionMissing,
   NewInvoiceProblem.serviceCodeMissing => l10n.newInvoiceServiceCodeMissing,
   NewInvoiceProblem.amountMissing => l10n.draftAmountMissing,
+  NewInvoiceProblem.exportInBrl => l10n.newInvoiceExportCurrency,
 };
 
 /// The issuer's service code; Sefin reads it as the prefix of the issuer's
@@ -77,9 +79,12 @@ String _addressLabel(AppLocalizations l10n, String field) => switch (field) {
   _ => l10n.newInvoicePostalCode,
 };
 
-/// A one-off invoice draft for the company; pops true once created.
+/// A one-off invoice draft for the company, blank or billing a receipt; pops
+/// true once created.
 class NewInvoiceForm extends ConsumerWidget {
-  const new({super.key});
+  const new({this.receipt, super.key});
+
+  final UnbilledReceipt? receipt;
 
   static Key profileKey(String customer) =>
       Key('new-invoice-profile-$customer');
@@ -99,17 +104,21 @@ class NewInvoiceForm extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return switch (ref.watch(issuerServiceCodeProvider)) {
-      AsyncData(:final value) => _NewInvoiceBody(serviceCode: value),
-      AsyncError() => const _NewInvoiceBody(serviceCode: ''),
+      AsyncData(:final value) => _NewInvoiceBody(
+        serviceCode: value,
+        receipt: receipt,
+      ),
+      AsyncError() => _NewInvoiceBody(serviceCode: '', receipt: receipt),
       _ => const SizedBox(height: 240, child: CdLoading()),
     };
   }
 }
 
 class _NewInvoiceBody extends ConsumerStatefulWidget {
-  const new({required this.serviceCode});
+  const new({required this.serviceCode, required this.receipt});
 
   final String serviceCode;
+  final UnbilledReceipt? receipt;
 
   @override
   ConsumerState<_NewInvoiceBody> createState() => _NewInvoiceBodyState();
@@ -126,10 +135,12 @@ class _NewInvoiceBodyState extends ConsumerState<_NewInvoiceBody> {
   late final CalendarDate _today = CalendarDate.brazilToday(
     ref.read(clockProvider).now(),
   );
-  late YearMonth _competence = YearMonth.of(_today);
+  late YearMonth _competence = YearMonth.of(
+    widget.receipt?.receivedOn ?? _today,
+  );
   late CalendarDate _issueOn = _today;
   String _currency = Money.brl;
-  var _amountCents = 0;
+  late int _amountCents = _received?.cents ?? 0;
   var _amountField = 0;
   InvoiceClientProfile? _profile;
   Money? _brlTotal;
@@ -157,6 +168,12 @@ class _NewInvoiceBodyState extends ConsumerState<_NewInvoiceBody> {
 
   bool get _isForeign => _currency != Money.brl;
 
+  // Only BRL money can fill the form: it is the BRL amount or the BRL total.
+  Money? get _received => switch (widget.receipt?.amount) {
+    final Money amount when !amount.isForeign => amount,
+    _ => null,
+  };
+
   NewInvoiceDraft get _draft => NewInvoiceDraft(
     customer: _customer.text.trim(),
     country: _countryCode,
@@ -167,6 +184,7 @@ class _NewInvoiceBodyState extends ConsumerState<_NewInvoiceBody> {
     brlTotal: _isForeign ? _brlTotal : null,
     competence: _competence,
     issueOn: _issueOn,
+    receiptId: widget.receipt?.id,
   );
 
   ClientAddress? get _typedAddress => ClientAddress.typed(
@@ -182,16 +200,29 @@ class _NewInvoiceBodyState extends ConsumerState<_NewInvoiceBody> {
   // The BRL total belongs to one foreign amount; leaving for BRL drops it and
   // a new key rebuilds the field empty.
   void _changeCurrency(String currency) {
+    final wasForeign = _isForeign;
     setState(() {
       _currency = currency;
+      if (_received != null && wasForeign != _isForeign) {
+        _fillAmounts(foreignCents: 0);
+        return;
+      }
       if (_isForeign) return;
       _brlTotal = null;
       _brlField++;
     });
   }
 
-  // A profile's amount is a new amount, so the BRL total typed for the old one
-  // goes too; the dates stay those of this note.
+  // A foreign invoice keeps its own amount; the BRL comes from the receipt or
+  // is typed, never from a past invoice.
+  void _fillAmounts({required int foreignCents}) {
+    _amountCents = _isForeign ? foreignCents : _received?.cents ?? 0;
+    _amountField++;
+    _brlTotal = _isForeign ? _received : null;
+    _brlField++;
+  }
+
+  // The dates stay those of this note.
   void _applyProfile(InvoiceClientProfile profile) {
     final address = profile.address;
     final typed = {
@@ -213,10 +244,7 @@ class _NewInvoiceBodyState extends ConsumerState<_NewInvoiceBody> {
       _description.text = profile.description;
       _serviceCode.text = profile.serviceCode;
       _currency = profile.amount.currency;
-      _amountCents = profile.amount.cents;
-      _amountField++;
-      _brlTotal = null;
-      _brlField++;
+      _fillAmounts(foreignCents: profile.amount.cents);
     });
   }
 
@@ -363,6 +391,7 @@ class _NewInvoiceBodyState extends ConsumerState<_NewInvoiceBody> {
               key: NewInvoiceForm.brlTotalKey,
               label: l10n.draftBrlTotal,
               large: false,
+              initial: _brlTotal ?? const Money(0),
               onChanged: (value) => setState(() => _brlTotal = value),
             ),
           ),

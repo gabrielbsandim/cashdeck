@@ -267,14 +267,17 @@ the call and keeps it if the call fails, so approving again resends the same
 number. A draft whose service code, competence, export flag, currency or BRL
 total changed while being approved gets no number and answers 409. A foreign currency draft
 without its `brlAmountCents` answers 422 before any number is reserved.
-So does an export to a client with neither a tax id nor an address.
+So does an export to a client with neither a tax id nor an address, and any
+draft the issuer would refuse before sending (an unmapped currency, a client
+without a valid tax id).
 Returns the company summary (same shape as `GET /home/company`).
 
 ### POST /home/company/unbilled/{transactionId}/invoice
 
 Creates a draft for that receipt, links the two, then issues it. A failed
 issue leaves the linked draft to be approved again. Returns the company
-summary.
+summary. Only a payer already saved as a Brazilian client is issued this way;
+any other answers 422 and takes `POST /invoices/drafts` with `receiptId`.
 
 ### GET /home/personal/safe-to-spend, GET /home/company/safe-to-spend
 
@@ -1135,17 +1138,18 @@ as an authorized redirect URI of the Google OAuth client.
   "certificateState": "VALID" | "EXPIRING_SOON" | "EXPIRED" | null,
   "municipalRegistration": string,
   "serviceCode": { "code": string, "description": string },
-  "cityCode": string | null, "cTribNac": string | null
+  "cityCode": string | null, "cTribNac": string | null, "nbs": string | null
 }
 ```
 
 `certificateState` is `EXPIRING_SOON` within 45 days of expiry.
 
 - `GET /invoices/issuer`: `IssuerSetup | null` (null before the first save).
-- `PUT /invoices/issuer`: body `{ kind, city, municipalRegistration, serviceCode: string, cityCode?: string, cTribNac?: string }`.
+- `PUT /invoices/issuer`: body `{ kind, city, municipalRegistration, serviceCode: string, cityCode?: string, cTribNac?: string, nbs?: string }`.
   `cityCode` is the 7 digit IBGE code and `cTribNac` the 6 digit national
-  service code (dots are stripped). Both are optional, and an omitted one keeps
-  its stored value. Returns `IssuerSetup`.
+  service code; `nbs` is the 9 digit Brazilian service classification sent with
+  every invoice (dots are stripped from both). All are optional, and an omitted
+  one keeps its stored value. Returns `IssuerSetup`.
 - `PUT /invoices/issuer/certificate`: body `Upload & { password: string, expiresOn: date }`. Returns `IssuerSetup`.
 - `GET /invoices/service-codes`: `[{ code, description }]`.
 - `POST /invoices/issuer/test`: `{ protocol: string, elapsedMs: int }`, or 502
@@ -1156,12 +1160,14 @@ as an authorized redirect URI of the Google OAuth client.
   cancelled or rejected (on the same issue date, the one created last), newest
   first and then by name.
 - `POST /invoices`: body
-  `{ client: { name, taxId?, country?, address? }, description, serviceCode, amountCents, currency, brlAmountCents?: int > 0, competence: month, issueOn: date }`.
+  `{ client: { name, taxId?, country?, address? }, description, serviceCode, amountCents, currency, brlAmountCents?: int > 0, competence: month, issueOn: date, receiptId?: string }`.
   Creates a one-off `DRAFT` with no template (`recurring: false`), approved
   through the drafts approve route. The client is matched or created as on a
   template, `isExport` follows the client's country, and a client may take
   several drafts in one month. A BRL invoice refuses `brlAmountCents` with
-  422. Writes an `invoice.create` audit event. Returns 201 with the detail view.
+  422, and an export refuses BRL. `receiptId` links the draft to an `unbilled`
+  income, which then leaves that list; a transfer, or an income that already
+  has an invoice, is refused and creates nothing. Writes an `invoice.create` audit event. Returns 201 with the detail view.
 - `GET /invoices/{id}`: the invoice view plus `clientTaxId`, `clientCountry`,
   `clientAddress: ClientAddress | null`, `description`, `serviceCode` and `brlAmountCents: int | null`, for the draft
   editor. 404 for an invoice of

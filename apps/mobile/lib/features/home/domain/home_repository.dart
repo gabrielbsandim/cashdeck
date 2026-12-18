@@ -18,8 +18,6 @@ abstract interface class HomeRepository {
 
   Future<Result<CompanySummary>> approveDraft(String id);
 
-  Future<Result<CompanySummary>> issueInvoiceFor(String receiptId);
-
   Future<Result<InvoiceDraftDetail>> invoiceDraft(String id);
 
   /// Saves [edit] on a draft and answers the summary it now shows in.

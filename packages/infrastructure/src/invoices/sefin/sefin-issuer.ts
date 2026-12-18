@@ -112,6 +112,17 @@ export class SefinNacionalIssuer implements InvoiceIssuer, NfseDistribution {
     return this.submit(session, signed.id, sefinPayload(signed.xml))
   }
 
+  validate(draft: InvoiceDraft): void {
+    // The number is the only part still missing, so any stands in for it.
+    dpsInputFrom(
+      { ...draft, dps: draft.dps ?? { series: '1', number: 1 } },
+      {
+        environment: this.deps.environment,
+        issuedAt: sefinIssuedAt(this.now()),
+      },
+    )
+  }
+
   async get(externalId: string, scope: IssuerScope): Promise<IssuedInvoice> {
     const isDps = DPS_ID.test(externalId)
     if (!isDps && !ACCESS_KEY.test(externalId)) {

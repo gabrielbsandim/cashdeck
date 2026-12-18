@@ -47,7 +47,11 @@ export function dpsInputFrom(
     number: dps.number,
     prestador: prestadorFrom(fiscal),
     tomador,
-    service: { cTribNac: fiscal.cTribNac, description: draft.description },
+    service: {
+      cTribNac: fiscal.cTribNac,
+      nbs: fiscal.nbs,
+      description: draft.description,
+    },
     resultCountryCode: draft.export ? exportCountry(draft) : null,
     amountCents: brlCents(draft),
     issRatePercent: draft.issRatePercent ?? null,

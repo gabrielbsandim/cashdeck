@@ -6,7 +6,12 @@ import {
   updateInvoiceDraftSchema,
 } from '@/dtos/invoices'
 import { NotFoundError } from '@/errors/errors'
-import { fullDeps, invoice } from '@/testing/deps.test-helpers'
+import {
+  account,
+  fullDeps,
+  invoice,
+  transaction,
+} from '@/testing/deps.test-helpers'
 import { FakeInvoiceIssuer } from '@/testing/providers'
 import { TENANT } from '@/testing/scenario.test-helpers'
 import { makeInvoiceDrafts } from '@/use-cases/invoice-drafts'
@@ -417,17 +422,13 @@ describe('a one-off draft created without a template', () => {
     })
   })
 
-  it('criterion 2: a BRL draft for a US client is an export', async () => {
+  it('criterion 2: a BRL draft for a US client is refused', async () => {
     const { deps, drafts } = await setup()
-    const created = await create(
-      drafts,
-      input({ currency: 'BRL', brlAmountCents: undefined }),
-    )
-    expect(created.isExport).toBe(true)
-    expect(created.brlAmountCents).toBeNull()
-    expect((await deps.invoices.findById(TENANT, created.id))?.isExport).toBe(
-      true,
-    )
+    const before = await deps.invoices.all(TENANT, {})
+    await expect(
+      create(drafts, input({ currency: 'BRL', brlAmountCents: undefined })),
+    ).rejects.toThrow('An export needs its foreign currency.')
+    expect(await deps.invoices.all(TENANT, {})).toEqual(before)
   })
 
   it('criterion 2: a new client with no country is stored as BR and the draft is not an export', async () => {
@@ -630,5 +631,81 @@ describe('a one-off draft created without a template', () => {
       'needs the client address',
     )
     expect(issuer.drafts).toHaveLength(0)
+  })
+})
+
+describe('a draft that bills a receipt', () => {
+  const input = (receiptId: string, overrides: object = {}) =>
+    createInvoiceDraftSchema.parse({
+      client: { name: 'Example Inc', country: 'US' },
+      description: 'Software development',
+      serviceCode: '01.01',
+      amountCents: 239900,
+      currency: 'USD',
+      brlAmountCents: 1344432,
+      competence: '2026-09',
+      issueOn: '2026-10-01',
+      receiptId,
+      ...overrides,
+    })
+
+  async function received(overrides: object = {}) {
+    const { deps, drafts } = await setup()
+    await deps.accounts.save(account({ id: 'op' }))
+    await deps.accounts.save(account({ id: 'home', entityId: 'pf' }))
+    await deps.transactions.save(
+      transaction({
+        id: 'r1',
+        accountId: 'op',
+        amount: Money.of(1344432),
+        ...overrides,
+      }),
+    )
+    const before = (await deps.invoices.all(TENANT, {})).length
+    const drafted = async () =>
+      (await deps.invoices.all(TENANT, {})).length - before
+    return { deps, drafts, drafted }
+  }
+
+  it('links the receipt to the draft', async () => {
+    const { deps, drafts } = await received()
+    const created = await drafts.create(TENANT, input('r1'))
+    expect((await deps.transactions.findById(TENANT, 'r1'))?.invoiceId).toBe(
+      created.id,
+    )
+    expect(deps.audit.events.at(-1)?.details).toMatchObject({
+      receiptId: 'r1',
+    })
+  })
+
+  it('refuses a second draft for the same receipt', async () => {
+    const { drafts, drafted } = await received()
+    await drafts.create(TENANT, input('r1'))
+    await expect(drafts.create(TENANT, input('r1'))).rejects.toThrow(
+      'already has an invoice',
+    )
+    expect(await drafted()).toBe(1)
+  })
+
+  it.each([
+    ['an expense', { amount: Money.of(-100) }, 'Only a company income'],
+    ['a personal income', { accountId: 'home' }, 'Only a company income'],
+    ['a transfer', { transferGroupId: 'pix:1' }, 'transfer'],
+  ])('refuses %s and creates nothing', async (_, overrides, message) => {
+    const { drafts, drafted } = await received(overrides)
+    await expect(drafts.create(TENANT, input('r1'))).rejects.toThrow(message)
+    expect(await drafted()).toBe(0)
+  })
+
+  it('refuses an export in BRL and leaves the receipt unbilled', async () => {
+    const { deps, drafts, drafted } = await received()
+    const brl = { currency: 'BRL', brlAmountCents: undefined }
+    await expect(drafts.create(TENANT, input('r1', brl))).rejects.toThrow(
+      'foreign currency',
+    )
+    expect(await drafted()).toBe(0)
+    expect(
+      (await deps.transactions.findById(TENANT, 'r1'))?.invoiceId,
+    ).toBeNull()
   })
 })

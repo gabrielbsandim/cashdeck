@@ -154,6 +154,7 @@ describe('issuing with a DPS issuer needs a complete fiscal profile', () => {
       municipalRegistration: '12345',
       cityCode: '4205407',
       cTribNac: '010701',
+      nbs: null,
       taxRegime: 'SIMPLES_NACIONAL',
       simplesRatePercent: 6,
     })
@@ -161,6 +162,32 @@ describe('issuing with a DPS issuer needs a complete fiscal profile', () => {
       competence: '2026-10',
       clientCountry: 'BR',
     })
+  })
+
+  it('sends the NBS code the setup names', async () => {
+    const { wired, issuer } = await scenario({
+      setup: { ...FULL, nbs: '115022000' },
+    })
+    await makeIssueInvoice(wired)(TENANT, 'd')
+    expect(fiscalOf(issuer.drafts[0])?.nbs).toBe('115022000')
+    expect((await makeIssuerSetup(wired).get(TENANT))?.nbs).toBe('115022000')
+  })
+
+  it('reserves nothing for a draft the issuer would refuse', async () => {
+    const { wired, issuer, reserved } = await scenario()
+    const seen: unknown[] = []
+    Object.assign(issuer, {
+      validate: (draft: { dps: unknown }) => {
+        seen.push(draft.dps)
+        throw new ValidationError('Currency JPY cannot be exported yet.')
+      },
+    })
+    await expect(makeIssueInvoice(wired)(TENANT, 'd')).rejects.toThrow(
+      'Currency JPY',
+    )
+    expect(seen).toEqual([null])
+    expect(reserved).toEqual([])
+    expect(issuer.drafts).toHaveLength(0)
   })
 
   it('refuses a setup without a city code and reserves nothing', async () => {

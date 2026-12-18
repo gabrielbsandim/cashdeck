@@ -49,15 +49,6 @@ final class ApproveInvoiceDraft {
       _repository.approveDraft(id);
 }
 
-final class IssueInvoiceForReceipt {
-  const new(this._repository);
-
-  final HomeRepository _repository;
-
-  Future<Result<CompanySummary>> call(String receiptId) =>
-      _repository.issueInvoiceFor(receiptId);
-}
-
 /// A draft as the editor opens it.
 final class LoadInvoiceDraft {
   const new(this._repository);

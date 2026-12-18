@@ -16,6 +16,16 @@ const TAKER_CNPJ = '11444777000161'
 const CURSOR = 'nfse-distribution'
 const UNIDENTIFIED = 'Tomador não identificado'
 
+const ADDRESS = {
+  street: 'Main St',
+  number: '100',
+  complement: null,
+  district: 'Downtown',
+  city: 'Springfield',
+  state: 'IL',
+  postalCode: '62701',
+}
+
 const keyOf = (seed: number) => String(seed).padStart(50, '0')
 const dpsOf = (seed: number) => `DPS${String(seed).padStart(42, '0')}`
 
@@ -33,7 +43,13 @@ function note(
     serviceCode: '01.01',
     description: 'Software development services',
     dpsId: dpsOf(seed),
-    taker: { name: 'FICTIONAL BUYER SA', taxId: TAKER_CNPJ, country: 'BR' },
+    foreign: null,
+    taker: {
+      name: 'FICTIONAL BUYER SA',
+      taxId: TAKER_CNPJ,
+      country: 'BR',
+      address: null,
+    },
     ...overrides,
   }
 }
@@ -410,7 +426,12 @@ describe('nfse import: clients (criterion 5)', () => {
 
   it('creates a US client for a foreign taker with no tax id', async () => {
     const { deps, fake, run } = setup()
-    const taker = { name: 'FICTIONAL ABROAD INC', taxId: null, country: 'US' }
+    const taker = {
+      name: 'FICTIONAL ABROAD INC',
+      taxId: null,
+      country: 'US',
+      address: ADDRESS,
+    }
     fake.lots[0] = lotOf(5, [note(1, { taker })])
     await run(TENANT)
     const [only] = await stored(deps)
@@ -420,6 +441,7 @@ describe('nfse import: clients (criterion 5)', () => {
       name: 'FICTIONAL ABROAD INC',
       taxId: null,
       country: 'US',
+      address: ADDRESS,
     })
   })
 
@@ -434,16 +456,58 @@ describe('nfse import: clients (criterion 5)', () => {
       country: 'US',
       address: null,
     })
-    const taker = { name: 'FICTIONAL ABROAD INC', taxId: null, country: 'US' }
+    const taker = {
+      name: 'FICTIONAL ABROAD INC',
+      taxId: null,
+      country: 'US',
+      address: ADDRESS,
+    }
     fake.lots[0] = lotOf(5, [note(1, { taker })])
     await run(TENANT)
     const [only] = await stored(deps)
     expect(only?.clientId).toBe('abroad')
+    expect((await deps.invoices.findClient(TENANT, 'abroad'))?.address).toEqual(
+      ADDRESS,
+    )
+  })
+
+  it('keeps the address a client already has', async () => {
+    const { deps, fake, run } = setup()
+    const typed = { ...ADDRESS, street: 'Typed Street' }
+    const taker = {
+      name: 'FICTIONAL ABROAD INC',
+      taxId: null,
+      country: 'US',
+      address: ADDRESS,
+    }
+    await deps.invoices.saveClient({
+      ...taker,
+      id: 'abroad',
+      tenantId: TENANT,
+      entityId: 'pj',
+      address: typed,
+    })
+    fake.lots[0] = lotOf(5, [note(1, { taker })])
+    await run(TENANT)
+    expect((await deps.invoices.findClient(TENANT, 'abroad'))?.address).toEqual(
+      typed,
+    )
+  })
+
+  it('stores an export in its invoiced currency with the BRL total', async () => {
+    const { deps, fake, run } = setup()
+    const foreign = { currency: 'USD', cents: 239900 }
+    fake.lots[0] = lotOf(5, [note(1, { isExport: true, foreign })])
+    await run(TENANT)
+    expect((await stored(deps))[0]).toMatchObject({
+      amount: Money.of(239900, 'USD'),
+      brlAmountCents: 2050580,
+    })
   })
 
   it('uses the unidentified name for a taker with an empty name', async () => {
     const { deps, fake, run } = setup()
-    const taker = { name: '', taxId: null, country: 'BR' }
+    const taker = { name: '', taxId: null, country: 'BR', address: null }
     fake.lots[0] = lotOf(5, [note(1, { taker })])
     await run(TENANT)
     const [only] = await stored(deps)
