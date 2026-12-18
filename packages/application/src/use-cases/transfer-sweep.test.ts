@@ -1003,6 +1003,19 @@ describe('recording by hand after the sweep', () => {
     expect(await everyTransfer(scene)).toHaveLength(1)
   })
 
+  it('is refused when the only free debit of the amount paid someone else', async () => {
+    const scene = await setup()
+    await seedPix(scene)
+    await save(
+      scene,
+      debit('line-1'),
+      debit('supplier', '2026-10-06', { counterparty: STRANGER }),
+    )
+    await scene.sweep(TENANT)
+    await expect(byHand(scene)).rejects.toThrow(ConflictError)
+    expect(await groupOf(scene, 'supplier')).toBeNull()
+  })
+
   it('is taken when another debit of the same amount is free', async () => {
     const scene = await setup()
     await seedPix(scene)
