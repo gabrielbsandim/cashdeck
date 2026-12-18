@@ -60,6 +60,18 @@ final class FakeTransfersRepository implements TransfersRepository {
           to: _person,
         ),
       ),
+      'transfer-contribution' => Ok(
+        TransferDetail(
+          id: id,
+          kind: TransferKind.capitalContribution,
+          amount: const Money(240_000),
+          at: at(0, 14, 30),
+          rail: 'Pix',
+          from: _person,
+          to: _company,
+          document: 'recibo-aporte.pdf',
+        ),
+      ),
       _ => const Err(NotFoundFailure()),
     };
   }

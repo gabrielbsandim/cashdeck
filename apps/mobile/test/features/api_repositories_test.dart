@@ -1353,6 +1353,32 @@ void main() {
       );
     });
 
+    test(
+      'the consolidated home skips a transfer kind it does not know',
+      () async {
+        final repository = ApiHomeRepository(
+          _api({
+            'GET /api/v1/home/consolidated': {
+              'personal': _money(10),
+              'company': _money(20),
+              'externalIn': _money(5),
+              'externalOut': _money(-3),
+              'transfers': [
+                {
+                  'id': 'x3',
+                  'kind': 'SOMETHING_NEW',
+                  'amount': _money(4),
+                  'on': '2026-10-01',
+                },
+              ],
+            },
+          }),
+        );
+
+        expect(_ok(await repository.consolidated()).transfers, isEmpty);
+      },
+    );
+
     test('the export plans, lists, generates and downloads', () async {
       final dio = _api({
         'GET /api/v1/accountant-export/plan': {

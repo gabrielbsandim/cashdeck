@@ -1190,6 +1190,8 @@
   "countsCompanyExpense": "Saída · é despesa",
   "countsPersonalNeutral": "Entrada · não é receita",
   "countsPersonalIncome": "Entrada · é receita",
+  "countsCompanyContribution": "Entrada · não é receita",
+  "countsPersonalContribution": "Saída · não é despesa",
   "countsConsolidated": "Fora dos totais",
   "neutralBadge": "Neutro",
   "countedBadge": "Conta",
