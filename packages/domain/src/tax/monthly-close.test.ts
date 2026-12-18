@@ -41,8 +41,9 @@ describe('planMonthlyClose', () => {
     expect(result.distribution.left?.cents).toBe(312_962)
   })
 
-  it('criterion 4: a pro-labore already sent shrinks what is left and frees cash for the distribution', () => {
+  it('criterion 4: a pro-labore already sent shrinks its left and leaves the distribution unchanged once the transfer has left cash', () => {
     const result = plan({
+      cash: Money.of(900_000),
       recorded: { proLabore: Money.of(100_000), distribution: Money.zero() },
     })
 

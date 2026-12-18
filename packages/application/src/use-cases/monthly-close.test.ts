@@ -274,7 +274,7 @@ describe('monthly company close', () => {
   })
 
   it('criterion 4: a partial pro-labore leaves the rest', async () => {
-    const deps = await setup()
+    const deps = await setup({ cash: 900_000 })
     await deps.transfers.save(
       transfer('a', 'PRO_LABORE', 100_000, '2026-12-03'),
     )
