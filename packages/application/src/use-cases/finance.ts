@@ -25,6 +25,7 @@ import {
   type updateAccountSchema,
   type updateEntitySchema,
 } from '@/dtos/finance'
+import { ConflictError } from '@/errors/errors'
 import {
   type Institution,
   type InternalTransfer,
@@ -37,6 +38,7 @@ import {
   institutionsOf,
   monthInstants,
   monthOf,
+  PIX_TRANSFER_PREFIX,
   required,
   requireEntity,
   today,
@@ -445,6 +447,42 @@ export function makeGetTransfer(
 
 const LINK_WINDOW_DAYS = 2
 
+async function linesOf(
+  deps: Pick<Deps, 'transactions'>,
+  tenantId: string,
+  accountId: string,
+  cents: number,
+  day: string,
+): Promise<Transaction[]> {
+  const near = await deps.transactions.all(tenantId, {
+    accountIds: [accountId],
+    from: addDays(day, -LINK_WINDOW_DAYS),
+    to: addDays(day, LINK_WINDOW_DAYS),
+  })
+  return near.filter(tx => tx.amount.cents === cents)
+}
+
+// A card opened before the sync may still offer a Pix the statement recorded
+// since, and a transfer cannot be deleted.
+async function refuseRecorded(
+  deps: Pick<Deps, 'transactions'>,
+  tenantId: string,
+  accountId: string,
+  cents: number,
+  day: string,
+): Promise<void> {
+  const lines = await linesOf(deps, tenantId, accountId, cents, day)
+  const free = lines.some(tx => tx.transferGroupId === null)
+  const recorded = lines.some(tx =>
+    tx.transferGroupId?.startsWith(PIX_TRANSFER_PREFIX),
+  )
+  if (recorded && !free) {
+    throw new ConflictError(
+      'This Pix is already recorded from the statement. Another one of the same amount can be recorded once its own line arrives.',
+    )
+  }
+}
+
 async function linkTransaction(
   deps: Pick<Deps, 'transactions'>,
   tenantId: string,
@@ -453,14 +491,8 @@ async function linkTransaction(
   day: string,
   transferId: string,
 ): Promise<void> {
-  const candidates = await deps.transactions.all(tenantId, {
-    accountIds: [accountId],
-    from: addDays(day, -LINK_WINDOW_DAYS),
-    to: addDays(day, LINK_WINDOW_DAYS),
-  })
-  const match = candidates.find(
-    tx => tx.transferGroupId === null && tx.amount.cents === cents,
-  )
+  const lines = await linesOf(deps, tenantId, accountId, cents, day)
+  const match = lines.find(tx => tx.transferGroupId === null)
   if (!match) {
     return
   }
@@ -511,8 +543,9 @@ export function makeRecordTransfer(
       toAccountId: target.id,
       document: input.document ?? null,
     }
-    await deps.transfers.save(transfer)
     const day = today(transfer.at)
+    await refuseRecorded(deps, tenantId, source.id, -input.amountCents, day)
+    await deps.transfers.save(transfer)
     await linkTransaction(
       deps,
       tenantId,

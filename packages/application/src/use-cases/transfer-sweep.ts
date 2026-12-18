@@ -11,7 +11,12 @@ import { type PixPurpose } from '@/dtos/pix-requests'
 import { type ChatAction } from '@/ports/chat'
 import { type InternalTransfer } from '@/ports/records'
 import { type Deps } from '@/use-cases/deps'
-import { requireEntity, startOfDay, today } from '@/use-cases/shared'
+import {
+  PIX_TRANSFER_PREFIX,
+  requireEntity,
+  startOfDay,
+  today,
+} from '@/use-cases/shared'
 
 type SweepDeps = Pick<
   Deps,
@@ -33,7 +38,6 @@ const LINK_DAYS = 30
 const MATCH_DAYS = 2
 // A preview confirmed on another day may sit this far from its transfer.
 const LINKED_DAYS = 4
-const PIX_PREFIX = 'pix:'
 
 type Leg = { accountId: string; amount: Money }
 
@@ -125,7 +129,7 @@ export function makeTransferSweep(deps: SweepDeps) {
     })
     const alike = near.filter(
       transfer =>
-        !transfer.id.startsWith(PIX_PREFIX) &&
+        !transfer.id.startsWith(PIX_TRANSFER_PREFIX) &&
         !taken.has(transfer.id) &&
         transfer.kind === action.target.purpose &&
         transfer.amount.equals(bill.amount),
@@ -141,6 +145,7 @@ export function makeTransferSweep(deps: SweepDeps) {
   async function debitLine(
     { transferId, action, bill }: PaidPix,
     paidOn: LocalDate,
+    personTaxId: string,
   ): Promise<Transaction | undefined> {
     const accounts = await deps.accounts.listByEntity(
       bill.tenantId,
@@ -160,7 +165,11 @@ export function makeTransferSweep(deps: SweepDeps) {
       exact.find(tx => tx.transferGroupId === transferId) ??
       closestTo(
         paidOn,
-        exact.filter(tx => tx.transferGroupId === null),
+        exact.filter(
+          tx =>
+            tx.transferGroupId === null &&
+            (tx.counterparty === null || tx.counterparty === personTaxId),
+        ),
       )
     )
   }
@@ -217,10 +226,11 @@ export function makeTransferSweep(deps: SweepDeps) {
   async function settle(
     action: ChatAction,
     taken: Set<string>,
+    personTaxId: string,
   ): Promise<InternalTransfer | null> {
     const { tenantId } = action
     const billId = action.target.billId as string
-    const transferId = `${PIX_PREFIX}${billId}`
+    const transferId = `${PIX_TRANSFER_PREFIX}${billId}`
     const known = await deps.transfers.findById(tenantId, transferId)
     if (known) {
       await audit(known, billId)
@@ -232,12 +242,13 @@ export function makeTransferSweep(deps: SweepDeps) {
     }
     const pix = { transferId, action, bill }
     const paidOn = today(bill.paidAt)
-    const byHand = await handTransferFor(pix, paidOn, taken)
+    const line = await debitLine(pix, paidOn, personTaxId)
+    const resuming = line?.transferGroupId === transferId
+    const byHand = resuming ? null : await handTransferFor(pix, paidOn, taken)
     if (byHand) {
       taken.add(byHand.id)
       return null
     }
-    const line = await debitLine(pix, paidOn)
     return line ? record(pix, line) : null
   }
 
@@ -247,11 +258,11 @@ export function makeTransferSweep(deps: SweepDeps) {
     const now = deps.clock.now()
     const day = today(now)
     const since = new Date(now.getTime() - PURPOSE_DAYS * DAY_MS)
-    const owners = await Promise.all([
+    const [company, person] = await Promise.all([
       requireEntity(deps.entities, tenantId, 'PJ'),
       requireEntity(deps.entities, tenantId, 'PF'),
     ])
-    const ownTaxIds = owners.map(owner => owner.taxId.value)
+    const ownTaxIds = [company.taxId.value, person.taxId.value]
     const result: TransferSweepResult = { recorded: 0, linked: 0 }
     const failures: string[] = []
     const attempt = async (id: string, work: () => Promise<void>) => {
@@ -276,7 +287,7 @@ export function makeTransferSweep(deps: SweepDeps) {
     const taken = new Set<string>()
     for (const action of actions.filter(item => item.target.purpose)) {
       await attempt(action.id, async () => {
-        const transfer = await settle(action, taken)
+        const transfer = await settle(action, taken, person.taxId.value)
         result.recorded += transfer ? 1 : 0
         result.linked += transfer ? await linkTransfer(transfer, ownTaxIds) : 0
       })

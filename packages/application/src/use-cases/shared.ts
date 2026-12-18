@@ -70,6 +70,9 @@ export function startOfDay(day: LocalDate): Date {
   return new Date(`${day}T00:00:00.000-03:00`)
 }
 
+// Starts the id of a transfer recorded from the statement, not by hand.
+export const PIX_TRANSFER_PREFIX = 'pix:'
+
 export function monthInstants(month: string): { from: Date; to: Date } {
   return {
     from: startOfDay(firstDay(month)),
