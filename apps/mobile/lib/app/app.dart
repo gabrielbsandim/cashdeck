@@ -4,6 +4,7 @@ import 'package:cashdeck/app/router/app_router.dart';
 import 'package:cashdeck/app/router/app_routes.dart';
 import 'package:cashdeck/core/security/app_lock.dart';
 import 'package:cashdeck/core/security/safe_mode.dart';
+import 'package:cashdeck/core/session/server_session.dart';
 import 'package:cashdeck/core/share/share_intake.dart';
 import 'package:cashdeck/core/theme/app_theme.dart';
 import 'package:cashdeck/core/widgets/layout/cd_bottom_inset.dart';
@@ -92,9 +93,13 @@ class _CashdeckAppState extends ConsumerState<CashdeckApp> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(appLockProvider, (_, locked) {
-      if (!locked) _unlocked();
-    });
+    ref
+      ..listen(appLockProvider, (_, locked) {
+        if (!locked) _unlocked();
+      })
+      ..listen(serverSessionProvider, (_, session) {
+        if (session == null) _afterUnlock = null;
+      });
     return MaterialApp.router(
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
       theme: AppTheme.light(),

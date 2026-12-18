@@ -778,6 +778,25 @@ void main() {
     expect(app.location, AppRoutes.home);
   });
 
+  testWidgets('a session that ends while locked drops the tapped push', (
+    tester,
+  ) async {
+    final (app, push, biometrics) = await _lockable(tester, locked: true);
+    push.launch.complete(_pixRequest);
+    await settle(tester);
+    final session = app.read(serverSessionProvider.notifier);
+    await session.signOut();
+    await settle(tester);
+    await session.signIn(ServerCredentials.demo);
+    await settle(tester);
+    expect(app.location, AppRoutes.unlock);
+
+    biometrics.approve = true;
+    await tester.tap(find.byKey(UnlockScreen.sensorKey));
+    await settle(tester);
+    expect(app.location, AppRoutes.home);
+  });
+
   testWidgets('without push the app runs as before', (tester) async {
     final app = await pumpRoute(
       tester,
