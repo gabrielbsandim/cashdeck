@@ -755,8 +755,9 @@ and the person's income.
 - `POST /transfers`: body `{ kind, amountCents: int, fromAccountId, toAccountId, at?: timestamp, rail?: string, document?: string }`.
   Pro-labore and profit distribution go from a PJ to a PF account and a capital
   contribution from a PF to a PJ account; any other direction is a 422. Unlinked transactions of the
-  same amount within two days on each account are linked to it. Returns the
-  `TransferDetail`, 201.
+  same amount within two days on each account are linked to it, and a line
+  that arrives later is linked after a sync, for transfers of the last 30 days.
+  Returns the `TransferDetail`, 201.
 - `GET /transfers/{id}/document`: the transfer statement as a one page PDF
   (`application/pdf`): kind, amount, date, rail, both parties and `document`
   as the reference.
@@ -1511,22 +1512,32 @@ A request stores a chat thread with a pending `SEND_PIX` action, raises
 session confirms the action. Both routes take a `REQUEST` or a `FULL` session.
 
 - `POST /pix-requests`: body
-  `{ clientId, contactId? | handle?, amountCents, entity: "PF"|"PJ", note? }`.
+  `{ clientId, contactId? | handle?, amountCents, entity: "PF"|"PJ", purpose?: "PRO_LABORE"|"PROFIT_DISTRIBUTION", note? }`.
   `clientId` is 8 to 64 letters, digits or hyphens, chosen by the caller: the
   same one again returns the same request, and 409 `CONFLICT` with a contact
-  id, handle, amount or entity other than the ones on the card. Only a saved contact is paid, by id or handle (404
-  when unknown); a Pix key in the body is a 422. `data`, 201:
-  `{ id, threadId, status, billStatus, amountCents, contact, recipient: { name, taxId, bank, verified } | null, error, expiresAt }`.
+  id, handle, amount, entity or purpose other than the ones on the card. Only a
+  saved contact is paid, by id or handle (404 when unknown); a Pix key in the body is a 422. `data`, 201:
+  `{ id, threadId, status, billStatus, amountCents, contact, purpose: string | null, recipient: { name, taxId, bank, verified } | null, error, expiresAt }`.
   `status` is the one of the chat action (`PENDING`, `CONFIRMED`, `CANCELLED`,
   `FAILED`, `EXPIRED`) and `billStatus` the one of the bill once confirmed, so
   a `CONFIRMED` request is paid only when `billStatus` is `PAID`.
 - `GET /pix-requests/{id}`: the same shape; 404 for a request of another session.
 
+A `purpose` says the company is paying its owner, so it needs `entity: "PJ"` and
+a key the directory shows as the owner's, at the bank of exactly one personal
+checking account (an account with another person as `holder` does not count);
+otherwise it is a 422 and nothing is stored. Once the Pix is paid by a rail or
+found in the statement, and its debit line is in a company cash account, the
+[internal transfer](#internal-transfers) `pix:<billId>` is recorded, once, on
+the day of that line. A transfer of the same kind and amount recorded by hand
+within 2 days of the payment takes its place. A bill marked paid by hand records
+nothing.
+
 `scripts/pix-request.mjs` is a client for both (Node 24, no install):
 
 ```sh
 node scripts/pix-request.mjs login --server https://<api domain>
-node scripts/pix-request.mjs ask --to ana.example --amount 4705.00 --from PJ --note "Pro-labore"
+node scripts/pix-request.mjs ask --to ana.example --amount 4705.00 --from PJ --purpose pro-labore
 node scripts/pix-request.mjs status <id>
 ```
 

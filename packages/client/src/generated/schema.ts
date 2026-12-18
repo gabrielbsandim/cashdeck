@@ -12708,6 +12708,8 @@ export interface operations {
                     amountCents: number;
                     /** @enum {string} */
                     entity: "PF" | "PJ";
+                    /** @enum {string} */
+                    purpose?: "PRO_LABORE" | "PROFIT_DISTRIBUTION";
                     note?: string;
                 };
             };
@@ -12729,6 +12731,8 @@ export interface operations {
                             billStatus: "OPEN" | "NEEDS_CONFIRMATION" | "PROCESSING" | "AWAITING_BANK_APPROVAL" | "ASSISTED" | "PAID" | "CANCELLED" | null;
                             amountCents: number;
                             contact: string;
+                            /** @enum {string|null} */
+                            purpose: "PRO_LABORE" | "PROFIT_DISTRIBUTION" | null;
                             recipient: {
                                 name: string;
                                 taxId: string | null;
@@ -12780,6 +12784,8 @@ export interface operations {
                             billStatus: "OPEN" | "NEEDS_CONFIRMATION" | "PROCESSING" | "AWAITING_BANK_APPROVAL" | "ASSISTED" | "PAID" | "CANCELLED" | null;
                             amountCents: number;
                             contact: string;
+                            /** @enum {string|null} */
+                            purpose: "PRO_LABORE" | "PROFIT_DISTRIBUTION" | null;
                             recipient: {
                                 name: string;
                                 taxId: string | null;

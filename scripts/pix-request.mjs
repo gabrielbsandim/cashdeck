@@ -18,7 +18,10 @@ const USAGE = `Ask for a Pix that you approve in the Cashdeck app.
 
   login  --server https://api.example.com [--device "My laptop"]
   ask    --to <contact handle> --amount 4705.00 --from PJ|PF [--note "..."]
+         [--purpose pro-labore|lucro]
   status <id>`
+
+const PURPOSES = { 'pro-labore': 'PRO_LABORE', lucro: 'PROFIT_DISTRIBUTION' }
 
 const ENTER = ['\r', '\n']
 const ERASE = ['\u007f', '\b']
@@ -82,7 +85,17 @@ async function login({ server, device }) {
   console.log('Access saved. It can only ask for a Pix, never approve one.')
 }
 
-async function ask({ to, amount, from, note }) {
+function purposeFrom(text) {
+  if (text === undefined) {
+    return undefined
+  }
+  if (!Object.hasOwn(PURPOSES, text)) {
+    throw new Error('Give --purpose pro-labore or --purpose lucro.')
+  }
+  return PURPOSES[text]
+}
+
+async function ask({ to, amount, from, note, purpose }) {
   if (!to || !['PF', 'PJ'].includes(from)) {
     throw new Error('Give --to and --from PJ or PF.')
   }
@@ -91,6 +104,7 @@ async function ask({ to, amount, from, note }) {
     handle: to,
     amountCents: parseAmount(amount),
     entity: from,
+    purpose: purposeFrom(purpose),
     note,
   }
   console.log(JSON.stringify(await askForPix(loadConfig(configPath()), body)))
@@ -113,6 +127,7 @@ async function main() {
       amount: { type: 'string' },
       from: { type: 'string' },
       note: { type: 'string' },
+      purpose: { type: 'string' },
     },
   })
   const [command, id] = positionals

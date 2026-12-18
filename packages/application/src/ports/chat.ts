@@ -183,4 +183,10 @@ export interface ChatRepository {
   ): Promise<boolean>
   findAction(tenantId: string, id: string): Promise<ChatAction | null>
   listActions(tenantId: string, threadId: string): Promise<ChatAction[]>
+  // Created at or after [since], oldest first.
+  listActionsByTool(
+    tenantId: string,
+    tool: ChatActionTool,
+    since: Date,
+  ): Promise<ChatAction[]>
 }
