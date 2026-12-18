@@ -10,6 +10,7 @@ import 'package:cashdeck/features/transactions/data/fake_transfers_repository.da
 import 'package:cashdeck/features/transactions/domain/internal_transfer.dart';
 import 'package:cashdeck/features/transactions/presentation/transfer_detail_screen.dart';
 import 'package:cashdeck/features/transactions/transactions_providers.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -110,8 +111,19 @@ void main() {
     await pumpRoute(tester, AppRoutes.transfer('transfer-contribution'));
 
     expect(find.text(l10n.transferCapitalContribution), findsNWidgets(2));
-    expect(find.text(l10n.countsCompanyContribution), findsOneWidget);
-    expect(find.text(l10n.countsPersonalContribution), findsOneWidget);
+    // Both lines also exist with the sides swapped, so each is read in its row.
+    Finder inRow(String entity, String line) => find.descendant(
+      of: find.ancestor(of: find.text(entity), matching: find.byType(Row)),
+      matching: find.text(line),
+    );
+    expect(
+      inRow(l10n.entityCompany, l10n.countsCompanyContribution),
+      findsOneWidget,
+    );
+    expect(
+      inRow(l10n.entityPersonal, l10n.countsPersonalContribution),
+      findsOneWidget,
+    );
     expect(find.text(l10n.neutralBadge), findsNWidgets(3));
     expect(find.byKey(TransferDetailScreen.documentKey), findsOneWidget);
     expect(find.text(l10n.distributionTaxFree), findsNothing);
