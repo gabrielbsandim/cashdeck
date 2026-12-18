@@ -62,6 +62,24 @@ final List<TransactionAccount> _accounts = [
   _account('pf-checking', EntityKind.personal, AccountType.checking),
 ];
 
+const NewTransfer _anyTransfer = NewTransfer(
+  kind: TransferKind.proLabore,
+  amount: Money(580_000),
+  fromAccountId: 'pj-checking',
+  toAccountId: 'pf-checking',
+);
+
+final List<TransactionAccount> _twoPj = [
+  _account('pj-a', EntityKind.company, AccountType.checking),
+  _account('pj-b', EntityKind.company, AccountType.checking),
+  _account('pf-checking', EntityKind.personal, AccountType.checking),
+];
+
+Future<void> settle0(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+}
+
 TransferDetail _detail(NewTransfer transfer) => TransferDetail(
   id: 'transfer-1',
   kind: transfer.kind,
@@ -609,6 +627,75 @@ void main() {
 
     verify(h.home.monthlyClose).called(2);
     expect(find.text(l10n.closeRecorded), findsOneWidget);
+  });
+
+  testWidgets('the From row opens the picker and its choice is recorded', (
+    tester,
+  ) async {
+    final h = _Harness(tester);
+    when(h.home.monthlyClose).thenAnswer((_) async => Ok(testClose()));
+    when(() => h.transfers.record(any())).thenAnswer(
+      (invocation) async =>
+          Ok(_detail(invocation.positionalArguments.single as NewTransfer)),
+    );
+    await h.pump(accounts: _twoPj);
+    await h.open(TransferKind.proLabore);
+
+    await tester.tap(find.text(l10n.closeFrom));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('monthly-close-account-pj-b')));
+    await settle(tester);
+    await h.submit();
+
+    expect(h.sent.fromAccountId, 'pj-b');
+  });
+
+  testWidgets('the From row is dead while sending, then the sheet closes', (
+    tester,
+  ) async {
+    final h = _Harness(tester);
+    final pending = Completer<Result<TransferDetail>>();
+    when(h.home.monthlyClose).thenAnswer((_) async => Ok(testClose()));
+    when(() => h.transfers.record(any())).thenAnswer((_) => pending.future);
+    await h.pump(accounts: _twoPj);
+    await h.open(TransferKind.proLabore);
+
+    await tester.tap(find.byKey(MonthlyCloseCard.submitKey));
+    await tester.pump();
+    await tester.tap(find.text(l10n.closeFrom), warnIfMissed: false);
+    await settle0(tester);
+
+    expect(find.byKey(const Key('monthly-close-account-pj-b')), findsNothing);
+
+    pending.complete(Ok(_detail(_anyTransfer)));
+    await settle(tester);
+
+    expect(find.byKey(MonthlyCloseCard.submitKey), findsNothing);
+    verify(h.home.monthlyClose).called(2);
+    expect(find.text(l10n.closeRecorded), findsOneWidget);
+  });
+
+  testWidgets('completing during the sheet exit keeps the card and reloads', (
+    tester,
+  ) async {
+    final h = _Harness(tester);
+    final pending = Completer<Result<TransferDetail>>();
+    when(h.home.monthlyClose).thenAnswer((_) async => Ok(testClose()));
+    when(() => h.transfers.record(any())).thenAnswer((_) => pending.future);
+    await h.pump();
+    await h.open(TransferKind.proLabore);
+
+    await tester.tap(find.byKey(MonthlyCloseCard.submitKey));
+    await tester.pump();
+    Navigator.of(tester.element(find.byKey(MonthlyCloseCard.amountKey))).pop();
+    await tester.pump(const Duration(milliseconds: 20));
+    pending.complete(Ok(_detail(_anyTransfer)));
+    await tester.pump(const Duration(milliseconds: 20));
+
+    expect(find.byKey(MonthlyCloseCard.cardKey), findsOneWidget);
+    await settle(tester);
+    expect(find.byKey(MonthlyCloseCard.cardKey), findsOneWidget);
+    verify(h.home.monthlyClose).called(2);
   });
 
   test('the home refresh list includes the monthly close', () {
