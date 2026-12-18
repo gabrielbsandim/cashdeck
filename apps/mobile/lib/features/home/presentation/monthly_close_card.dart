@@ -53,7 +53,10 @@ List<TransactionAccount> _cashOf(
 ) {
   final cash = [
     for (final account in accounts)
-      if (account.owner == owner && _cashTypes.contains(account.type)) account,
+      if (account.owner == owner &&
+          account.balance.currency == 'BRL' &&
+          _cashTypes.contains(account.type))
+        account,
   ];
   return [
     ...cash.where((account) => !account.isReserve),
@@ -72,23 +75,29 @@ class MonthlyCloseCard extends ConsumerWidget {
   static const submitKey = Key('monthly-close-submit');
   static Key actionKey(TransferKind kind) => Key('monthly-close-${kind.name}');
 
-  Future<void> _record(
+  Future<void> _record(BuildContext context, WidgetRef ref, CloseStep step) =>
+      showCdBottomSheet<void>(
+        context,
+        title: AppLocalizations.of(context).closeRecord,
+        builder: (_) => _RecordSheet(
+          step: step,
+          onDone: (result) => _recorded(context, ref, result),
+        ),
+      );
+
+  // Runs even when the sheet was dragged away mid request, since the server
+  // may already hold the transfer.
+  Future<void> _recorded(
     BuildContext context,
     WidgetRef ref,
-    CloseStep step,
+    Result<TransferDetail> result,
   ) async {
-    final l10n = AppLocalizations.of(context);
-    final result = await showCdBottomSheet<Result<TransferDetail>>(
-      context,
-      title: l10n.closeRecord,
-      builder: (_) => _RecordSheet(step: step),
-    );
-    if (result == null || !context.mounted) return;
+    if (!context.mounted) return;
     if (result is Ok) ref.invalidate(monthlyCloseProvider);
     await showOutcomeToast(context, switch (result) {
       Err(:final failure) => failure,
       Ok() => null,
-    }, success: l10n.closeRecorded);
+    }, success: AppLocalizations.of(context).closeRecorded);
   }
 
   @override
@@ -128,7 +137,9 @@ class _Plan extends StatelessWidget {
     final competence = close.competence;
     final profit = close.distribution;
     final profitNote = switch (close) {
-      MonthlyClose(revenueMissing: true) => l10n.closeProfitUnknown,
+      MonthlyClose(revenueMissing: true) => l10n.closeProfitUnknown(
+        monthName(context, CalendarDate(competence.year, competence.month, 1)),
+      ),
       MonthlyClose(distributionLocked: true) => l10n.closeProfitAfter,
       _ => null,
     };
@@ -252,12 +263,13 @@ class _Step extends StatelessWidget {
   }
 }
 
-/// Amount and accounts of a transfer already made in the bank; pops with the
-/// server's answer, so the card reloads only on success.
+/// Amount and accounts of a transfer already made in the bank; hands the
+/// server's answer to [onDone], so the card reloads only on success.
 class _RecordSheet extends ConsumerStatefulWidget {
-  const new({required this.step});
+  const new({required this.step, required this.onDone});
 
   final CloseStep step;
+  final ValueChanged<Result<TransferDetail>> onDone;
 
   @override
   ConsumerState<_RecordSheet> createState() => _RecordSheetState();
@@ -280,8 +292,8 @@ class _RecordSheetState extends ConsumerState<_RecordSheet> {
         toAccountId: to.id,
       ),
     );
-    if (!mounted) return;
-    Navigator.of(context).pop(result);
+    if (mounted) Navigator.of(context).pop();
+    widget.onDone(result);
   }
 
   Future<TransactionAccount?> _pick(
@@ -325,51 +337,54 @@ class _RecordSheetState extends ConsumerState<_RecordSheet> {
     }
     final from = _from ?? froms.first;
     final to = _to ?? tos.first;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(l10n.closeRecordHint, style: muted),
-        const SizedBox(height: AppSpacing.md),
-        CdCurrencyInput(
-          key: MonthlyCloseCard.amountKey,
-          label: l10n.closeAmount,
-          initial: _amount,
-          large: false,
-          onChanged: (value) => setState(() => _amount = value),
-        ),
-        CdListRow(
-          title: l10n.closeFrom,
-          subtitle: from.name,
-          padding: EdgeInsets.zero,
-          chevron: froms.length > 1,
-          onTap: froms.length > 1
-              ? () async {
-                  final picked = await _pick(l10n.closeFrom, froms, from);
-                  if (picked != null) setState(() => _from = picked);
-                }
-              : null,
-        ),
-        CdListRow(
-          title: l10n.closeTo,
-          subtitle: to.name,
-          padding: EdgeInsets.zero,
-          chevron: tos.length > 1,
-          onTap: tos.length > 1
-              ? () async {
-                  final picked = await _pick(l10n.closeTo, tos, to);
-                  if (picked != null) setState(() => _to = picked);
-                }
-              : null,
-        ),
-        const SizedBox(height: AppSpacing.md),
-        CdButton(
-          key: MonthlyCloseCard.submitKey,
-          label: l10n.closeSubmit,
-          loading: _sending,
-          expand: true,
-          onPressed: _amount.cents > 0 ? () => _submit(from, to) : null,
-        ),
-      ],
+    return PopScope(
+      canPop: !_sending,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l10n.closeRecordHint, style: muted),
+          const SizedBox(height: AppSpacing.md),
+          CdCurrencyInput(
+            key: MonthlyCloseCard.amountKey,
+            label: l10n.closeAmount,
+            initial: _amount,
+            large: false,
+            onChanged: (value) => setState(() => _amount = value),
+          ),
+          CdListRow(
+            title: l10n.closeFrom,
+            subtitle: from.name,
+            padding: EdgeInsets.zero,
+            chevron: froms.length > 1,
+            onTap: froms.length > 1
+                ? () async {
+                    final picked = await _pick(l10n.closeFrom, froms, from);
+                    if (picked != null) setState(() => _from = picked);
+                  }
+                : null,
+          ),
+          CdListRow(
+            title: l10n.closeTo,
+            subtitle: to.name,
+            padding: EdgeInsets.zero,
+            chevron: tos.length > 1,
+            onTap: tos.length > 1
+                ? () async {
+                    final picked = await _pick(l10n.closeTo, tos, to);
+                    if (picked != null) setState(() => _to = picked);
+                  }
+                : null,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          CdButton(
+            key: MonthlyCloseCard.submitKey,
+            label: l10n.closeSubmit,
+            loading: _sending,
+            expand: true,
+            onPressed: _amount.cents > 0 ? () => _submit(from, to) : null,
+          ),
+        ],
+      ),
     );
   }
 }

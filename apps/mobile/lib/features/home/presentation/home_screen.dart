@@ -19,6 +19,7 @@ import 'package:cashdeck/features/home/presentation/company_home.dart';
 import 'package:cashdeck/features/home/presentation/consolidated_home.dart';
 import 'package:cashdeck/features/home/presentation/home_controller.dart';
 import 'package:cashdeck/features/home/presentation/home_sections.dart';
+import 'package:cashdeck/features/home/presentation/monthly_close_card.dart';
 import 'package:cashdeck/features/home/presentation/personal_home.dart';
 import 'package:cashdeck/features/home_widget/presentation/home_widget_sync.dart';
 import 'package:cashdeck/features/insights/presentation/insights_controller.dart';
@@ -47,6 +48,7 @@ class HomeScreen extends ConsumerWidget {
     safeToSpendProvider,
     companySafeToSpendProvider,
     netWorthProvider,
+    monthlyCloseProvider,
   ];
 
   @override
