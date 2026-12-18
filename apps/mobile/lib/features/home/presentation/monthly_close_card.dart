@@ -292,7 +292,11 @@ class _RecordSheetState extends ConsumerState<_RecordSheet> {
         toAccountId: to.id,
       ),
     );
-    if (mounted) Navigator.of(context).pop();
+    // A sheet dragged away mid request is no longer current; popping then
+    // would close the screen beneath it.
+    if (mounted && ModalRoute.of(context)!.isCurrent) {
+      Navigator.of(context).pop();
+    }
     widget.onDone(result);
   }
 
@@ -356,7 +360,7 @@ class _RecordSheetState extends ConsumerState<_RecordSheet> {
             subtitle: from.name,
             padding: EdgeInsets.zero,
             chevron: froms.length > 1,
-            onTap: froms.length > 1
+            onTap: froms.length > 1 && !_sending
                 ? () async {
                     final picked = await _pick(l10n.closeFrom, froms, from);
                     if (picked != null) setState(() => _from = picked);
@@ -368,7 +372,7 @@ class _RecordSheetState extends ConsumerState<_RecordSheet> {
             subtitle: to.name,
             padding: EdgeInsets.zero,
             chevron: tos.length > 1,
-            onTap: tos.length > 1
+            onTap: tos.length > 1 && !_sending
                 ? () async {
                     final picked = await _pick(l10n.closeTo, tos, to);
                     if (picked != null) setState(() => _to = picked);
