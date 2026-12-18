@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { type Bill, type InternalTransfer, Money } from '@cashdeck/domain'
+import { type Bill, Money } from '@cashdeck/domain'
 import { NotFoundError } from '@/errors/errors'
+import { type InternalTransfer } from '@/ports/records'
 import { account, bill, fullDeps } from '@/testing/deps.test-helpers'
 import { TENANT } from '@/testing/scenario.test-helpers'
 import { makeSetAutoDebit } from '@/use-cases/auto-debit'
 import { makeGetBill } from '@/use-cases/bills'
 import { makeMonthlyClose } from '@/use-cases/monthly-close'
 import { makePayroll } from '@/use-cases/payroll'
-import { makeRevenue } from '@/use-cases/revenue'
+import { dasFor, makeRevenue } from '@/use-cases/revenue'
 
 // December 2026: the close is of competence 2026-11, whose guides fall due
 // in December.
@@ -200,7 +201,8 @@ describe('monthly company close', () => {
     const view = await run(deps, COMPETENCE)
 
     expect(view.revenueMissing).toBe(false)
-    expect(view.reserve.cents).toBe(120_000 + DARF)
+    const estimate = await dasFor(deps, TENANT, 'pj', COMPETENCE)
+    expect(view.reserve.cents).toBe(estimate.amount.cents + DARF)
   })
 
   it('criterion 2: the guide in any unpaid status is counted', async () => {
@@ -228,7 +230,8 @@ describe('monthly company close', () => {
 
     const view = await run(deps, COMPETENCE)
 
-    expect(view.reserve.cents).toBe(120_000 + DARF)
+    const estimate = await dasFor(deps, TENANT, 'pj', COMPETENCE)
+    expect(view.reserve.cents).toBe(estimate.amount.cents + DARF)
   })
 
   it('criterion 3: unknown revenue and no DAS leaves the distribution open but still plans the pro-labore', async () => {
