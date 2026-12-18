@@ -33,6 +33,10 @@ final class _Flaky implements TransfersRepository {
 
   @override
   Future<Result<LocalFile>> document(String id) => _inner.document(id);
+
+  @override
+  Future<Result<TransferDetail>> record(NewTransfer transfer) =>
+      _inner.record(transfer);
 }
 
 void main() {
