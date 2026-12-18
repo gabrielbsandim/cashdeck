@@ -10,6 +10,7 @@ import 'package:dio/dio.dart';
 const Map<String, TransferKind> _kinds = {
   'PROFIT_DISTRIBUTION': TransferKind.profitDistribution,
   'PRO_LABORE': TransferKind.proLabore,
+  'CAPITAL_CONTRIBUTION': TransferKind.capitalContribution,
 };
 
 TransferParty _party(JsonMap json) => TransferParty(

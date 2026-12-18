@@ -738,6 +738,15 @@
       }
     }
   },
+  "transferCapitalContribution": "Aporte de capital",
+  "transferContributionSubtitle": "PF → PJ · {date} · neutro nas duas",
+  "@transferContributionSubtitle": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "moreSectionPayments": "Pagamentos",
   "moreSectionConnections": "Conexões",
   "moreSectionCompany": "Empresa",

@@ -2,6 +2,7 @@ import {
   type Budget,
   type Category,
   type CategoryRule,
+  type EntityKind,
   type PixContact,
   type LocalDate,
   type Money,
@@ -123,8 +124,20 @@ export interface RecurrenceRepository {
   save(recurrence: Recurrence): Promise<Recurrence>
 }
 
-export const TRANSFER_KINDS = ['PROFIT_DISTRIBUTION', 'PRO_LABORE'] as const
+export const TRANSFER_KINDS = [
+  'PROFIT_DISTRIBUTION',
+  'PRO_LABORE',
+  'CAPITAL_CONTRIBUTION',
+] as const
 export type TransferKind = (typeof TRANSFER_KINDS)[number]
+
+export const TRANSFER_DIRECTIONS: Readonly<
+  Record<TransferKind, { from: EntityKind; to: EntityKind }>
+> = {
+  PROFIT_DISTRIBUTION: { from: 'PJ', to: 'PF' },
+  PRO_LABORE: { from: 'PJ', to: 'PF' },
+  CAPITAL_CONTRIBUTION: { from: 'PF', to: 'PJ' },
+}
 
 export type InternalTransfer = {
   id: string

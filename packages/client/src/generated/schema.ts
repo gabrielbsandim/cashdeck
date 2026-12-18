@@ -4914,7 +4914,7 @@ export interface operations {
                             transfers: {
                                 id: string;
                                 /** @enum {string} */
-                                kind: "PROFIT_DISTRIBUTION" | "PRO_LABORE";
+                                kind: "PROFIT_DISTRIBUTION" | "PRO_LABORE" | "CAPITAL_CONTRIBUTION";
                                 amount: {
                                     cents: number;
                                     currency: string;
@@ -6883,7 +6883,7 @@ export interface operations {
                         data: {
                             id: string;
                             /** @enum {string} */
-                            kind: "PROFIT_DISTRIBUTION" | "PRO_LABORE";
+                            kind: "PROFIT_DISTRIBUTION" | "PRO_LABORE" | "CAPITAL_CONTRIBUTION";
                             amount: {
                                 cents: number;
                                 currency: string;
@@ -6932,7 +6932,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    kind: "PROFIT_DISTRIBUTION" | "PRO_LABORE";
+                    kind: "PROFIT_DISTRIBUTION" | "PRO_LABORE" | "CAPITAL_CONTRIBUTION";
                     amountCents: number;
                     fromAccountId: string;
                     toAccountId: string;
@@ -6955,7 +6955,7 @@ export interface operations {
                         data: {
                             id: string;
                             /** @enum {string} */
-                            kind: "PROFIT_DISTRIBUTION" | "PRO_LABORE";
+                            kind: "PROFIT_DISTRIBUTION" | "PRO_LABORE" | "CAPITAL_CONTRIBUTION";
                             amount: {
                                 cents: number;
                                 currency: string;
@@ -7014,7 +7014,7 @@ export interface operations {
                         data: {
                             id: string;
                             /** @enum {string} */
-                            kind: "PROFIT_DISTRIBUTION" | "PRO_LABORE";
+                            kind: "PROFIT_DISTRIBUTION" | "PRO_LABORE" | "CAPITAL_CONTRIBUTION";
                             amount: {
                                 cents: number;
                                 currency: string;

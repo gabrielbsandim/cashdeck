@@ -42,6 +42,7 @@ export const ptBR = {
     transferKind: {
       PROFIT_DISTRIBUTION: 'Distribuição de lucros',
       PRO_LABORE: 'Pró-labore',
+      CAPITAL_CONTRIBUTION: 'Aporte de capital',
     },
   },
   errors: {

@@ -13,6 +13,7 @@ const Map<String, BudgetCategory> _categories = {
 const Map<String, InternalTransferKind> _transferKinds = {
   'PROFIT_DISTRIBUTION': InternalTransferKind.profitDistribution,
   'PRO_LABORE': InternalTransferKind.proLabore,
+  'CAPITAL_CONTRIBUTION': InternalTransferKind.capitalContribution,
 };
 
 const Map<String, FundingLineKind> _fundingLineKinds = {

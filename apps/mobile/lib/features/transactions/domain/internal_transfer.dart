@@ -4,7 +4,7 @@ import 'package:cashdeck/core/result/result.dart';
 import 'package:cashdeck/features/entities/domain/entity_scope.dart';
 import 'package:equatable/equatable.dart';
 
-enum TransferKind { profitDistribution, proLabore }
+enum TransferKind { profitDistribution, proLabore, capitalContribution }
 
 final class TransferParty extends Equatable {
   const new({required this.owner, required this.holder, required this.account});
@@ -17,9 +17,9 @@ final class TransferParty extends Equatable {
   List<Object?> get props => [owner, holder, account];
 }
 
-/// Money between the company and the person. A profit distribution is
-/// neutral on both sides; a pro-labore is the company's expense and the
-/// person's income.
+/// Money between the company and the person. A profit distribution and a
+/// capital contribution are neutral on both sides; a pro-labore is the
+/// company's expense and the person's income.
 final class TransferDetail extends Equatable {
   const new({
     required this.id,
@@ -43,7 +43,7 @@ final class TransferDetail extends Equatable {
   /// The file that backs it, such as the distribution minutes.
   final String? document;
 
-  bool get neutral => kind == TransferKind.profitDistribution;
+  bool get neutral => kind != TransferKind.proLabore;
 
   @override
   List<Object?> get props => [id, kind, amount, at, rail, from, to, document];

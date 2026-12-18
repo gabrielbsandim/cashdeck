@@ -8322,7 +8322,8 @@
                                 "type": "string",
                                 "enum": [
                                   "PROFIT_DISTRIBUTION",
-                                  "PRO_LABORE"
+                                  "PRO_LABORE",
+                                  "CAPITAL_CONTRIBUTION"
                                 ]
                               },
                               "amount": {
@@ -15527,7 +15528,8 @@
                             "type": "string",
                             "enum": [
                               "PROFIT_DISTRIBUTION",
-                              "PRO_LABORE"
+                              "PRO_LABORE",
+                              "CAPITAL_CONTRIBUTION"
                             ]
                           },
                           "amount": {
@@ -15687,7 +15689,8 @@
                     "type": "string",
                     "enum": [
                       "PROFIT_DISTRIBUTION",
-                      "PRO_LABORE"
+                      "PRO_LABORE",
+                      "CAPITAL_CONTRIBUTION"
                     ]
                   },
                   "amountCents": {
@@ -15749,7 +15752,8 @@
                           "type": "string",
                           "enum": [
                             "PROFIT_DISTRIBUTION",
-                            "PRO_LABORE"
+                            "PRO_LABORE",
+                            "CAPITAL_CONTRIBUTION"
                           ]
                         },
                         "amount": {
@@ -15926,7 +15930,8 @@
                           "type": "string",
                           "enum": [
                             "PROFIT_DISTRIBUTION",
-                            "PRO_LABORE"
+                            "PRO_LABORE",
+                            "CAPITAL_CONTRIBUTION"
                           ]
                         },
                         "amount": {

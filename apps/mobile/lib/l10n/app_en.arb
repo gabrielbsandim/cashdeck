@@ -257,6 +257,8 @@
   "transferProLabore": "Pro-labore",
   "transferProfitSubtitle": "PJ → PF · {date} · neutral on both",
   "transferProLaboreSubtitle": "PJ → PF · {date} · PF income, PJ expense",
+  "transferCapitalContribution": "Capital contribution",
+  "transferContributionSubtitle": "PF → PJ · {date} · neutral on both",
   "moreSectionPayments": "Payments",
   "moreSectionConnections": "Connections",
   "moreSectionCompany": "Company",

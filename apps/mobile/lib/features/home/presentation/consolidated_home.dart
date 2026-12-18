@@ -91,12 +91,16 @@ class ConsolidatedHome extends ConsumerWidget {
                     InternalTransferKind.profitDistribution =>
                       l10n.transferProfitDistribution,
                     InternalTransferKind.proLabore => l10n.transferProLabore,
+                    InternalTransferKind.capitalContribution =>
+                      l10n.transferCapitalContribution,
                   },
                   subtitle: switch (transfer.kind) {
                     InternalTransferKind.profitDistribution =>
                       l10n.transferProfitSubtitle(transfer.on.dayMonth),
                     InternalTransferKind.proLabore =>
                       l10n.transferProLaboreSubtitle(transfer.on.dayMonth),
+                    InternalTransferKind.capitalContribution =>
+                      l10n.transferContributionSubtitle(transfer.on.dayMonth),
                   },
                   amount: transfer.amount,
                   kind: CdAmountKind.transfer,

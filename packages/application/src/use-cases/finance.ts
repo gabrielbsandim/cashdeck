@@ -25,7 +25,12 @@ import {
   type updateAccountSchema,
   type updateEntitySchema,
 } from '@/dtos/finance'
-import { type Institution, type InternalTransfer } from '@/ports/records'
+import {
+  type Institution,
+  type InternalTransfer,
+  type TransferKind,
+  TRANSFER_DIRECTIONS,
+} from '@/ports/records'
 import { type Page } from '@/ports/repositories'
 import { type Deps } from '@/use-cases/deps'
 import {
@@ -366,6 +371,12 @@ export function makeListTransactions(
   }
 }
 
+// Pro-labore is income the person declares; the other kinds move owned money.
+const NEUTRAL_KINDS: ReadonlySet<TransferKind> = new Set([
+  'PROFIT_DISTRIBUTION',
+  'CAPITAL_CONTRIBUTION',
+])
+
 export function makeTransferViews(deps: Pick<Deps, 'entities' | 'accounts'>) {
   return async function transferView(
     tenantId: string,
@@ -394,7 +405,7 @@ export function makeTransferViews(deps: Pick<Deps, 'entities' | 'accounts'>) {
       from: await party(transfer.fromAccountId),
       to: await party(transfer.toAccountId),
       document: transfer.document,
-      neutral: transfer.kind === 'PROFIT_DISTRIBUTION',
+      neutral: NEUTRAL_KINDS.has(transfer.kind),
     }
   }
 }
@@ -477,6 +488,17 @@ export function makeRecordTransfer(
     const target = required(to, 'Account')
     if (source.entityId === target.entityId) {
       throw new ValidationError('A transfer moves money between entities.')
+    }
+    const index = await entityIndex(deps, tenantId)
+    const direction = TRANSFER_DIRECTIONS[input.kind]
+    const owners = {
+      from: kindOf(index, source.entityId),
+      to: kindOf(index, target.entityId),
+    }
+    if (owners.from !== direction.from || owners.to !== direction.to) {
+      throw new ValidationError(
+        `A ${input.kind} transfer goes from ${direction.from} to ${direction.to}.`,
+      )
     }
     const transfer: InternalTransfer = {
       id: deps.ids.next(),
