@@ -4602,14 +4602,21 @@
       }
     }
   },
-  "closeProfitUnknown": "Faltam as notas do mês para calcular o lucro.",
+  "closeProfitUnknown": "Faltam as notas de {month} para calcular o lucro.",
+  "@closeProfitUnknown": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
   "closeProfitAfter": "Envie depois do pró-labore.",
   "closeRecord": "Registrar envio",
   "closeRecordHint": "Faça o Pix no banco e registre aqui, para o extrato casar com o envio.",
   "closeAmount": "Valor",
   "closeFrom": "De",
   "closeTo": "Para",
-  "closeNoAccounts": "Para registrar, é preciso uma conta corrente da empresa e uma pessoal.",
+  "closeNoAccounts": "Para registrar, é preciso uma conta da empresa e uma pessoal (corrente, poupança ou carteira) em reais.",
   "closeAccountsFailed": "Não deu para carregar as contas.",
   "closeSubmit": "Registrar",
   "closeRecorded": "Envio registrado"
