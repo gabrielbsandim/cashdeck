@@ -9,7 +9,8 @@ import 'package:cashdeck/core/time/clock.dart';
 import 'package:cashdeck/features/entities/domain/entity_scope.dart';
 import 'package:cashdeck/features/transactions/domain/internal_transfer.dart';
 
-/// The two transfers Início Consolidado lists, ids shared with its fake.
+/// The two transfers Início Consolidado lists, ids shared with its fake, plus a
+/// capital contribution only the detail screen opens.
 final class FakeTransfersRepository implements TransfersRepository {
   new(this._clock, {this.latency = const Duration(milliseconds: 250)});
 
