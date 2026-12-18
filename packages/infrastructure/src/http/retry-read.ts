@@ -2,7 +2,8 @@ import { ProviderHttpError } from '@/http/transport'
 
 export type Sleep = (ms: number) => Promise<void>
 
-const DELAYS_MS = [2_000, 8_000, 20_000]
+// Short enough for a sync the user waits on: the app gives up after 30 s.
+const DELAYS_MS = [1_000, 4_000]
 const TRANSIENT_STATUS = new Set([429, 502, 503, 504])
 const DROPPED = new Set([
   'ECONNRESET',
@@ -31,15 +32,16 @@ export async function retryRead<T>(
   options: {
     isTransient?: (error: unknown) => boolean
     sleep?: Sleep
+    delaysMs?: readonly number[]
   } = {},
-  [delay, ...later]: readonly number[] = DELAYS_MS,
 ): Promise<T> {
   const { isTransient = isTransientFailure, sleep = realSleep } = options
+  const [delay, ...later] = options.delaysMs ?? DELAYS_MS
   try {
     return await read()
   } catch (error) {
     if (delay === undefined || !isTransient(error)) throw error
     await sleep(delay)
   }
-  return retryRead(read, options, later)
+  return retryRead(read, { ...options, delaysMs: later })
 }
