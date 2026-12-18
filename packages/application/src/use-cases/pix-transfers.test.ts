@@ -103,6 +103,31 @@ describe('pix transfers', () => {
     expect((await deps.pixContacts.list(TENANT))[0]?.timesPaid).toBe(2)
   })
 
+  it('gives the bill the id it is handed, and a generated one otherwise', async () => {
+    const { deps, transfers } = setup()
+    const input = sendPixSchema.parse({
+      name: 'Ana',
+      pixKey: 'ana@example.com',
+      amountCents: 2050,
+      entity: 'PF',
+    })
+    const reserved = await transfers.send(
+      TENANT,
+      input,
+      USER,
+      'CHAT',
+      undefined,
+      'reserved-bill',
+    )
+    expect(reserved.run.bill.id).toBe('reserved-bill')
+    expect((await deps.bills.findById(TENANT, 'reserved-bill'))?.status).toBe(
+      'PAID',
+    )
+    const generated = await transfers.send(TENANT, input, USER, 'CHAT')
+    expect(generated.run.bill.id).not.toBe('reserved-bill')
+    expect(generated.run.bill.id).toEqual(expect.any(String))
+  })
+
   it('needs a contact or a name and a key', () => {
     expect(() =>
       sendPixSchema.parse({ name: 'Ana', amountCents: 1, entity: 'PF' }),

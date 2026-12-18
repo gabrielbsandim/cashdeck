@@ -481,6 +481,54 @@ describe('invoices', () => {
     ).toBeNull()
   })
 
+  it('criterion 15: claims a line with one updateMany guarded by the null link', async () => {
+    const { db, repos } = mockClient()
+    db.transaction.updateMany.mockResolvedValue({ count: 1 })
+    expect(
+      await repos.transactions.claimForTransfer(TENANT, 'tx1', 'pix:b1'),
+    ).toBe(true)
+    expect(db.transaction.updateMany).toHaveBeenCalledTimes(1)
+    expect(db.transaction.updateMany.mock.calls[0]?.[0]).toEqual({
+      where: { tenantId: TENANT, id: 'tx1', transferGroupId: null },
+      data: { transferGroupId: 'pix:b1' },
+    })
+  })
+
+  it('criterion 15: a line another transfer holds is not claimed', async () => {
+    const { db, repos } = mockClient()
+    const other = { id: 'tx1', tenantId: TENANT, transferGroupId: 'pix:b2' }
+    db.transaction.updateMany.mockResolvedValue({ count: 0 })
+    db.transaction.findFirst.mockResolvedValue(other)
+    db.transaction.findUnique.mockResolvedValue(other)
+    db.transaction.findMany.mockResolvedValue([other])
+    expect(
+      await repos.transactions.claimForTransfer(TENANT, 'tx1', 'pix:b1'),
+    ).toBe(false)
+  })
+
+  it('criterion 15: a line that already holds the same transfer is claimed again', async () => {
+    const { db, repos } = mockClient()
+    const same = { id: 'tx1', tenantId: TENANT, transferGroupId: 'pix:b1' }
+    db.transaction.updateMany.mockResolvedValue({ count: 0 })
+    db.transaction.findFirst.mockResolvedValue(same)
+    db.transaction.findUnique.mockResolvedValue(same)
+    db.transaction.findMany.mockResolvedValue([same])
+    expect(
+      await repos.transactions.claimForTransfer(TENANT, 'tx1', 'pix:b1'),
+    ).toBe(true)
+  })
+
+  it('criterion 15: a line that does not exist is not claimed', async () => {
+    const { db, repos } = mockClient()
+    db.transaction.updateMany.mockResolvedValue({ count: 0 })
+    db.transaction.findFirst.mockResolvedValue(null)
+    db.transaction.findUnique.mockResolvedValue(null)
+    db.transaction.findMany.mockResolvedValue([])
+    expect(
+      await repos.transactions.claimForTransfer(TENANT, 'nope', 'pix:b1'),
+    ).toBe(false)
+  })
+
   it('saves a draft only where it is still an unreserved draft', async () => {
     const { db, repos } = mockClient()
     db.invoice.updateMany

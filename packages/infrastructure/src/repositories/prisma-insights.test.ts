@@ -279,6 +279,43 @@ describe('PrismaChatRepository', () => {
   })
 })
 
+describe('PrismaChatRepository.listActionsByTool', () => {
+  it('criterion 15: filters by tenant, tool and creation date, oldest first', async () => {
+    const { db, chat } = mockClient()
+    const row = {
+      id: 'a1',
+      tenantId: TENANT,
+      threadId: 'th1',
+      messageId: 'm1',
+      tool: 'SEND_PIX',
+      status: 'CONFIRMED',
+      entity: 'PJ',
+      needsEntity: false,
+      target: { billId: 'b1' },
+      details: {},
+      result: null,
+      error: null,
+      createdAt: NOW,
+      resolvedAt: null,
+    }
+    db.chatAction.findMany.mockResolvedValueOnce([row])
+    const since = new Date('2026-08-09T12:00:00.000Z')
+    const found = await chat.listActionsByTool(TENANT, 'SEND_PIX', since)
+    expect(found.map(action => action.id)).toEqual(['a1'])
+    expect(found[0]?.target).toEqual({ billId: 'b1' })
+    expect(db.chatAction.findMany.mock.calls[0]?.[0]).toEqual({
+      where: { tenantId: TENANT, tool: 'SEND_PIX', createdAt: { gte: since } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    })
+  })
+
+  it('criterion 15: answers an empty list when nothing matches', async () => {
+    const { db, chat } = mockClient()
+    db.chatAction.findMany.mockResolvedValueOnce([])
+    expect(await chat.listActionsByTool(TENANT, 'SEND_PIX', NOW)).toEqual([])
+  })
+})
+
 describe('PrismaChatRepository edits', () => {
   it('finds one message and deletes messages with their files', async () => {
     const { db, chat } = mockClient()

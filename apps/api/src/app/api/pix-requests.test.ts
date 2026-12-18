@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createAccount, Money } from '@cashdeck/domain'
 import { signInTestDevice, STATIC_TOKEN } from '@/app/api/sign-in.test-helpers'
 import { buildOpenApiDocument } from '@/server/api/openapi'
 import { getContainer, resetContainer } from '@/server/container'
@@ -99,6 +100,34 @@ async function saveContact() {
   return getContainer().pixContacts.create(tenant(), {
     name: 'Ana Souza',
     pixKey: 'ana@example.com',
+  })
+}
+
+// Personal CPF 52998224725 shows as ***.982.247-** in the directory.
+async function savePersonalAccountAndOwner(taxId = '***.982.247-**') {
+  const { deps } = getContainer()
+  const bank = await deps.institutions.ensure({
+    id: 'inst-ex',
+    tenantId: tenant(),
+    name: 'Banco Exemplo',
+    manual: false,
+  })
+  await deps.accounts.save(
+    createAccount({
+      id: 'pf-ex',
+      tenantId: tenant(),
+      entityId: 'personal',
+      institutionId: bank.id,
+      name: 'Checking',
+      type: 'CHECKING',
+      origin: 'MANUAL',
+      balance: Money.of(0),
+    }),
+  )
+  vi.spyOn(deps.recipientDirectory, 'ownerOfKey').mockResolvedValue({
+    name: 'Personal Holder',
+    taxId,
+    bank: 'Banco Exemplo',
   })
 }
 
@@ -317,6 +346,94 @@ describe('pix request routes', () => {
       }),
     )
     expect(response.status).toBe(401)
+  })
+})
+
+describe('pix request routes with a purpose', () => {
+  it('accepts a purpose from the company and shows it on the create and the read', async () => {
+    await saveContact()
+    await savePersonalAccountAndOwner()
+    const created = await post(requestToken, ask({ purpose: 'PRO_LABORE' }))
+    expect(created.status).toBe(201)
+    expect(created.body.data.purpose).toBe('PRO_LABORE')
+    const got = await read(requestToken, created.body.data.id)
+    expect(got.body.data.purpose).toBe('PRO_LABORE')
+  })
+
+  it('answers 422 for a purpose with the personal entity, while the company is accepted', async () => {
+    await saveContact()
+    await savePersonalAccountAndOwner()
+    const company = await post(
+      requestToken,
+      ask({ clientId: 'req-company01', purpose: 'PROFIT_DISTRIBUTION' }),
+    )
+    expect(company.status).toBe(201)
+    const personal = await post(
+      requestToken,
+      ask({
+        clientId: 'req-personal1',
+        entity: 'PF',
+        purpose: 'PROFIT_DISTRIBUTION',
+      }),
+    )
+    expect([personal.status, personal.body.error.code]).toEqual([
+      422,
+      'VALIDATION_ERROR',
+    ])
+  })
+
+  it('answers 422 when the receiver is not the personal entity, and stores no card', async () => {
+    await saveContact()
+    await savePersonalAccountAndOwner()
+    const first = await post(
+      requestToken,
+      ask({ clientId: 'req-right0001', purpose: 'PRO_LABORE' }),
+    )
+    expect(first.status).toBe(201)
+    vi.mocked(
+      getContainer().deps.recipientDirectory.ownerOfKey,
+    ).mockResolvedValue({
+      name: 'Somebody Else',
+      taxId: '***.456.789-**',
+      bank: 'Banco Exemplo',
+    })
+    const wrong = await post(
+      requestToken,
+      ask({ clientId: 'req-wrong0001', purpose: 'PRO_LABORE' }),
+    )
+    expect([wrong.status, wrong.body.error.code]).toEqual([
+      422,
+      'VALIDATION_ERROR',
+    ])
+    expect(wrong.body.error.message).toMatch(/without a purpose/i)
+    const alerts = (
+      await getContainer().deps.alertStore.list(tenant(), {}, { limit: 20 })
+    ).items.filter(alert => alert.type === 'PIX_REQUESTED')
+    expect(alerts).toHaveLength(1)
+  })
+
+  it('answers 409 for the same client id with another purpose', async () => {
+    await saveContact()
+    await savePersonalAccountAndOwner()
+    const first = await post(requestToken, ask({ purpose: 'PRO_LABORE' }))
+    expect(first.status).toBe(201)
+    const other = await post(
+      requestToken,
+      ask({ purpose: 'PROFIT_DISTRIBUTION' }),
+    )
+    expect([other.status, other.body.error.code]).toEqual([409, 'CONFLICT'])
+    const without = await post(requestToken, ask())
+    expect([without.status, without.body.error.code]).toEqual([409, 'CONFLICT'])
+  })
+
+  it('shows a null purpose on a request without one', async () => {
+    await saveContact()
+    const created = await post(requestToken, ask())
+    expect(created.status).toBe(201)
+    expect(created.body.data.purpose).toBeNull()
+    expect(
+      (await read(requestToken, created.body.data.id)).body.data.purpose,
+    ).toBeNull()
   })
 })
 

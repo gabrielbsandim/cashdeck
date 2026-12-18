@@ -176,6 +176,62 @@ describe('record fakes', () => {
   })
 })
 
+describe('InMemoryTransactionRepository.claimForTransfer', () => {
+  const seeded = async () => {
+    const repo = new InMemoryTransactionRepository()
+    await repo.save(transaction({ id: 'a', accountId: 'x' }))
+    return repo
+  }
+
+  it('links a line that has no transfer yet and says so', async () => {
+    const repo = await seeded()
+    expect(await repo.claimForTransfer(TENANT, 'a', 'pix:b1')).toBe(true)
+    expect((await repo.findById(TENANT, 'a'))?.transferGroupId).toBe('pix:b1')
+  })
+
+  it('refuses a line that belongs to another transfer and leaves it alone', async () => {
+    const repo = await seeded()
+    await repo.claimForTransfer(TENANT, 'a', 'pix:b1')
+    expect(await repo.claimForTransfer(TENANT, 'a', 'pix:b2')).toBe(false)
+    expect((await repo.findById(TENANT, 'a'))?.transferGroupId).toBe('pix:b1')
+  })
+
+  it('answers true again for the transfer that already holds the line', async () => {
+    const repo = await seeded()
+    await repo.claimForTransfer(TENANT, 'a', 'pix:b1')
+    expect(await repo.claimForTransfer(TENANT, 'a', 'pix:b1')).toBe(true)
+    expect((await repo.findById(TENANT, 'a'))?.transferGroupId).toBe('pix:b1')
+  })
+
+  it('lets one of two concurrent claims win', async () => {
+    const repo = await seeded()
+    const answers = await Promise.all([
+      repo.claimForTransfer(TENANT, 'a', 'pix:b1'),
+      repo.claimForTransfer(TENANT, 'a', 'pix:b2'),
+    ])
+    expect(answers.filter(Boolean)).toHaveLength(1)
+  })
+
+  it('finds no line of another tenant or with another id', async () => {
+    const repo = await seeded()
+    expect(await repo.claimForTransfer('other-tenant', 'a', 'pix:b1')).toBe(
+      false,
+    )
+    expect(await repo.claimForTransfer(TENANT, 'missing', 'pix:b1')).toBe(false)
+    expect((await repo.findById(TENANT, 'a'))?.transferGroupId).toBeNull()
+  })
+
+  it('changes nothing else on the line', async () => {
+    const repo = await seeded()
+    const before = await repo.findById(TENANT, 'a')
+    await repo.claimForTransfer(TENANT, 'a', 'pix:b1')
+    expect(await repo.findById(TENANT, 'a')).toEqual({
+      ...before,
+      transferGroupId: 'pix:b1',
+    })
+  })
+})
+
 describe('InMemoryInvoiceRepository.findClientByTaxId', () => {
   const TAX_ID = '11444777000161'
   const client = (id: string, overrides: Partial<InvoiceClient> = {}) => ({
