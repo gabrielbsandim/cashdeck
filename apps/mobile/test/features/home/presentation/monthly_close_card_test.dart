@@ -10,6 +10,7 @@ import 'package:cashdeck/core/time/year_month.dart';
 import 'package:cashdeck/features/entities/domain/entity_scope.dart';
 import 'package:cashdeck/features/home/data/fake_home_repository.dart';
 import 'package:cashdeck/features/home/home_providers.dart';
+import 'package:cashdeck/features/home/presentation/home_screen.dart';
 import 'package:cashdeck/features/home/presentation/monthly_close_card.dart';
 import 'package:cashdeck/features/transactions/domain/internal_transfer.dart';
 import 'package:cashdeck/features/transactions/domain/transaction.dart';
@@ -32,21 +33,27 @@ TransactionAccount _account(
   EntityKind owner,
   AccountType type, {
   bool reserve = false,
+  String? name,
+  String currency = 'BRL',
 }) => TransactionAccount(
   id: id,
-  name: id,
+  name: name ?? id,
   owner: owner,
   institution: 'Banco Exemplo',
   type: type,
   isReserve: reserve,
+  balance: Money(0, currency: currency),
 );
 
+// The reserve sorts first by name, so only the reserves-last rule puts
+// pj-checking ahead of it.
 final List<TransactionAccount> _accounts = [
   _account(
     'pj-reserve',
     EntityKind.company,
     AccountType.savings,
     reserve: true,
+    name: 'a-reserve',
   ),
   _account('pj-card', EntityKind.company, AccountType.creditCard),
   _account('pj-checking', EntityKind.company, AccountType.checking),
@@ -215,6 +222,10 @@ void main() {
     );
     await h.pump();
 
+    expect(
+      _inCard(find.textContaining(l10n.closeProfitUnknown('setembro'))),
+      findsOneWidget,
+    );
     expect(_distributionAction, findsNothing);
     expect(_proLaboreAction, findsNothing);
     expect(_money(const Money(0)), findsNothing);
@@ -471,10 +482,137 @@ void main() {
 
     await tester.tap(_proLaboreAction, warnIfMissed: false);
     await settle(tester);
+    expect(find.text(l10n.closeNoAccounts), findsOneWidget);
     await h.submit();
 
     verifyNever(() => h.transfers.record(any()));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a non-BRL PJ account is never the default source', (
+    tester,
+  ) async {
+    final h = _Harness(tester);
+    when(h.home.monthlyClose).thenAnswer((_) async => Ok(testClose()));
+    when(() => h.transfers.record(any())).thenAnswer(
+      (invocation) async =>
+          Ok(_detail(invocation.positionalArguments.single as NewTransfer)),
+    );
+    await h.pump(
+      accounts: [
+        _account(
+          'pj-usd',
+          EntityKind.company,
+          AccountType.checking,
+          name: 'a-usd',
+          currency: 'USD',
+        ),
+        _account('pj-checking', EntityKind.company, AccountType.checking),
+        _account('pf-checking', EntityKind.personal, AccountType.checking),
+      ],
+    );
+    await h.open(TransferKind.proLabore);
+
+    await h.submit();
+
+    expect(h.sent.fromAccountId, 'pj-checking');
+  });
+
+  testWidgets('with only non-BRL PJ cash the sheet is blocked', (tester) async {
+    final h = _Harness(tester);
+    when(h.home.monthlyClose).thenAnswer((_) async => Ok(testClose()));
+    when(() => h.transfers.record(any())).thenAnswer(
+      (invocation) async =>
+          Ok(_detail(invocation.positionalArguments.single as NewTransfer)),
+    );
+    await h.pump(
+      accounts: [
+        _account(
+          'pj-usd',
+          EntityKind.company,
+          AccountType.checking,
+          currency: 'USD',
+        ),
+        _account('pf-checking', EntityKind.personal, AccountType.checking),
+      ],
+    );
+
+    await h.open(TransferKind.proLabore);
+    await h.submit();
+
+    expect(find.text(l10n.closeNoAccounts), findsOneWidget);
+    verifyNever(() => h.transfers.record(any()));
+  });
+
+  testWidgets('back does not close the sheet while the request is in flight', (
+    tester,
+  ) async {
+    final h = _Harness(tester);
+    final pending = Completer<Result<TransferDetail>>();
+    when(h.home.monthlyClose).thenAnswer((_) async => Ok(testClose()));
+    when(() => h.transfers.record(any())).thenAnswer((_) => pending.future);
+    await h.pump();
+    await h.open(TransferKind.proLabore);
+
+    await tester.tap(find.byKey(MonthlyCloseCard.submitKey));
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.byKey(MonthlyCloseCard.amountKey), findsOneWidget);
+
+    pending.complete(
+      Ok(
+        _detail(
+          const NewTransfer(
+            kind: TransferKind.proLabore,
+            amount: Money(580_000),
+            fromAccountId: 'pj-checking',
+            toAccountId: 'pf-checking',
+          ),
+        ),
+      ),
+    );
+    await settle(tester);
+    expect(find.byKey(MonthlyCloseCard.amountKey), findsNothing);
+  });
+
+  testWidgets('a sheet removed mid request still reloads and says so', (
+    tester,
+  ) async {
+    final h = _Harness(tester);
+    final pending = Completer<Result<TransferDetail>>();
+    when(h.home.monthlyClose).thenAnswer((_) async => Ok(testClose()));
+    when(() => h.transfers.record(any())).thenAnswer((_) => pending.future);
+    await h.pump();
+    await h.open(TransferKind.proLabore);
+
+    await tester.tap(find.byKey(MonthlyCloseCard.submitKey));
+    await tester.pump();
+    Navigator.of(tester.element(find.byKey(MonthlyCloseCard.amountKey))).pop();
+    await settle(tester);
+    expect(find.byKey(MonthlyCloseCard.amountKey), findsNothing);
+
+    pending.complete(
+      Ok(
+        _detail(
+          const NewTransfer(
+            kind: TransferKind.proLabore,
+            amount: Money(580_000),
+            fromAccountId: 'pj-checking',
+            toAccountId: 'pf-checking',
+          ),
+        ),
+      ),
+    );
+    await settle(tester);
+
+    verify(h.home.monthlyClose).called(2);
+    expect(find.text(l10n.closeRecorded), findsOneWidget);
+  });
+
+  test('the home refresh list includes the monthly close', () {
+    expect(HomeScreen.refreshed, contains(monthlyCloseProvider));
   });
 
   testWidgets('with no PF cash account the action does not crash or record', (
@@ -495,6 +633,7 @@ void main() {
 
     await tester.tap(_proLaboreAction, warnIfMissed: false);
     await settle(tester);
+    expect(find.text(l10n.closeNoAccounts), findsOneWidget);
     await h.submit();
 
     verifyNever(() => h.transfers.record(any()));
