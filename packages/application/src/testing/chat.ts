@@ -1,6 +1,7 @@
 import { type EntityKind } from '@cashdeck/domain'
 import {
   type ChatAction,
+  type ChatActionTool,
   type ChatAttachment,
   type ChatAttachmentMeta,
   type ChatMessage,
@@ -82,6 +83,21 @@ export class InMemoryChatRepository implements ChatRepository {
   private messagesOf(tenantId: string, threadId: string): ChatMessage[] {
     return [...this.messages.values()]
       .filter(row => row.tenantId === tenantId && row.threadId === threadId)
+      .sort(byCreation)
+  }
+
+  async listActionsByTool(
+    tenantId: string,
+    tool: ChatActionTool,
+    since: Date,
+  ): Promise<ChatAction[]> {
+    return [...this.actions.values()]
+      .filter(
+        row =>
+          row.tenantId === tenantId &&
+          row.tool === tool &&
+          row.createdAt >= since,
+      )
       .sort(byCreation)
   }
 

@@ -689,7 +689,7 @@ export function makeChat(deps: Deps, config: ChatConfig = DEFAULT_CHAT_CONFIG) {
     entity: EntityKind | null,
     actor: Actor,
   ): Promise<ChatActionResult> {
-    const { amountCents, ...recipient } = action.target
+    const { amountCents, billId, ...recipient } = action.target
     const input = sendPixSchema.parse({
       ...recipient,
       amountCents: Number(amountCents),
@@ -701,6 +701,7 @@ export function makeChat(deps: Deps, config: ChatConfig = DEFAULT_CHAT_CONFIG) {
       actor,
       'CHAT',
       recipient.contactId ? action.details.pixKey : undefined,
+      billId,
     )
     return { ...EMPTY_RESULT, billId: run.bill.id, contactId }
   }

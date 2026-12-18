@@ -230,6 +230,22 @@ export class InMemoryTransactionRepository
       )
   }
 
+  async claimForTransfer(
+    tenantId: string,
+    id: string,
+    transferId: string,
+  ): Promise<boolean> {
+    const row = this.rows.get(key(tenantId, id))
+    if (!row) {
+      return false
+    }
+    if (row.transferGroupId === null) {
+      this.rows.set(key(tenantId, id), { ...row, transferGroupId: transferId })
+      return true
+    }
+    return row.transferGroupId === transferId
+  }
+
   async delete(tenantId: string, id: string): Promise<void> {
     this.rows.delete(key(tenantId, id))
   }

@@ -320,6 +320,25 @@ export class PrismaTransactionRepository implements TransactionRepository {
     return rows.map(transactionFromRow)
   }
 
+  async claimForTransfer(
+    tenantId: string,
+    id: string,
+    transferId: string,
+  ): Promise<boolean> {
+    const { count } = await this.db.transaction.updateMany({
+      where: { tenantId, id, transferGroupId: null },
+      data: { transferGroupId: transferId },
+    })
+    if (count === 1) {
+      return true
+    }
+    const row = await this.db.transaction.findFirst({
+      where: { tenantId, id },
+      select: { transferGroupId: true },
+    })
+    return row?.transferGroupId === transferId
+  }
+
   async delete(tenantId: string, id: string): Promise<void> {
     await this.db.transaction.deleteMany({ where: { tenantId, id } })
   }

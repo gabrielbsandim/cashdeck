@@ -33617,6 +33617,13 @@
                       "PJ"
                     ]
                   },
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "PRO_LABORE",
+                      "PROFIT_DISTRIBUTION"
+                    ]
+                  },
                   "note": {
                     "type": "string",
                     "minLength": 1,
@@ -33681,6 +33688,14 @@
                         "contact": {
                           "type": "string"
                         },
+                        "purpose": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "PRO_LABORE",
+                            "PROFIT_DISTRIBUTION"
+                          ]
+                        },
                         "recipient": {
                           "nullable": true,
                           "type": "object",
@@ -33723,6 +33738,7 @@
                         "billStatus",
                         "amountCents",
                         "contact",
+                        "purpose",
                         "recipient",
                         "error",
                         "expiresAt"
@@ -33833,6 +33849,14 @@
                         "contact": {
                           "type": "string"
                         },
+                        "purpose": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "PRO_LABORE",
+                            "PROFIT_DISTRIBUTION"
+                          ]
+                        },
                         "recipient": {
                           "nullable": true,
                           "type": "object",
@@ -33875,6 +33899,7 @@
                         "billStatus",
                         "amountCents",
                         "contact",
+                        "purpose",
                         "recipient",
                         "error",
                         "expiresAt"

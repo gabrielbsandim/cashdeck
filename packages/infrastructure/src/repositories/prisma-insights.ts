@@ -329,6 +329,18 @@ export class PrismaChatRepository implements ChatRepository {
     })
     return rows.map(actionFromRow)
   }
+
+  async listActionsByTool(
+    tenantId: string,
+    tool: ChatActionTool,
+    since: Date,
+  ): Promise<ChatAction[]> {
+    const rows = await this.db.chatAction.findMany({
+      where: { tenantId, tool, createdAt: { gte: since } },
+      orderBy: OLDEST_FIRST,
+    })
+    return rows.map(actionFromRow)
+  }
 }
 
 type PixContactRow = Omit<PixContact, 'pixKeyType'> & { pixKeyType: string }

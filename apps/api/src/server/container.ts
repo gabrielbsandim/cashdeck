@@ -133,6 +133,7 @@ import {
   makeRetryPayment,
   makeBillRecipient,
   makeTestIssuer,
+  makeTransferSweep,
   makeUpdateAccount,
   makeHousehold,
   makeUpdateTransaction,
@@ -144,6 +145,7 @@ import {
   type WebhookProvider,
   type WebhookReader,
   withLadderAlerts,
+  warnSweep,
 } from '@cashdeck/application'
 import { createFinancialEntity, RAIL_IDS, type RailId } from '@cashdeck/domain'
 import {
@@ -368,10 +370,12 @@ export function buildContainer(
   }
   const runPaymentLadder = withLadderAlerts(makeRunPaymentLadder(deps), alerts)
   const categorizeTransactions = makeCategorizeTransactions(deps)
+  const sweepTransfers = makeTransferSweep(deps)
   const previewFeed = makePreviewFeed(deps)
   const openFinance = categorizeAfterSync(
     makeOpenFinance(deps),
     categorizeTransactions,
+    sweepTransfers,
   )
   return {
     deps,
@@ -450,6 +454,7 @@ export function buildContainer(
       // New previews get a category like any synced movement.
       async sync(tenantId: string) {
         const result = await previewFeed.sync(tenantId)
+        await sweepTransfers(tenantId).catch(warnSweep)
         if (result.previews > 0) {
           await categorizeTransactions(tenantId).catch(() => null)
         }

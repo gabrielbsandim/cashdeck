@@ -1,6 +1,7 @@
 import { Money, parseHandle, type PixContact } from '@cashdeck/domain'
 import {
   type CreatePixRequestInput,
+  type PixPurpose,
   type PixRequestView,
 } from '@/dtos/pix-requests'
 import { ConflictError, NotFoundError } from '@/errors/errors'
@@ -10,6 +11,7 @@ import { emitAlert, formatMoney } from '@/use-cases/alert-events'
 import { ACTION_TTL_MS, actionStatus } from '@/use-cases/chat/chat'
 import { sanitize } from '@/use-cases/chat/hardening'
 import { type Deps } from '@/use-cases/deps'
+import { ownReceivingAccount } from '@/use-cases/own-receiver'
 import { checkedRecipient, pixDetails } from '@/use-cases/pix-transfers'
 import { required, requireEntity, today } from '@/use-cases/shared'
 
@@ -18,9 +20,23 @@ export type Requester = { id: string; deviceName: string }
 
 const prefixOf = (sessionId: string) => `${sessionId}.`
 
-function messageText(device: string, payee: string, note?: string): string {
+const PURPOSE_NAMES: Record<PixPurpose, string> = {
+  PRO_LABORE: 'pró-labore',
+  PROFIT_DISTRIBUTION: 'distribuição de lucro',
+}
+
+const purposeOf = (action: ChatAction) =>
+  (action.target.purpose as PixPurpose | undefined) ?? null
+
+function messageText(
+  device: string,
+  action: ChatAction,
+  note?: string,
+): string {
+  const purpose = purposeOf(action)
   return [
-    `${device} pediu um Pix para ${payee}.`,
+    `${device} pediu um Pix para ${action.details.payee}.`,
+    purpose ? `Finalidade: ${PURPOSE_NAMES[purpose]}.` : '',
     note ? `Motivo: ${sanitize(note, 140)}` : '',
     'Nada foi enviado ainda. Confira e confirme no cartão.',
   ]
@@ -61,6 +77,7 @@ export function makePixRequests(deps: Deps) {
       billStatus: bill?.status ?? null,
       amountCents: Number(action.target.amountCents),
       contact: action.details.payee as string,
+      purpose: purposeOf(action),
       recipient: action.details.recipient,
       error: action.error,
       expiresAt: new Date(
@@ -81,7 +98,8 @@ export function makePixRequests(deps: Deps) {
     const same =
       sameContact &&
       stored.target.amountCents === String(input.amountCents) &&
-      stored.entity === input.entity
+      stored.entity === input.entity &&
+      purposeOf(stored) === (input.purpose ?? null)
     if (!same) {
       throw new ConflictError('This clientId already asked for another Pix.')
     }
@@ -94,15 +112,25 @@ export function makePixRequests(deps: Deps) {
     input: CreatePixRequestInput,
   ): Promise<ChatAction> {
     const contact = await contactOf(tenantId, input)
-    const owner = await requireEntity(deps.entities, tenantId, input.entity)
+    // A purpose pays the person, so their own directory access answers.
+    const asker = await requireEntity(
+      deps.entities,
+      tenantId,
+      input.purpose ? 'PF' : input.entity,
+    )
     const recipient = await checkedRecipient(
       () =>
         deps.recipientDirectory.ownerOfKey(
           { type: contact.pixKeyType, value: contact.pixKey },
-          { tenantId, entityId: owner.id },
+          { tenantId, entityId: asker.id },
         ),
       sanitize(contact.name, 80),
     )
+    const intent = input.purpose && {
+      purpose: input.purpose,
+      toAccountId: await ownReceivingAccount(deps, asker, recipient),
+      billId: deps.ids.next(),
+    }
     const now = deps.clock.now()
     const details = pixDetails({
       contact,
@@ -123,6 +151,7 @@ export function makePixRequests(deps: Deps) {
       target: {
         contactId: contact.id,
         amountCents: String(input.amountCents),
+        ...intent,
       },
       details,
       result: null,
@@ -159,7 +188,7 @@ export function makePixRequests(deps: Deps) {
       tenantId,
       threadId: id,
       role: 'assistant',
-      content: messageText(device, payee, note),
+      content: messageText(device, action, note),
       notice: null,
       tools: [],
       createdAt,

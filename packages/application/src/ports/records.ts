@@ -57,6 +57,13 @@ export interface TransactionRepository {
     page: PageRequest,
   ): Promise<Page<Transaction>>
   all(tenantId: string, filter: TransactionFilter): Promise<Transaction[]>
+  // Links a line to a transfer in one conditional write; false means another
+  // transfer already holds it.
+  claimForTransfer(
+    tenantId: string,
+    id: string,
+    transferId: string,
+  ): Promise<boolean>
   delete(tenantId: string, id: string): Promise<void>
 }
 

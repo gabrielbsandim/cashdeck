@@ -480,14 +480,21 @@ type Syncing<R, A> = {
   syncAll(tenantId: string): Promise<A>
 }
 
+export const warnSweep = (error: unknown) =>
+  console.warn(`[transfers] sweep failed: ${String(error)}`)
+
 // A failed categorization never fails the sync: the next run picks the
 // transactions up again.
 export function categorizeAfterSync<R, A, T extends Syncing<R, A>>(
   openFinance: T,
   categorizeTransactions: (tenantId: string) => Promise<CategorizeSummary>,
+  sweepTransfers: (tenantId: string) => Promise<unknown> = async () => null,
 ): T {
-  const quietly = (tenantId: string) =>
-    categorizeTransactions(tenantId).catch(() => null)
+  // The sweep links first: categorization writes whole rows it read before.
+  const quietly = async (tenantId: string) => {
+    await sweepTransfers(tenantId).catch(warnSweep)
+    await categorizeTransactions(tenantId).catch(() => null)
+  }
   return {
     ...openFinance,
     async sync(tenantId: string, connectionId: string, options?: SyncOptions) {
