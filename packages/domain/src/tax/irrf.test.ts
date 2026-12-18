@@ -31,4 +31,8 @@ describe('proLaboreIrrf', () => {
     expect(result.cents).toBe(0)
     expect(result.currency).toBe('BRL')
   })
+
+  it('reads the 22.5% bracket when the base stays under 4,664.68', () => {
+    expect(irrf(510_000, 56_100)).toBe(3_581)
+  })
 })
