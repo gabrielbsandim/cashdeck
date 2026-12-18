@@ -549,7 +549,7 @@ export function makeRecordTransfer(
       document: input.document ?? null,
     }
     const day = today(transfer.at)
-    const receiver = required(index.get(target.entityId) ?? null, 'Entity')
+    const receiver = index.get(target.entityId) as FinancialEntity
     await refuseRecorded(
       deps,
       tenantId,
