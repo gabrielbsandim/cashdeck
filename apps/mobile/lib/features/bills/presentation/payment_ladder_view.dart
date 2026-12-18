@@ -299,16 +299,21 @@ class PaymentLadderView extends StatelessWidget {
         tone: base.tone,
         key: base.key,
         state: CdLadderState.active,
-        badge: bill.status == BillStatus.needsConfirmation
-            ? CdStatusBadge(
-                tone: MoneyTone.pending,
-                label: l10n.billStatusNeedsConfirmation,
-                icon: Symbols.touch_app_rounded,
-              )
-            : CdStatusBadge(
-                tone: MoneyTone.scheduled,
-                label: l10n.billStatusProcessing,
-              ),
+        badge: switch (bill.status) {
+          BillStatus.needsConfirmation => CdStatusBadge(
+            tone: MoneyTone.pending,
+            label: l10n.billStatusNeedsConfirmation,
+            icon: Symbols.touch_app_rounded,
+          ),
+          BillStatus.scheduled => CdStatusBadge(
+            tone: MoneyTone.scheduled,
+            label: l10n.billStatusProcessing,
+          ),
+          _ => CdStatusBadge(
+            tone: MoneyTone.pending,
+            label: l10n.billStatusPending,
+          ),
+        },
         lines: lines,
         body: bill.status == BillStatus.needsConfirmation
             ? l10n.ladderConfirmBody(

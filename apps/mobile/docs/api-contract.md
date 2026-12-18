@@ -202,7 +202,7 @@ How the app reads it (`lib/features/bills/data/bill_dtos.dart`):
 
 - `entityKind` is the owner; the app filters by it locally.
 - `OPEN`, `NEEDS_CONFIRMATION` and `ASSISTED` show as pending, `PROCESSING` as
-  scheduled, `AWAITING_BANK_APPROVAL` as awaiting approval.
+  processing, `AWAITING_BANK_APPROVAL` as awaiting approval.
 - Plan steps collapse to one per `mode`, in order. A missing plan is empty.
 - Attempt outcomes: `PAID` succeeded, `FAILED` failed, the rest waiting.
   `IN_FLIGHT` (a rail call sent and not yet answered) is waiting, so the bill

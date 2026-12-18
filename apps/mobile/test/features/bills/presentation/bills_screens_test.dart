@@ -945,6 +945,23 @@ void main() {
       expect(find.byKey(BillDetailScreen.unverifiedBannerKey), findsNothing);
     });
 
+    testWidgets('a bill not sent yet never reads as processing', (
+      tester,
+    ) async {
+      final bill = testBill(plan: const [LadderStep.automatic]);
+      when(() => repository.get('bill-1')).thenAnswer((_) async => Ok(bill));
+      when(listCall()).thenAnswer((_) async => Ok(BillPage(bills: [bill])));
+
+      await tester.pumpApp(
+        const BillDetailScreen(billId: 'bill-1'),
+        overrides: overrides(),
+      );
+      await tester.pump();
+
+      expect(find.text(l10n.billStatusProcessing), findsNothing);
+      expect(find.text(l10n.billStatusPending), findsNWidgets(2));
+    });
+
     group('opened to confirm', () {
       Future<void> open(WidgetTester tester, Bill bill) async {
         when(() => repository.get(bill.id)).thenAnswer((_) async => Ok(bill));

@@ -141,6 +141,75 @@ void main() {
     expect(container.exists(detail), isFalse);
   });
 
+  for (final action in ['pay', 'retry']) {
+    testWidgets('leaving during $action still updates the list', (
+      tester,
+    ) async {
+      await open(tester);
+      container.listen(billsControllerProvider, (_, _) {});
+      final bank = Completer<Result<Bill>>();
+      when(() => repository.pay('bill-1', confirmed: true))
+          .thenAnswer((_) => bank.future);
+      when(() => repository.retry('bill-1')).thenAnswer((_) => bank.future);
+      final notifier = container.read(detail.notifier);
+      final sent = action == 'pay'
+          ? notifier.pay(confirmed: true)
+          : notifier.retry();
+      screen.close();
+      await tester.pump(const Duration(seconds: 1));
+
+      bank.complete(Ok(processing));
+      expect(await sent, isNull);
+      answers = [Ok(paid)];
+      when(
+        () => repository.list(
+          owner: any(named: 'owner'),
+          cursor: any(named: 'cursor'),
+        ),
+      ).thenAnswer((_) async => Ok(BillPage(bills: [paid])));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+
+      expect(
+        container.read(billsControllerProvider).value?.bills.single.status,
+        BillStatus.paid,
+      );
+      await tester.pump(everyDelay);
+      expect(container.exists(detail), isFalse);
+    });
+  }
+
+  testWidgets('a page asked before the list reloads does not undo it', (
+    tester,
+  ) async {
+    await open(tester);
+    final older = Completer<Result<BillPage>>();
+    when(() => repository.list(owner: any(named: 'owner'))).thenAnswer(
+      (_) async => Ok(BillPage(bills: [processing], nextCursor: 'next')),
+    );
+    when(
+      () => repository.list(
+        owner: any(named: 'owner'),
+        cursor: 'next',
+      ),
+    ).thenAnswer((_) => older.future);
+    container.listen(billsControllerProvider, (_, _) {});
+    await tester.pump();
+    final more = container.read(billsControllerProvider.notifier).loadMore();
+
+    when(() => repository.list(owner: any(named: 'owner')))
+        .thenAnswer((_) async => Ok(BillPage(bills: [paid])));
+    container.invalidate(billsControllerProvider);
+    await tester.pump(const Duration(milliseconds: 1));
+    older.complete(const Ok(BillPage(bills: [])));
+    await more;
+
+    expect(
+      container.read(billsControllerProvider).value?.bills.single.status,
+      BillStatus.paid,
+    );
+  });
+
   testWidgets('a read from before a second payment changes nothing', (
     tester,
   ) async {
