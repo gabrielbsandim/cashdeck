@@ -9,12 +9,14 @@ import 'package:cashdeck/features/chat/chat_providers.dart';
 import 'package:cashdeck/features/chat/domain/chat.dart';
 import 'package:cashdeck/features/chat/presentation/chat_action_card.dart';
 import 'package:cashdeck/features/chat/presentation/chat_composer.dart';
+import 'package:cashdeck/features/chat/presentation/chat_controller.dart';
 import 'package:cashdeck/features/chat/presentation/chat_labels.dart';
 import 'package:cashdeck/features/chat/presentation/chat_screen.dart';
 import 'package:cashdeck/features/chat/presentation/conversation_screen.dart';
 import 'package:cashdeck/features/entities/domain/entity_scope.dart';
 import 'package:cashdeck/features/entities/presentation/entity_switcher.dart';
 import 'package:cashdeck/features/receipts/presentation/receipt_viewer_screen.dart';
+import 'package:cashdeck/features/transactions/domain/internal_transfer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -354,6 +356,49 @@ void main() {
     await tester.tap(_keyStarting('chat-action-confirm-'));
     await settle(tester);
     expect(find.text(l10n.chatActionConfirmed), findsOneWidget);
+  });
+
+  testWidgets('a Pix card names its purpose only when it has one', (
+    tester,
+  ) async {
+    ChatAction pix(TransferKind? purpose) => ChatAction(
+      id: 'a',
+      threadId: 't',
+      tool: ChatTool.sendPix,
+      status: ChatActionStatus.pending,
+      details: ChatActionDetails(payee: 'Ana Exemplo', purpose: purpose),
+      createdAt: testNow,
+    );
+    Future<void> show(TransferKind? purpose) => tester.pumpApp(
+      ChatActionCard(
+        conversation: const ConversationKey.thread('t'),
+        action: pix(purpose),
+        busy: false,
+      ),
+    );
+
+    await show(TransferKind.proLabore);
+    expect(find.text(l10n.chatDetailPurpose), findsOneWidget);
+    expect(find.text(l10n.transferProLabore), findsOneWidget);
+    await show(TransferKind.profitDistribution);
+    expect(find.text(l10n.transferProfitDistribution), findsOneWidget);
+    await show(null);
+    expect(find.text(l10n.chatDetailPurpose), findsNothing);
+    expect(pix(TransferKind.proLabore), isNot(pix(null)));
+  });
+
+  testWidgets('the chat leads home only when it is the first screen', (
+    tester,
+  ) async {
+    final app = await pumpRoute(tester, AppRoutes.chat);
+    await tester.tap(find.byKey(ChatScreen.homeKey));
+    await settle(tester);
+    expect(app.location, AppRoutes.home);
+
+    app.router.push(AppRoutes.chat).ignore();
+    await settle(tester);
+    expect(find.byType(ChatScreen), findsOneWidget);
+    expect(find.byKey(ChatScreen.homeKey), findsNothing);
   });
 
   testWidgets('a proposal can be cancelled', (tester) async {

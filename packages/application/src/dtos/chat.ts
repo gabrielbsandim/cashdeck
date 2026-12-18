@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { PIX_KEY_TYPES } from '@cashdeck/domain'
 import { entityKindSchema, moneyViewSchema, uploadSchema } from '@/dtos/common'
+import { PIX_PURPOSES } from '@/dtos/pix-requests'
 import {
   CHAT_ACTION_STATUSES,
   CHAT_ACTION_TOOLS,
@@ -94,6 +95,7 @@ export const chatActionViewSchema = z.object({
     pixKeyType: z.enum(PIX_KEY_TYPES).nullable(),
     contactHandle: z.string().nullable(),
     newContact: z.boolean().nullable(),
+    purpose: z.enum(PIX_PURPOSES).nullable(),
     recipient: z
       .object({
         name: z.string(),

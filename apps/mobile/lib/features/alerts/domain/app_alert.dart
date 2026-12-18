@@ -27,6 +27,7 @@ enum AlertKind {
   monthlyRecap('MONTHLY_RECAP'),
   cardChargeCaptured('CARD_CHARGE_CAPTURED'),
   taxReserveShort('TAX_RESERVE_SHORT'),
+  pixRequested('PIX_REQUESTED'),
   other('OTHER');
 
   new(this.wire);

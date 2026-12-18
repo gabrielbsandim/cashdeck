@@ -9,6 +9,7 @@ const Map<AlertKind, (String, _Route)> _records = {
   AlertKind.cardChargeCaptured: ('transactionId', AppRoutes.transaction),
   AlertKind.subscriptionChanged: ('key', AppRoutes.subscription),
   AlertKind.cardBillAboveAverage: ('accountId', AppRoutes.cardBills),
+  AlertKind.pixRequested: ('threadId', AppRoutes.chatThread),
 };
 
 const Map<AlertKind, String> _screens = {

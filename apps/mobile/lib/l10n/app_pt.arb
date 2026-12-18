@@ -2992,6 +2992,7 @@
   "chatDetailContact": "Contato",
   "chatRecipientVerified": "Recebedor confirmado",
   "chatRecipientUnverified": "Não foi possível confirmar quem recebe. Confira o recebedor antes de pagar.",
+  "chatDetailPurpose": "Finalidade",
   "chatDetailHolder": "Titular",
   "chatDetailTaxId": "CPF/CNPJ",
   "chatDetailBank": "Banco",
@@ -3644,6 +3645,22 @@
   "@alertTextTaxRevenueBody": {
     "placeholders": {
       "month": {
+        "type": "String"
+      }
+    }
+  },
+  "alertKindPixRequested": "Pix para aprovar",
+  "alertTextPixRequestedTitle": "Aprove o Pix",
+  "alertTextPixRequestedBody": "{device} pediu um Pix de {amount} para {payee}. Confira e confirme no chat.",
+  "@alertTextPixRequestedBody": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      },
+      "payee": {
         "type": "String"
       }
     }

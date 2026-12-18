@@ -22,6 +22,9 @@ class ChatScreen extends ConsumerWidget {
 
   static const newThreadKey = Key('chat-new-thread');
 
+  /// The way out when an alert made this the first screen.
+  static const homeKey = Key('chat-home');
+
   static Key threadKey(String id) => Key('chat-thread-$id');
 
   @override
@@ -29,7 +32,17 @@ class ChatScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final threads = ref.watch(chatThreadsControllerProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.chatTitle)),
+      appBar: AppBar(
+        leading: ModalRoute.canPopOf(context) ?? false
+            ? null
+            : IconButton(
+                key: homeKey,
+                tooltip: l10n.tabHome,
+                onPressed: () => context.go(AppRoutes.home),
+                icon: const Icon(Symbols.home_rounded),
+              ),
+        title: Text(l10n.chatTitle),
+      ),
       floatingActionButton: FloatingActionButton.extended(
         key: ChatScreen.newThreadKey,
         onPressed: () => context.push(AppRoutes.chatNew),

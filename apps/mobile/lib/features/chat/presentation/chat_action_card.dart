@@ -21,6 +21,7 @@ import 'package:cashdeck/features/entities/domain/entity_scope.dart';
 import 'package:cashdeck/features/home/presentation/home_screen.dart';
 import 'package:cashdeck/features/pix_contacts/presentation/pix_contact_labels.dart';
 import 'package:cashdeck/features/pix_contacts/presentation/pix_contacts_controller.dart';
+import 'package:cashdeck/features/transactions/presentation/transaction_labels.dart';
 import 'package:cashdeck/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -231,6 +232,7 @@ class _ChatActionCardState extends ConsumerState<ChatActionCard> {
     final keyType = details.pixKeyType;
     final pixKey = details.pixKey;
     final handle = details.contactHandle;
+    final purpose = details.purpose;
     return [
       text(l10n.chatDetailPayee, details.payee),
       text(l10n.chatDetailContact, handle == null ? null : '@$handle'),
@@ -246,6 +248,10 @@ class _ChatActionCardState extends ConsumerState<ChatActionCard> {
           label: l10n.chatDetailAmount,
           value: CdAmount(amount, size: CdAmountSize.sm),
         ),
+      text(
+        l10n.chatDetailPurpose,
+        purpose == null ? null : transferKindLabel(l10n, purpose),
+      ),
       text(l10n.chatDetailDueDate, details.dueDate?.display),
       text(l10n.chatDetailFile, details.fileName),
       text(l10n.chatDetailPattern, details.pattern),

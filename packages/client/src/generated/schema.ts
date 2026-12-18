@@ -11932,6 +11932,8 @@ export interface operations {
                                     pixKeyType: "CPF" | "CNPJ" | "EMAIL" | "PHONE" | "EVP" | null;
                                     contactHandle: string | null;
                                     newContact: boolean | null;
+                                    /** @enum {string|null} */
+                                    purpose: "PRO_LABORE" | "PROFIT_DISTRIBUTION" | null;
                                     recipient: {
                                         name: string;
                                         taxId: string | null;
@@ -12040,6 +12042,8 @@ export interface operations {
                                         pixKeyType: "CPF" | "CNPJ" | "EMAIL" | "PHONE" | "EVP" | null;
                                         contactHandle: string | null;
                                         newContact: boolean | null;
+                                        /** @enum {string|null} */
+                                        purpose: "PRO_LABORE" | "PROFIT_DISTRIBUTION" | null;
                                         recipient: {
                                             name: string;
                                             taxId: string | null;
@@ -12141,6 +12145,8 @@ export interface operations {
                                         pixKeyType: "CPF" | "CNPJ" | "EMAIL" | "PHONE" | "EVP" | null;
                                         contactHandle: string | null;
                                         newContact: boolean | null;
+                                        /** @enum {string|null} */
+                                        purpose: "PRO_LABORE" | "PROFIT_DISTRIBUTION" | null;
                                         recipient: {
                                             name: string;
                                             taxId: string | null;
@@ -12227,6 +12233,8 @@ export interface operations {
                                 pixKeyType: "CPF" | "CNPJ" | "EMAIL" | "PHONE" | "EVP" | null;
                                 contactHandle: string | null;
                                 newContact: boolean | null;
+                                /** @enum {string|null} */
+                                purpose: "PRO_LABORE" | "PROFIT_DISTRIBUTION" | null;
                                 recipient: {
                                     name: string;
                                     taxId: string | null;
@@ -12303,6 +12311,8 @@ export interface operations {
                                 pixKeyType: "CPF" | "CNPJ" | "EMAIL" | "PHONE" | "EVP" | null;
                                 contactHandle: string | null;
                                 newContact: boolean | null;
+                                /** @enum {string|null} */
+                                purpose: "PRO_LABORE" | "PROFIT_DISTRIBUTION" | null;
                                 recipient: {
                                     name: string;
                                     taxId: string | null;

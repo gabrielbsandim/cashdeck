@@ -4,6 +4,7 @@ import 'package:cashdeck/features/chat/domain/chat.dart';
 import 'package:cashdeck/features/entities/data/entity_dtos.dart';
 import 'package:cashdeck/features/entities/domain/entity_scope.dart';
 import 'package:cashdeck/features/pix_contacts/data/pix_contact_dtos.dart';
+import 'package:cashdeck/features/transactions/data/api_transfers_repository.dart';
 
 const Map<String, EntityScope> _scopes = {
   'PF': EntityScope.personal,
@@ -78,6 +79,7 @@ ChatActionDetails _details(JsonMap json) {
       final bool value => value,
       _ => null,
     },
+    purpose: transferKinds[json['purpose']],
     recipient: _recipient(readOptionalMap(json, 'recipient')),
   );
 }
