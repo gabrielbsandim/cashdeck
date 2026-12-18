@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cashdeck/core/di/core_providers.dart';
 import 'package:cashdeck/core/error/app_failure.dart';
 import 'package:cashdeck/core/error/load_failure.dart';
@@ -92,6 +94,14 @@ final Provider<int> billsNeedingYouCountProvider = Provider.autoDispose<int>((
 class BillDetailController extends AsyncNotifier<Bill> {
   new(this.billId);
 
+  static const followDelays = [
+    Duration(seconds: 2),
+    Duration(seconds: 3),
+    Duration(seconds: 5),
+    Duration(seconds: 10),
+    Duration(seconds: 20),
+  ];
+
   final String billId;
 
   @override
@@ -137,7 +147,9 @@ class BillDetailController extends AsyncNotifier<Bill> {
         .read(payBillProvider)
         .call(billId, confirmed: confirmed);
     ref.invalidate(billsControllerProvider);
-    return _apply(result);
+    final failure = _apply(result);
+    _followPayment();
+    return failure;
   }
 
   var _asking = false;
@@ -164,7 +176,48 @@ class BillDetailController extends AsyncNotifier<Bill> {
   Future<AppFailure?> _retry() async {
     final result = await ref.read(retryBillProvider).call(billId);
     ref.invalidate(billsControllerProvider);
-    return _apply(result);
+    final failure = _apply(result);
+    _followPayment();
+    return failure;
+  }
+
+  Timer? _nextRead;
+  KeepAliveLink? _following;
+
+  /// The bank settles most payments seconds after taking them, so a bill left
+  /// in processing is read again even if its screen closes meanwhile.
+  void _followPayment() {
+    _stopFollowing();
+    if (state.value?.status != BillStatus.scheduled) return;
+    _following = ref.keepAlive();
+    ref.onDispose(_dropNextRead);
+    _readAfter(followDelays);
+  }
+
+  void _stopFollowing() {
+    _dropNextRead();
+    _following?.close();
+  }
+
+  void _dropNextRead() {
+    _nextRead?.cancel();
+    _nextRead = null;
+  }
+
+  void _readAfter(List<Duration> delays) {
+    if (delays.isEmpty) return _stopFollowing();
+    late final Timer timer;
+    timer = _nextRead = Timer(delays.first, () async {
+      final result = await ref.read(getBillProvider).call(billId);
+      if (!ref.mounted || _nextRead != timer) return;
+      if (result case Ok(:final value)
+          when value.status != BillStatus.scheduled) {
+        state = AsyncData(value);
+        ref.invalidate(billsControllerProvider);
+        return _stopFollowing();
+      }
+      _readAfter(delays.sublist(1));
+    });
   }
 
   Future<AppFailure?> setAutoDebit({required bool enabled}) async {

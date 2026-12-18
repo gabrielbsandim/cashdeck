@@ -307,7 +307,7 @@ class PaymentLadderView extends StatelessWidget {
               )
             : CdStatusBadge(
                 tone: MoneyTone.scheduled,
-                label: l10n.billStatusScheduled,
+                label: l10n.billStatusProcessing,
               ),
         lines: lines,
         body: bill.status == BillStatus.needsConfirmation

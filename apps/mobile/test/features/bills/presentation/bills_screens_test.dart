@@ -221,7 +221,7 @@ void main() {
       tester,
     ) async {
       await pumpRoute(tester, AppRoutes.bill('bill-energy'));
-      expect(find.text(l10n.billStatusScheduled), findsWidgets);
+      expect(find.text(l10n.billStatusProcessing), findsWidgets);
       expect(find.byKey(BillDetailScreen.menuKey), findsNothing);
 
       await pumpRoute(tester, AppRoutes.bill('bill-condo'));
@@ -337,7 +337,7 @@ void main() {
       await settle(tester);
 
       expect(find.text(l10n.billConfirmedToast), findsOneWidget);
-      expect(find.text(l10n.billStatusScheduled), findsWidgets);
+      expect(find.text(l10n.billStatusProcessing), findsWidgets);
       expect(biometrics.reasons, [l10n.confirmBillTitle('Academia Ritmo')]);
     });
 
