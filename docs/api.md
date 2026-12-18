@@ -204,6 +204,7 @@ What the Asaas balance pays for the person, to size a recurring top-up.
     "dasEstimate": Money,
     "dasDue": date,
     "annex": "III" | "V",
+    "inss": { "estimate": Money, "due": date } | null,
     "drafts": [{ "id": string, "customer": string, "amount": Money, "recurring": bool, "issueOn": date }],
     "unbilled": [{ "id": string, "payer": string, "amount": Money, "receivedOn": date }]
   }
@@ -214,6 +215,8 @@ What the Asaas balance pays for the person, to size a recurring top-up.
 - `dasEstimate` applies the Simples Nacional effective rate (Annex III or V by
   Fator R) to this month's revenue, with export revenue free of ISS, PIS and
   COFINS. `dasDue` is the 20th of next month, moved back to a business day.
+- `inss` is the pro-labore DARF still to pay: the 11% INSS plus the IRRF
+  withheld, last month's until its due date passes, null without payroll.
 - `unbilled` lists company income of the last 60 days with no invoice linked.
 
 ### POST /home/company/drafts/{invoiceId}/approve
