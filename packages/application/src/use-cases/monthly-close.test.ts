@@ -453,6 +453,15 @@ describe('monthly company close', () => {
     expect(view.pending.cents).toBe(50_000)
   })
 
+  it('criterion 2: a guide the bank debits by itself stays in the reserve until paid', async () => {
+    const deps = await setup()
+    await makeSetAutoDebit(deps, makeGetBill(deps))(TENANT, 'das', true)
+
+    const view = await run(deps, COMPETENCE)
+
+    expect(view.reserve.cents).toBe(RESERVE)
+  })
+
   it('criterion 6: a government guide of another kind is a pending bill, not a guide', async () => {
     const deps = await setup()
     await deps.bills.save(

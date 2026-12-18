@@ -102,9 +102,8 @@ export async function payrollWindow(
     .sort((a, b) => b.month.localeCompare(a.month))
 }
 
-// A month without payroll entered repeats the latest pro-labore before it. The
-// one DCTFWeb DARF collects the partner's INSS and the IRRF withheld.
-export async function proLaboreGuide(
+// A month without payroll entered repeats the latest pro-labore before it.
+export async function proLaboreGross(
   deps: Pick<Deps, 'documents'>,
   tenantId: string,
   competence: string,
@@ -112,10 +111,19 @@ export async function proLaboreGuide(
   const entry = (await payrollWindow(deps, tenantId, competence)).find(
     candidate => candidate.proLaboreCents > 0,
   )
-  if (!entry) {
+  return entry ? Money.of(entry.proLaboreCents) : null
+}
+
+// The one DCTFWeb DARF collects the partner's INSS and the IRRF withheld.
+export async function proLaboreGuide(
+  deps: Pick<Deps, 'documents'>,
+  tenantId: string,
+  competence: string,
+): Promise<Money | null> {
+  const gross = await proLaboreGross(deps, tenantId, competence)
+  if (!gross) {
     return null
   }
-  const gross = Money.of(entry.proLaboreCents)
   const inss = proLaboreInss(gross)
   return inss.add(proLaboreIrrf(gross, inss))
 }
