@@ -39,6 +39,7 @@ final class IssuerSetup extends Equatable {
     required this.serviceCode,
     this.cityCode = '',
     this.cTribNac = '',
+    this.nbs = '',
   });
 
   /// What a company with no issuer saved yet starts from.
@@ -65,12 +66,16 @@ final class IssuerSetup extends Equatable {
   final String cityCode;
   final String cTribNac;
 
+  /// The 9 digit Brazilian service classification; empty until typed.
+  final String nbs;
+
   IssuerSetup copyWith({
     IssuerKind? kind,
     String? municipalRegistration,
     ServiceCode? serviceCode,
     String? cityCode,
     String? cTribNac,
+    String? nbs,
   }) => IssuerSetup(
     kind: kind ?? this.kind,
     city: city,
@@ -80,6 +85,7 @@ final class IssuerSetup extends Equatable {
     serviceCode: serviceCode ?? this.serviceCode,
     cityCode: cityCode ?? this.cityCode,
     cTribNac: cTribNac ?? this.cTribNac,
+    nbs: nbs ?? this.nbs,
   );
 
   @override
@@ -92,6 +98,7 @@ final class IssuerSetup extends Equatable {
     serviceCode,
     cityCode,
     cTribNac,
+    nbs,
   ];
 }
 

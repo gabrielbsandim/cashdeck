@@ -395,7 +395,8 @@ it, so Notaas invoices keep working after the switch.
   municipal registration, `cityCode` or `cTribNac`, an invoice service code
   that is not the LC 116 item `cTribNac` opens with, and a Simples Nacional
   company whose rate is unknown (no declared annex and under twelve months of
-  payroll). The check runs again after the reservation; a setup or annex change
+  payroll), and whatever the issuer's `validate` refuses in the draft (an
+  unmapped currency, an invalid client tax id). The check runs again after the reservation; a setup or annex change
   that lands in between is refused then, and the draft keeps its number for
   the retry once fixed. The rate is the effective one of the invoice's market,
   from that market's RBT12 (LC 123/2006 art. 3, par. 15), and the draft
@@ -429,7 +430,8 @@ it, so Notaas invoices keep working after the switch.
   certificate, refused when its CNPJ is not the company's). `readDistribution`
   keeps the notes the company issued (key, number, competence, `vServ`
   cents, export flag, DPS id, `dhEmi` date, LC 116 item of `cTribNac`,
-  `xDescServ`, taker) and the keys of cancellation events; 404 E2220/E2230 is
+  `xDescServ`, taker with its foreign address, and the `comExt` currency and
+  amount when mapped) and the keys of cancellation events; 404 E2220/E2230 is
   an empty lot. A 429, 502, 503 or 504, and any transport failure but a
   timeout, is read again after 2, 8 and 20 seconds (`retryRead`). The
   `nfse-import` cron, twice a day, stores them as invoices

@@ -61,14 +61,6 @@ final class ApiHomeRepository implements HomeRepository {
   );
 
   @override
-  Future<Result<CompanySummary>> issueInvoiceFor(String receiptId) =>
-      guardRequest(
-        () async => companyFromJson(
-          await _post('unbilled/${Uri.encodeComponent(receiptId)}/invoice'),
-        ),
-      );
-
-  @override
   Future<Result<InvoiceDraftDetail>> invoiceDraft(String id) =>
       guardRequest(() async {
         final response = await _dio.get<Object?>(

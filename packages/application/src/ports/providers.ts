@@ -232,6 +232,8 @@ export type IssuerFiscalProfile = {
   municipalRegistration: string
   cityCode: string
   cTribNac: string
+  // Brazilian service classification, 9 digits; a setup may not name one.
+  nbs: string | null
   taxRegime: TaxRegime
   // Only Simples Nacional states its total rate on the DPS.
   simplesRatePercent: number | null
@@ -279,6 +281,8 @@ export interface InvoiceIssuer {
   // DPS: the application reserves the number; ISSUER: the provider numbers it.
   readonly numbering: 'DPS' | 'ISSUER'
   issue(draft: InvoiceDraft, idempotencyKey: string): Promise<IssuedInvoice>
+  // Throws what issue() would refuse in the draft, before a number is reserved.
+  validate?(draft: InvoiceDraft): void
   get(externalId: string, scope: IssuerScope): Promise<IssuedInvoice>
   cancel(
     externalId: string,
@@ -308,7 +312,15 @@ export type DistributedNfse = {
   description: string
   // What the issuer stores as externalId while the note is still processing.
   dpsId: string | null
-  taker: { name: string; taxId: string | null; country: string }
+  // The invoiced amount of an export, when its currency is mapped.
+  foreign: { currency: string; cents: number } | null
+  taker: {
+    name: string
+    taxId: string | null
+    country: string
+    // Only a foreign taker carries one.
+    address: ClientAddress | null
+  }
 }
 
 export type NfseLot = {

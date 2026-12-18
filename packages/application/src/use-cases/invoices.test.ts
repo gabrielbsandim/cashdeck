@@ -389,6 +389,17 @@ describe('invoices', () => {
       certificateExpiresOn: null,
       certificateFingerprint: null,
     })
+    await expect(receipt(TENANT, 'r1')).rejects.toThrow('choose its client')
+    const payer = {
+      ...client,
+      id: 'payer',
+      name: 'Client Inc',
+      country: 'US',
+    }
+    await deps.invoices.saveClient(payer)
+    await expect(receipt(TENANT, 'r1')).rejects.toThrow('choose its client')
+    expect(await deps.invoices.all(TENANT, {})).toEqual([])
+    await deps.invoices.saveClient({ ...payer, country: 'BR' })
     const first = await receipt(TENANT, 'r1')
     expect(first).toMatchObject({
       status: 'ISSUED',

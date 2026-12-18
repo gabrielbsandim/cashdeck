@@ -82,6 +82,7 @@ enum NewInvoiceProblem {
   descriptionMissing,
   serviceCodeMissing,
   amountMissing,
+  exportInBrl,
 }
 
 final _isoCountry = RegExp(r'^[A-Z]{2}$');
@@ -99,6 +100,7 @@ final class NewInvoiceDraft extends Equatable {
     required this.issueOn,
     this.address,
     this.brlTotal,
+    this.receiptId,
   });
 
   final String customer;
@@ -110,6 +112,9 @@ final class NewInvoiceDraft extends Equatable {
   final Money? brlTotal;
   final YearMonth competence;
   final CalendarDate issueOn;
+
+  /// The money received that this invoice bills, when it starts from one.
+  final String? receiptId;
 
   bool get isExport => country.isNotEmpty && country != 'BR';
 
@@ -125,6 +130,7 @@ final class NewInvoiceDraft extends Equatable {
     if (description.isEmpty) return NewInvoiceProblem.descriptionMissing;
     if (serviceCode.isEmpty) return NewInvoiceProblem.serviceCodeMissing;
     if (amount.cents <= 0) return NewInvoiceProblem.amountMissing;
+    if (isExport && !amount.isForeign) return NewInvoiceProblem.exportInBrl;
     return null;
   }
 
@@ -139,6 +145,7 @@ final class NewInvoiceDraft extends Equatable {
     brlTotal,
     competence,
     issueOn,
+    receiptId,
   ];
 }
 

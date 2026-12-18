@@ -2,6 +2,7 @@ import {
   daysBetween,
   type FinancialEntity,
   type LocalDate,
+  type Transaction,
   ValidationError,
 } from '@cashdeck/domain'
 import { type z } from 'zod'
@@ -15,7 +16,7 @@ import {
   type saveIssuerSchema,
 } from '@/dtos/invoices'
 import { ConflictError, ProviderError } from '@/errors/errors'
-import { type IssuerFiscalProfile } from '@/ports/providers'
+import { type InvoiceDraft, type IssuerFiscalProfile } from '@/ports/providers'
 import {
   type Invoice,
   type InvoiceClient,
@@ -29,6 +30,7 @@ import {
   makeInvoiceLifecycle,
   rejectionOf,
 } from '@/use-cases/invoice-lifecycle'
+import { isExportFor } from '@/use-cases/invoice-templates'
 import {
   type IssQuote,
   issQuote,
@@ -73,6 +75,7 @@ export type IssuerSetup = {
   // Absent on a setup saved before the national issuer needed them.
   cityCode?: string | null
   cTribNac?: string | null
+  nbs?: string | null
   certificateName: string | null
   certificateExpiresOn: LocalDate | null
   certificateFingerprint: string | null
@@ -118,6 +121,7 @@ function toSetupView(setup: IssuerSetup, day: LocalDate): IssuerSetupView {
     serviceCode: serviceCodeOf(setup.serviceCode),
     cityCode: setup.cityCode ?? null,
     cTribNac: setup.cTribNac ?? null,
+    nbs: setup.nbs ?? null,
   }
 }
 
@@ -361,11 +365,21 @@ async function draftToIssue(
 }
 
 // A foreign client with no tax id goes out as cNaoNIF, which needs its address.
-function requireForeignAddress(invoice: Invoice, client: InvoiceClient | null) {
-  if (!invoice.isExport || !client) return
+function requireForeignAddress(invoice: Invoice, client: InvoiceClient) {
+  if (!invoice.isExport) return
   if (client.taxId?.trim() || client.address) return
   throw new ValidationError(
     'An export to a client without a tax id needs the client address.',
+  )
+}
+
+async function clientOf(
+  deps: Pick<Deps, 'invoices'>,
+  invoice: Invoice,
+): Promise<InvoiceClient> {
+  return required(
+    await deps.invoices.findClient(invoice.tenantId, invoice.clientId),
+    'Invoice client',
   )
 }
 
@@ -453,6 +467,7 @@ async function fiscalProfileOf(
   return {
     cnpj: entity.taxId.value,
     ...codes,
+    nbs: setup.nbs ?? null,
     taxRegime,
     simplesRatePercent: taxRegime === 'SIMPLES_NACIONAL' ? rate : null,
   }
@@ -463,6 +478,32 @@ const quoteFor = (
   tenantId: string,
   invoice: Invoice,
 ) => issQuote(deps, tenantId, invoice.entityId, invoice.competence)
+
+function issuerDraftOf(
+  invoice: Invoice,
+  client: InvoiceClient,
+  quote: IssQuote,
+  fiscal: IssuerFiscalProfile | null,
+): InvoiceDraft {
+  return {
+    tenantId: invoice.tenantId,
+    entityId: invoice.entityId,
+    clientName: client.name,
+    clientTaxId: client.taxId,
+    serviceCode: invoice.serviceCode,
+    description: invoice.description,
+    amountCents: invoice.amount.cents,
+    currency: invoice.amount.currency,
+    brlAmountCents: brlOf(invoice).cents,
+    export: invoice.isExport,
+    issRatePercent: invoice.isExport ? null : quote.ratePercent,
+    dps: invoice.dps ?? null,
+    competence: invoice.competence,
+    clientCountry: client.country,
+    clientAddress: client.address,
+    fiscal,
+  }
+}
 
 export function makeIssueInvoice(
   deps: Pick<
@@ -488,47 +529,22 @@ export function makeIssueInvoice(
     if (byDps) {
       // Refuse before reserving: a draft holding a DPS number is locked. What
       // changes before the reservation is checked again below, after it.
-      await fiscalProfileOf(
-        deps,
-        tenantId,
-        loaded,
-        await quoteFor(deps, tenantId, loaded),
-      )
-      requireForeignAddress(
-        loaded,
-        await deps.invoices.findClient(tenantId, loaded.clientId),
-      )
+      const client = await clientOf(deps, loaded)
+      const quote = await quoteFor(deps, tenantId, loaded)
+      const fiscal = await fiscalProfileOf(deps, tenantId, loaded, quote)
+      requireForeignAddress(loaded, client)
+      deps.issuer.validate?.(issuerDraftOf(loaded, client, quote, fiscal))
     }
     const dps = byDps ? await reserveDps(deps, tenantId, loaded) : null
     // Read again: an edit the reservation did not compare is what goes out.
     const invoice = dps ? await draftToIssue(deps, tenantId, invoiceId) : loaded
-    const client = required(
-      await deps.invoices.findClient(tenantId, invoice.clientId),
-      'Invoice client',
-    )
+    const client = await clientOf(deps, invoice)
     const quote = await quoteFor(deps, tenantId, invoice)
     const fiscal = dps
       ? await fiscalProfileOf(deps, tenantId, invoice, quote)
       : null
     const issued = await deps.issuer.issue(
-      {
-        tenantId,
-        entityId: invoice.entityId,
-        clientName: client.name,
-        clientTaxId: client.taxId,
-        serviceCode: invoice.serviceCode,
-        description: invoice.description,
-        amountCents: invoice.amount.cents,
-        currency: invoice.amount.currency,
-        brlAmountCents: brlOf(invoice).cents,
-        export: invoice.isExport,
-        issRatePercent: invoice.isExport ? null : quote.ratePercent,
-        dps,
-        competence: invoice.competence,
-        clientCountry: client.country,
-        clientAddress: client.address,
-        fiscal,
-      },
+      issuerDraftOf({ ...invoice, dps }, client, quote, fiscal),
       `invoice:${invoice.id}`,
     )
     const updated: Invoice = {
@@ -564,6 +580,51 @@ export function makeIssueInvoice(
   }
 }
 
+export async function findUnbilledReceipt(
+  deps: Pick<Deps, 'accounts' | 'transactions'>,
+  entity: FinancialEntity,
+  transactionId: string,
+): Promise<Transaction> {
+  const receipt = required(
+    await deps.transactions.findById(entity.tenantId, transactionId),
+    'Transaction',
+  )
+  const account = await deps.accounts.findById(
+    entity.tenantId,
+    receipt.accountId,
+  )
+  if (account?.entityId !== entity.id || !receipt.amount.isPositive()) {
+    throw new ValidationError('Only a company income can be invoiced.')
+  }
+  if (receipt.transferGroupId !== null) {
+    throw new ValidationError('A transfer between accounts is not invoiced.')
+  }
+  if (receipt.invoiceId !== null) {
+    throw new ValidationError('This income already has an invoice.')
+  }
+  return receipt
+}
+
+// The line of a statement may name no payer ("Pix received"), and an export
+// needs its foreign amount: both take the invoice form instead.
+async function domesticPayer(
+  deps: Pick<Deps, 'invoices'>,
+  entity: FinancialEntity,
+  name: string,
+): Promise<InvoiceClient> {
+  const client = await deps.invoices.findClientByName(
+    entity.tenantId,
+    entity.id,
+    name,
+  )
+  if (!client || isExportFor(client)) {
+    throw new ValidationError(
+      'Create the invoice from this income and choose its client before issuing.',
+    )
+  }
+  return client
+}
+
 // An income with no invoice yet becomes a draft for the same payer, then is
 // issued; the receipt points at it so it leaves the unbilled list.
 export function makeInvoiceReceipt(
@@ -586,17 +647,7 @@ export function makeInvoiceReceipt(
     transactionId: string,
   ): Promise<Invoice> {
     const entity = await company(deps, tenantId)
-    const receipt = required(
-      await deps.transactions.findById(tenantId, transactionId),
-      'Transaction',
-    )
-    const account = await deps.accounts.findById(tenantId, receipt.accountId)
-    if (account?.entityId !== entity.id || !receipt.amount.isPositive()) {
-      throw new ValidationError('Only a company income can be invoiced.')
-    }
-    if (receipt.invoiceId !== null) {
-      throw new ValidationError('This income already has an invoice.')
-    }
+    const receipt = await findUnbilledReceipt(deps, entity, transactionId)
     const setup = required(
       await deps.documents.get<IssuerSetup>(
         tenantId,
@@ -605,7 +656,7 @@ export function makeInvoiceReceipt(
       ),
       'Issuer setup',
     )
-    const client = await clientNamed(deps, entity, receipt.description)
+    const client = await domesticPayer(deps, entity, receipt.description)
     const day = today(deps.clock.now())
     const draft: Invoice = {
       id: deps.ids.next(),
@@ -634,30 +685,4 @@ export function makeInvoiceReceipt(
     await deps.transactions.save({ ...receipt, invoiceId: draft.id })
     return issue(tenantId, draft.id)
   }
-}
-
-async function clientNamed(
-  deps: Pick<Deps, 'invoices' | 'ids'>,
-  entity: FinancialEntity,
-  name: string,
-) {
-  const existing = await deps.invoices.findClientByName(
-    entity.tenantId,
-    entity.id,
-    name,
-  )
-  if (existing) {
-    return existing
-  }
-  const client = {
-    id: deps.ids.next(),
-    tenantId: entity.tenantId,
-    entityId: entity.id,
-    name,
-    taxId: null,
-    country: 'BR',
-    address: null,
-  }
-  await deps.invoices.saveClient(client)
-  return client
 }

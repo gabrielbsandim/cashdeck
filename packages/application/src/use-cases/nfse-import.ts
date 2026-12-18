@@ -51,13 +51,23 @@ export function makeNfseImport(deps: ImportDeps) {
     )
   }
 
+  async function withAddress(
+    client: InvoiceClient,
+    address: InvoiceClient['address'],
+  ): Promise<InvoiceClient> {
+    if (client.address || !address) return client
+    const located = { ...client, address }
+    await deps.invoices.saveClient(located)
+    return located
+  }
+
   async function clientFor(
     company: FinancialEntity,
     taker: DistributedNfse['taker'],
   ): Promise<InvoiceClient> {
     const name = taker.name || UNIDENTIFIED_TAKER
     const existing = await findClient(company, taker, name)
-    if (existing) return existing
+    if (existing) return withAddress(existing, taker.address)
     const client: InvoiceClient = {
       id: deps.ids.next(),
       tenantId: company.tenantId,
@@ -65,7 +75,7 @@ export function makeNfseImport(deps: ImportDeps) {
       name,
       taxId: taker.taxId,
       country: taker.country,
-      address: null,
+      address: taker.address,
     }
     await deps.invoices.saveClient(client)
     return client
@@ -149,7 +159,9 @@ export function makeNfseImport(deps: ImportDeps) {
       externalId: note.accessKey,
       number: note.number,
       status: 'ISSUED',
-      amount: Money.of(note.brlCents, 'BRL'),
+      amount: note.foreign
+        ? Money.of(note.foreign.cents, note.foreign.currency)
+        : Money.of(note.brlCents, 'BRL'),
       fxRate: null,
       brlAmountCents: note.brlCents,
       isExport: note.isExport,

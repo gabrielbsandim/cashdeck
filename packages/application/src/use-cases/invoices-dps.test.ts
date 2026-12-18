@@ -317,6 +317,7 @@ describe('invoicing an income through a DPS issuer', () => {
         description: 'Client Example',
       }),
     )
+    await base.invoices.saveClient(client)
     await completeProfile(base)
     return { base, ...scriptedIssuer(base, 'DPS') }
   }

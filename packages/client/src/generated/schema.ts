@@ -9431,6 +9431,7 @@ export interface operations {
                     brlAmountCents?: number;
                     competence: string;
                     issueOn: string;
+                    receiptId?: string;
                 };
             };
         };
@@ -9570,6 +9571,7 @@ export interface operations {
                             };
                             cityCode: string | null;
                             cTribNac: string | null;
+                            nbs: string | null;
                         } | null;
                     };
                 };
@@ -9603,6 +9605,7 @@ export interface operations {
                     serviceCode: string;
                     cityCode?: string;
                     cTribNac?: string;
+                    nbs?: string;
                 };
             };
         };
@@ -9629,6 +9632,7 @@ export interface operations {
                             };
                             cityCode: string | null;
                             cTribNac: string | null;
+                            nbs: string | null;
                         };
                     };
                 };
@@ -9686,6 +9690,7 @@ export interface operations {
                             };
                             cityCode: string | null;
                             cTribNac: string | null;
+                            nbs: string | null;
                         };
                     };
                 };

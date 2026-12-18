@@ -22,6 +22,7 @@ import 'package:cashdeck/features/home/presentation/home_labels.dart';
 import 'package:cashdeck/features/home/presentation/home_screen.dart';
 import 'package:cashdeck/features/home/presentation/home_sections.dart';
 import 'package:cashdeck/features/home/presentation/invoice_draft_editor.dart';
+import 'package:cashdeck/features/home/presentation/new_invoice_form.dart';
 import 'package:cashdeck/features/home/presentation/personal_home.dart';
 import 'package:cashdeck/features/insights/data/fake_insights_repository.dart';
 import 'package:cashdeck/features/insights/domain/insights.dart';
@@ -144,7 +145,12 @@ void main() {
 
     await tester.tap(find.byKey(CompanyHome.issueKey('receipt-pix-lia')));
     await settle(tester);
-    expect(find.text(l10n.invoiceIssuedToast('Lia Moreira')), findsOneWidget);
+    expect(find.byType(NewInvoiceForm), findsOneWidget);
+    await tester.tap(find.byKey(NewInvoiceForm.profileKey('Pomar Digital')));
+    await settle(tester);
+    await tester.tap(find.byKey(NewInvoiceForm.saveKey));
+    await settle(tester);
+    expect(find.text(l10n.newInvoiceSavedToast), findsOneWidget);
     expect(find.byKey(CompanyHome.issueKey('receipt-pix-lia')), findsNothing);
   });
 

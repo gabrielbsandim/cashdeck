@@ -521,6 +521,15 @@ describe('pending actions', () => {
       certificateExpiresOn: null,
       certificateFingerprint: null,
     })
+    await deps.invoices.saveClient({
+      id: 'payer',
+      tenantId: TENANT,
+      entityId: 'pj',
+      name: 'Client Inc',
+      taxId: null,
+      country: 'BR',
+      address: null,
+    })
     const issued = await chat.confirmAction(TENANT, spare?.id as string, {})
     expect(issued.result?.invoiceId).toEqual(expect.any(String))
     const learned = await chat.confirmAction(TENANT, rule?.id as string, {})

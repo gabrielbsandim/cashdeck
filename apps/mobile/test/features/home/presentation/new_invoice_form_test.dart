@@ -26,7 +26,9 @@ const double _homeHeight = 6200;
 
 const _serverMessage = 'The client address is incomplete.';
 
-final _company = CompanySummary(
+final CompanySummary _company = _companyWith(null);
+
+CompanySummary _companyWith(UnbilledReceipt? receipt) => CompanySummary(
   cash: const Money(100000),
   sync: SyncInfo(accountCount: 1, syncedAt: testNow),
   billed: const Money(0),
@@ -35,7 +37,14 @@ final _company = CompanySummary(
   dasDue: testToday.addDays(10),
   inss: TaxEstimate(amount: const Money(55000), due: testToday.addDays(5)),
   drafts: const [],
-  unbilled: const [],
+  unbilled: [?receipt],
+);
+
+const _received = UnbilledReceipt(
+  id: 'receipt-1',
+  payer: 'Pix recebido',
+  amount: Money(1205815),
+  receivedOn: CalendarDate(2026, 9, 30),
 );
 
 Finder _field(Key key) =>
@@ -92,6 +101,7 @@ Future<void> _pickProfile(WidgetTester tester, String customer) async {
 
 Future<MockHomeRepository> _open(
   WidgetTester tester, {
+  UnbilledReceipt? receipt,
   IssuerRepository? issuer,
   Result<List<InvoiceClientProfile>> profiles = const Ok([]),
 }) async {
@@ -107,7 +117,7 @@ Future<MockHomeRepository> _open(
     ),
   );
   final home = MockHomeRepository();
-  when(home.company).thenAnswer((_) async => Ok(_company));
+  when(home.company).thenAnswer((_) async => Ok(_companyWith(receipt)));
   when(() => home.createDraft(any())).thenAnswer((_) async => Ok(_company));
   when(home.invoiceClients).thenAnswer((_) async => profiles);
   await pumpRoute(
@@ -120,7 +130,13 @@ Future<MockHomeRepository> _open(
     ],
   );
   await pickScope(tester, EntityScope.company);
-  await tester.tap(find.byKey(CompanyHome.newInvoiceKey));
+  await tester.tap(
+    find.byKey(
+      receipt == null
+          ? CompanyHome.newInvoiceKey
+          : CompanyHome.issueKey(receipt.id),
+    ),
+  );
   await settle(tester);
   return home;
 }
@@ -511,7 +527,7 @@ void main() {
     expect(find.byKey(NewInvoiceForm.brlTotalKey), findsNothing);
     expect(
       _text(tester, NewInvoiceForm.amountKey),
-      MoneyFormat.digits(const Money(800000)),
+      MoneyFormat.digits(const Money(0)),
     );
 
     await _pickProfile(tester, 'Harbor Labs');
@@ -520,6 +536,7 @@ void main() {
       MoneyFormat.digits(const Money(0)),
     );
     await _pickProfile(tester, 'Pomar Digital');
+    await _type(tester, NewInvoiceForm.amountKey, '750000');
     await _save(tester);
 
     final sent =
@@ -532,7 +549,7 @@ void main() {
         country: 'BR',
         description: 'Desenvolvimento de software',
         serviceCode: '1.05',
-        amount: Money(800000),
+        amount: Money(750000),
         competence: YearMonth(2026, 10),
         issueOn: CalendarDate(2026, 10, 8),
       ),
@@ -559,5 +576,94 @@ void main() {
             as NewInvoiceDraft;
     expect(sent.brlTotal, isNull);
     await waitForToast(tester);
+  });
+
+  group('from a receipt', () {
+    String amount(WidgetTester tester) =>
+        _text(tester, NewInvoiceForm.amountKey);
+    String brlTotal(WidgetTester tester) =>
+        _text(tester, NewInvoiceForm.brlTotalKey);
+    final received = MoneyFormat.digits(_received.amount);
+    final zero = MoneyFormat.digits(const Money(0));
+
+    testWidgets('an export bills the BRL received and links the receipt', (
+      tester,
+    ) async {
+      final home = await _open(
+        tester,
+        receipt: _received,
+        profiles: const Ok([_harbor, _pomar]),
+      );
+      expect(amount(tester), received);
+      expect(find.text(l10n.newInvoiceCompetence('09/2026')), findsOneWidget);
+
+      await _pickProfile(tester, 'Harbor Labs');
+      expect(amount(tester), MoneyFormat.digits(const Money(239900)));
+      expect(brlTotal(tester), received);
+      await _save(tester);
+
+      final sent =
+          verify(() => home.createDraft(captureAny())).captured.single
+              as NewInvoiceDraft;
+      expect(sent.amount, const Money(239900, currency: 'USD'));
+      expect(sent.brlTotal, _received.amount);
+      expect(sent.receiptId, 'receipt-1');
+      expect(sent.competence, const YearMonth(2026, 9));
+      await waitForToast(tester);
+    });
+
+    testWidgets('a BR client bills the amount received, not its last one', (
+      tester,
+    ) async {
+      await _open(
+        tester,
+        receipt: _received,
+        profiles: const Ok([_harbor, _pomar]),
+      );
+      await _pickProfile(tester, 'Pomar Digital');
+      expect(amount(tester), received);
+    });
+
+    testWidgets('changing the currency moves the BRL received', (tester) async {
+      await _open(tester, receipt: _received);
+
+      await _pickCurrency(tester, 'USD');
+      expect(amount(tester), zero);
+      expect(brlTotal(tester), received);
+
+      await _type(tester, NewInvoiceForm.amountKey, '239900');
+      await _pickCurrency(tester, 'EUR');
+      expect(amount(tester), MoneyFormat.digits(const Money(239900)));
+      expect(brlTotal(tester), received);
+
+      await _pickCurrency(tester, 'BRL');
+      expect(amount(tester), received);
+    });
+
+    testWidgets('a foreign receipt fills no amount', (tester) async {
+      await _open(
+        tester,
+        receipt: const UnbilledReceipt(
+          id: 'receipt-usd',
+          payer: 'Harbor Labs',
+          amount: Money(239900, currency: 'USD'),
+          receivedOn: CalendarDate(2026, 10, 1),
+        ),
+      );
+      expect(amount(tester), zero);
+    });
+  });
+
+  testWidgets('an export in BRL is refused and nothing is sent', (
+    tester,
+  ) async {
+    final home = await _open(tester);
+    await _fillExport(tester);
+    await _pickCurrency(tester, 'BRL');
+
+    await _save(tester);
+
+    expect(_error(tester), l10n.newInvoiceExportCurrency);
+    verifyNever(() => home.createDraft(any()));
   });
 }

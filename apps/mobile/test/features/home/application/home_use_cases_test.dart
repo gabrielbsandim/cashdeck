@@ -78,21 +78,15 @@ void main() {
     );
   });
 
-  test('approving a draft or issuing an invoice clears it once', () async {
+  test('approving a draft clears it once', () async {
     final approve = ApproveInvoiceDraft(repository);
-    final issue = IssueInvoiceForReceipt(repository);
 
     expect(
       [for (final d in valueOf(await approve('draft-pomar')).drafts) d.id],
       ['draft-harbor'],
     );
-    expect(valueOf(await issue('receipt-pix-lia')).unbilled, isEmpty);
     expect(
       await approve('draft-pomar'),
-      const Err<CompanySummary>(NotFoundFailure()),
-    );
-    expect(
-      await issue('receipt-pix-lia'),
       const Err<CompanySummary>(NotFoundFailure()),
     );
   });
@@ -230,10 +224,6 @@ void main() {
     expect(
       container.read(approveInvoiceDraftProvider),
       isA<ApproveInvoiceDraft>(),
-    );
-    expect(
-      container.read(issueInvoiceForReceiptProvider),
-      isA<IssueInvoiceForReceipt>(),
     );
     expect(container.read(loadInvoiceDraftProvider), isA<LoadInvoiceDraft>());
     expect(

@@ -28,6 +28,7 @@ IssuerSetup issuerFromJson(Object? data) {
     serviceCode: serviceCodeFromJson(readMap(json, 'serviceCode')),
     cityCode: readOptionalString(json, 'cityCode') ?? '',
     cTribNac: readOptionalString(json, 'cTribNac') ?? '',
+    nbs: readOptionalString(json, 'nbs') ?? '',
   );
 }
 
@@ -64,6 +65,7 @@ final class ApiIssuerRepository implements IssuerRepository {
         // The server refuses an empty code; omitted, it keeps the stored one.
         if (setup.cityCode.isNotEmpty) 'cityCode': setup.cityCode,
         if (setup.cTribNac.isNotEmpty) 'cTribNac': setup.cTribNac,
+        if (setup.nbs.isNotEmpty) 'nbs': setup.nbs,
       },
     );
     return issuerFromJson(unwrapData(response.data));

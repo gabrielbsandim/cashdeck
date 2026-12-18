@@ -215,6 +215,7 @@ JsonMap newInvoiceDraftToJson(NewInvoiceDraft draft) => {
     'brlAmountCents': total.cents,
   'competence': draft.competence.iso,
   'issueOn': draft.issueOn.iso,
+  'receiptId': ?draft.receiptId,
 };
 
 ClientAddress clientAddressFromJson(JsonMap json) => ClientAddress(

@@ -39,6 +39,12 @@ describe('saveIssuerSchema fiscal codes', () => {
     ).toBe('010701')
   })
 
+  it('takes a nine digit NBS code, dotted or not', () => {
+    const parse = (nbs: string) => saveIssuerSchema.safeParse({ ...BASE, nbs })
+    expect(parse('1.1502.20.00').data?.nbs).toBe('115022000')
+    expect(parse('11502200').success).toBe(false)
+  })
+
   it('keeps both codes optional for an older app build', () => {
     const parsed = saveIssuerSchema.parse(BASE)
     expect(parsed.cityCode).toBeUndefined()

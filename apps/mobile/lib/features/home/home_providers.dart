@@ -29,10 +29,6 @@ final approveInvoiceDraftProvider = Provider<ApproveInvoiceDraft>(
   (ref) => ApproveInvoiceDraft(ref.watch(homeRepositoryProvider)),
 );
 
-final issueInvoiceForReceiptProvider = Provider<IssueInvoiceForReceipt>(
-  (ref) => IssueInvoiceForReceipt(ref.watch(homeRepositoryProvider)),
-);
-
 final loadInvoiceDraftProvider = Provider<LoadInvoiceDraft>(
   (ref) => LoadInvoiceDraft(ref.watch(homeRepositoryProvider)),
 );

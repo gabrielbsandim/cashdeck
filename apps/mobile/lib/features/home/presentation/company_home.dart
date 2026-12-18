@@ -69,12 +69,12 @@ class CompanyHome extends ConsumerWidget {
     );
   }
 
-  Future<void> _create(BuildContext context) async {
+  Future<void> _create(BuildContext context, {UnbilledReceipt? receipt}) async {
     final l10n = AppLocalizations.of(context);
     final created = await showCdBottomSheet<bool>(
       context,
       title: l10n.newInvoiceTitle,
-      builder: (_) => const NewInvoiceForm(),
+      builder: (_) => NewInvoiceForm(receipt: receipt),
     );
     if (created != true || !context.mounted) return;
     await showCdToast(
@@ -170,11 +170,7 @@ class CompanyHome extends ConsumerWidget {
               for (final receipt in summary.unbilled)
                 _UnbilledCard(
                   receipt: receipt,
-                  onIssue: () => _run(
-                    context,
-                    () => controller.issueInvoiceFor(receipt.id),
-                    l10n.invoiceIssuedToast(receipt.payer),
-                  ),
+                  onIssue: () => _create(context, receipt: receipt),
                 ),
             ],
           ),

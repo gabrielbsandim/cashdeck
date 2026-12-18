@@ -29,6 +29,7 @@ const FISCAL: IssuerFiscalProfile = {
   municipalRegistration: '123456',
   cityCode: '3550308',
   cTribNac: '010101',
+  nbs: '115022000',
   taxRegime: 'SIMPLES_NACIONAL',
   simplesRatePercent: 6.5,
 }
@@ -243,6 +244,7 @@ describe('criterion 6: series, number and service', () => {
   it('takes cTribNac from fiscal, not from the draft service code', () => {
     const input = dpsInputFrom(draft({ serviceCode: '9.99' }), AT)
     expect(input.service.cTribNac).toBe('010101')
+    expect(input.service.nbs).toBe('115022000')
   })
 
   it('takes the description and the ISS rate from the draft', () => {

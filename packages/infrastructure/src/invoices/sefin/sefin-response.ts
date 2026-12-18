@@ -1,5 +1,10 @@
 import { gunzipSync } from 'node:zlib'
-import { type DistributedNfse, type NfseLot } from '@cashdeck/application'
+import {
+  type ClientAddress,
+  type DistributedNfse,
+  type NfseLot,
+} from '@cashdeck/application'
+import { isoCurrency } from '@/invoices/bacen-currency'
 
 export type SefinNfse = { accessKey: string; number: string; xml: string }
 export type SefinRejection = { code: string; message: string }
@@ -222,7 +227,33 @@ function takerOf(xml: string, nsu: number): DistributedNfse['taker'] {
     name: readText(toma, 'xNome') ?? '',
     taxId,
     country: countryOf(toma, nsu),
+    address: foreignAddressOf(toma),
   }
+}
+
+// An incomplete address is dropped: a later export could not be sent with it.
+function foreignAddressOf(toma: string): ClientAddress | null {
+  if (!readBlock(toma, 'endExt')) return null
+  const street = readText(toma, 'xLgr')
+  const number = readText(toma, 'nro')
+  const district = readText(toma, 'xBairro')
+  const city = readText(toma, 'xCidade')
+  const state = readText(toma, 'xEstProvReg')
+  const postalCode = readText(toma, 'cEndPost')
+  if (!street || !number || !district || !city || !state || !postalCode) {
+    return null
+  }
+  const complement = readText(toma, 'xCpl')
+  return { street, number, complement, district, city, state, postalCode }
+}
+
+// A currency the app does not map leaves the note in BRL instead of stopping
+// the import.
+function foreignOf(xml: string): DistributedNfse['foreign'] {
+  const trade = readBlock(xml, 'comExt')
+  const currency = isoCurrency(readTag(trade, 'tpMoeda') ?? '')
+  const cents = centsOf(readTag(trade, 'vFatura') ?? '')
+  return currency && cents ? { currency, cents } : null
 }
 
 function readNote(
@@ -256,6 +287,7 @@ function readNote(
     serviceCode,
     description,
     dpsId: DPS_ID.exec(xml)?.[1] ?? null,
+    foreign: foreignOf(xml),
     taker: takerOf(xml, nsu),
   }
 }

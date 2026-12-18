@@ -181,6 +181,7 @@ final JsonMap _issuer = {
   'municipalRegistration': '123',
   'cityCode': '4205407',
   'cTribNac': '010701',
+  'nbs': '115013000',
   'serviceCode': {'code': '01.07', 'description': 'Suporte'},
 };
 
@@ -431,7 +432,6 @@ void main() {
         InternalTransferKind.proLabore,
       );
       expect(await repository.approveDraft('d 1'), isA<Ok<CompanySummary>>());
-      expect(await repository.issueInvoiceFor('t1'), isA<Ok<CompanySummary>>());
     });
 
     test('reads a draft and patches only what changed', () async {
@@ -1219,6 +1219,7 @@ void main() {
         'serviceCode': '01.07',
         'cityCode': '4205407',
         'cTribNac': '010701',
+        'nbs': '115013000',
       });
       expect(setup.cityCode, '4205407');
       expect(setup.cTribNac, '010701');
@@ -1246,6 +1247,7 @@ void main() {
             ..._issuer,
             'cityCode': null,
             'cTribNac': null,
+            'nbs': null,
           },
           'PUT /api/v1/invoices/issuer': _issuer,
         });
@@ -1254,6 +1256,7 @@ void main() {
         final setup = _ok(await repository.setup());
         expect(setup.cityCode, '');
         expect(setup.cTribNac, '');
+        expect(setup.nbs, '');
         await repository.save(setup);
         expect(_sent(dio, 1), {
           'kind': 'MUNICIPAL',

@@ -347,7 +347,13 @@ describe('readDistribution (S1 behaviours)', () => {
         serviceCode: '01.01',
         description: 'Software development services',
         dpsId: DPS_ID,
-        taker: { name: 'FICTIONAL BUYER SA', taxId: TAKER_CNPJ, country: 'BR' },
+        foreign: null,
+        taker: {
+          name: 'FICTIONAL BUYER SA',
+          taxId: TAKER_CNPJ,
+          country: 'BR',
+          address: null,
+        },
       },
     ])
   })
@@ -369,6 +375,7 @@ describe('readDistribution (S1 behaviours)', () => {
       name: 'FICTIONAL PERSON',
       taxId: TAKER_CPF,
       country: 'BR',
+      address: null,
     })
   })
 
@@ -384,6 +391,7 @@ describe('readDistribution (S1 behaviours)', () => {
       name: 'FICTIONAL ABROAD INC',
       taxId: 'PT123456789',
       country: 'US',
+      address: null,
     })
   })
 
@@ -399,6 +407,7 @@ describe('readDistribution (S1 behaviours)', () => {
       name: 'FICTIONAL ABROAD INC',
       taxId: null,
       country: 'US',
+      address: null,
     })
   })
 
@@ -466,6 +475,40 @@ describe('readDistribution (S1 behaviours)', () => {
     ).notes
     expect(only?.taker.country).toBe('US')
     expect(only?.taker.taxId).toBe('US123456789')
+  })
+
+  it('reads the whole foreign address, or none when a part is missing', () => {
+    const toma = '<NIF>US123456789</NIF><xNome>FICTIONAL ABROAD INC</xNome>'
+    const full = ABROAD_END.replace(
+      '</end>',
+      '<xCpl>Suite 5</xCpl><xBairro>A &amp; B</xBairro></end>',
+    )
+    const addressOf = (end: string) =>
+      readDistribution(200, lot([note(5, { toma, end })]), COMPANY, 4).notes[0]
+        ?.taker.address
+    expect(addressOf(full)).toEqual({
+      street: 'Main St',
+      number: '100',
+      complement: 'Suite 5',
+      district: 'A & B',
+      city: 'Springfield',
+      state: 'IL',
+      postalCode: '10001',
+    })
+    expect(addressOf(ABROAD_END)).toBeNull()
+  })
+
+  it.each([
+    ['220', '2399.00', { currency: 'USD', cents: 239900 }],
+    ['470', '2399.00', null],
+    ['220', '0.00', null],
+  ])('reads currency %s and %s as %j', (code, amount, foreign) => {
+    const trade = `<comExt><tpMoeda>${code}</tpMoeda><vFatura>${amount}</vFatura></comExt></serv>`
+    const xml = noteXml(keyOf(5)).replace('</serv>', trade)
+    const body = lot([{ nsu: 5, type: 'NFSE', xml }])
+    expect(readDistribution(200, body, COMPANY, 4).notes[0]?.foreign).toEqual(
+      foreign,
+    )
   })
 
   it('2: a CNPJ taker is BR even when an endExt names another country', () => {

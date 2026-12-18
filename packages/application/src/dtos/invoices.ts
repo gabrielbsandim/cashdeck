@@ -26,6 +26,7 @@ export const issuerSetupViewSchema = z.object({
   serviceCode: serviceCodeSchema,
   cityCode: z.string().nullable(),
   cTribNac: z.string().nullable(),
+  nbs: z.string().nullable(),
 })
 
 export type IssuerSetupView = z.infer<typeof issuerSetupViewSchema>
@@ -46,6 +47,12 @@ export const saveIssuerSchema = z.object({
     .trim()
     .transform(value => value.replaceAll('.', ''))
     .pipe(z.string().regex(/^\d{6}$/, 'Expected the 6 digit cTribNac'))
+    .optional(),
+  nbs: z
+    .string()
+    .trim()
+    .transform(value => value.replaceAll('.', ''))
+    .pipe(z.string().regex(/^\d{9}$/, 'Expected the 9 digit NBS code'))
     .optional(),
 })
 
@@ -158,6 +165,8 @@ export const createInvoiceDraftSchema = z.object({
   brlAmountCents: z.number().int().positive().optional(),
   competence: isoMonth,
   issueOn: isoDate,
+  // The company income this note bills; it leaves the unbilled list.
+  receiptId: z.string().min(1).optional(),
 })
 
 export const invoiceDetailViewSchema = invoiceViewSchema.extend({

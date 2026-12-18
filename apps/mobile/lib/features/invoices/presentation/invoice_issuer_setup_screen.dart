@@ -46,6 +46,7 @@ class InvoiceIssuerSetupScreen extends ConsumerWidget {
   static const serviceKey = Key('issuer-service');
   static const cityCodeKey = Key('issuer-city-code');
   static const cTribNacKey = Key('issuer-ctrib-nac');
+  static const nbsKey = Key('issuer-nbs');
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -225,6 +226,19 @@ class _IssuerFormState extends ConsumerState<_IssuerForm> {
             LengthLimitingTextInputFormatter(6),
           ],
           onChanged: (value) => _setup = _setup.copyWith(cTribNac: value),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        CdTextField(
+          key: InvoiceIssuerSetupScreen.nbsKey,
+          label: l10n.issuerNbsLabel,
+          helperText: l10n.issuerNbsHelper,
+          initialValue: _setup.nbs,
+          keyboardType: TextInputType.number,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(9),
+          ],
+          onChanged: (value) => _setup = _setup.copyWith(nbs: value),
         ),
         const SizedBox(height: AppSpacing.md),
         DropdownButtonFormField<ServiceCode>(

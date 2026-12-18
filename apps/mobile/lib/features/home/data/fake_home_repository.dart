@@ -263,10 +263,6 @@ final class FakeHomeRepository implements HomeRepository {
     return await _settle(id, [for (final draft in _company().drafts) draft.id]);
   }
 
-  @override
-  Future<Result<CompanySummary>> issueInvoiceFor(String receiptId) =>
-      _settle(receiptId, [for (final r in _company().unbilled) r.id]);
-
   List<InvoiceDraftDetail> _drafts() => [
     for (final draft in [
       InvoiceDraftDetail(
@@ -316,6 +312,7 @@ final class FakeHomeRepository implements HomeRepository {
   Future<Result<CompanySummary>> createDraft(NewInvoiceDraft draft) async {
     await _wait();
     final total = draft.brlTotal;
+    if (draft.receiptId case final id?) _done.add(id);
     _created.add(
       InvoiceDraftDetail(
         id: 'draft-new-${_created.length + 1}',

@@ -23,9 +23,6 @@ class HomeController extends AsyncNotifier<HomeSummary> {
   Future<AppFailure?> approveDraft(String id) async =>
       _apply(await ref.read(approveInvoiceDraftProvider).call(id));
 
-  Future<AppFailure?> issueInvoiceFor(String receiptId) async =>
-      _apply(await ref.read(issueInvoiceForReceiptProvider).call(receiptId));
-
   Future<AppFailure?> updateDraft(String id, InvoiceDraftEdit edit) async =>
       _apply(await ref.read(updateInvoiceDraftProvider).call(id, edit));
 
