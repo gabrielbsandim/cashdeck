@@ -8,7 +8,11 @@ import {
 import { type Invoice } from '@/ports/records'
 import { type Deps } from '@/use-cases/deps'
 import { findUnbilledReceipt, toInvoiceView } from '@/use-cases/invoices'
-import { isExportFor, saveClientFor } from '@/use-cases/invoice-templates'
+import {
+  clientFrom,
+  isExportFor,
+  saveClientFor,
+} from '@/use-cases/invoice-templates'
 import { required, requireEntity } from '@/use-cases/shared'
 
 type DraftDeps = Pick<
@@ -140,10 +144,11 @@ export function makeInvoiceDrafts(deps: DraftDeps) {
     const receipt = input.receiptId
       ? await findUnbilledReceipt(deps, entity, input.receiptId)
       : null
-    const client = await saveClientFor(deps, entity, input.client)
+    const client = await clientFrom(deps, entity, input.client)
     if (isExportFor(client) && amount.currency === 'BRL') {
       throw new ValidationError('An export needs its foreign currency.')
     }
+    await deps.invoices.saveClient(client)
     const now = deps.clock.now()
     const draft: Invoice = {
       id: deps.ids.next(),
