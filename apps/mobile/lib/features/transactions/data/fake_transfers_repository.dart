@@ -78,6 +78,23 @@ final class FakeTransfersRepository implements TransfersRepository {
   }
 
   @override
+  Future<Result<TransferDetail>> record(NewTransfer transfer) async {
+    await Future<void>.delayed(latency);
+    final toCompany = transfer.kind == TransferKind.capitalContribution;
+    return Ok(
+      TransferDetail(
+        id: 'transfer-recorded',
+        kind: transfer.kind,
+        amount: transfer.amount,
+        at: _clock.now(),
+        rail: 'Pix',
+        from: toCompany ? _person : _company,
+        to: toCompany ? _company : _person,
+      ),
+    );
+  }
+
+  @override
   Future<Result<LocalFile>> document(String id) async {
     final detail = await transfer(id);
     return switch (detail) {

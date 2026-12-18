@@ -1,6 +1,7 @@
 import 'package:cashdeck/core/result/result.dart';
 import 'package:cashdeck/features/home/domain/home_summary.dart';
 import 'package:cashdeck/features/home/domain/invoice_draft_edit.dart';
+import 'package:cashdeck/features/home/domain/monthly_close.dart';
 import 'package:cashdeck/features/home/domain/new_invoice_draft.dart';
 
 abstract interface class HomeRepository {
@@ -9,6 +10,9 @@ abstract interface class HomeRepository {
   Future<Result<FundingPlan>> funding();
 
   Future<Result<CompanySummary>> company();
+
+  /// Last month's close: what stays in the company and what goes to the owner.
+  Future<Result<MonthlyClose>> monthlyClose();
 
   Future<Result<ConsolidatedSummary>> consolidated();
 

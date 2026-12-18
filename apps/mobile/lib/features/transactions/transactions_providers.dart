@@ -64,3 +64,7 @@ final renameAccountProvider = Provider<RenameAccount>(
 final setAccountHolderProvider = Provider<SetAccountHolder>(
   (ref) => SetAccountHolder(ref.watch(accountsRepositoryProvider)),
 );
+
+final recordTransferProvider = Provider<RecordTransfer>(
+  (ref) => RecordTransfer(ref.watch(transfersRepositoryProvider)),
+);

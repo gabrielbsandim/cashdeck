@@ -3,6 +3,7 @@ import 'package:cashdeck/features/entities/domain/entity_scope.dart';
 import 'package:cashdeck/features/home/domain/home_repository.dart';
 import 'package:cashdeck/features/home/domain/home_summary.dart';
 import 'package:cashdeck/features/home/domain/invoice_draft_edit.dart';
+import 'package:cashdeck/features/home/domain/monthly_close.dart';
 import 'package:cashdeck/features/home/domain/new_invoice_draft.dart';
 
 /// The summary Início shows for [EntityScope].
@@ -28,6 +29,15 @@ final class LoadFundingPlan {
   final HomeRepository _repository;
 
   Future<Result<FundingPlan>> call() => _repository.funding();
+}
+
+/// Last month's close of the company.
+final class LoadMonthlyClose {
+  const new(this._repository);
+
+  final HomeRepository _repository;
+
+  Future<Result<MonthlyClose>> call() => _repository.monthlyClose();
 }
 
 final class ApproveInvoiceDraft {

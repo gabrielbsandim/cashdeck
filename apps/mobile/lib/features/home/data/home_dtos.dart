@@ -1,8 +1,11 @@
 import 'package:cashdeck/core/money/money.dart';
 import 'package:cashdeck/core/network/json_reader.dart';
+import 'package:cashdeck/core/time/year_month.dart';
 import 'package:cashdeck/features/home/domain/home_summary.dart';
 import 'package:cashdeck/features/home/domain/invoice_draft_edit.dart';
+import 'package:cashdeck/features/home/domain/monthly_close.dart';
 import 'package:cashdeck/features/home/domain/new_invoice_draft.dart';
+import 'package:cashdeck/features/transactions/data/api_transfers_repository.dart';
 
 const Map<String, BudgetCategory> _categories = {
   'transport': BudgetCategory.transport,
@@ -239,5 +242,32 @@ InvoiceClientProfile invoiceClientProfileFromJson(JsonMap json) {
       readInt(json, 'amountCents'),
       currency: readString(json, 'currency'),
     ),
+  );
+}
+
+Money? _optionalMoney(JsonMap json, String key) {
+  final value = readOptionalMap(json, key);
+  return value == null ? null : moneyFromJson(value);
+}
+
+CloseStep _closeStepFromJson(JsonMap json) => CloseStep(
+  order: readInt(json, 'order'),
+  kind: readEnum(json, 'kind', transferKinds),
+  amount: _optionalMoney(json, 'amount'),
+  recorded: readMoney(json, 'recorded'),
+  left: _optionalMoney(json, 'left'),
+);
+
+MonthlyClose monthlyCloseFromJson(JsonMap json) {
+  final steps = readMapList(json, 'steps').map(_closeStepFromJson).toList()
+    ..sort((a, b) => a.order.compareTo(b.order));
+  return MonthlyClose(
+    competence: YearMonth.parse(readString(json, 'competence')),
+    cash: readMoney(json, 'cash'),
+    reserve: readMoney(json, 'reserve'),
+    pending: readMoney(json, 'pending'),
+    revenueMissing: readBool(json, 'revenueMissing'),
+    proLabore: steps.first,
+    distribution: steps.last,
   );
 }

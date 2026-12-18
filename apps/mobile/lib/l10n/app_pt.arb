@@ -4568,5 +4568,49 @@
   "retryPaymentToast": "A conta voltou para o passo 1.",
   "retryPaymentRefused": "Não dá para tentar de novo agora. Confira no banco se um pagamento anterior já saiu.",
   "retryPaymentPaid": "Pago na nova tentativa.",
-  "retryPaymentFellBack": "A nova tentativa também falhou. A conta segue no passo 3."
+  "retryPaymentFellBack": "A nova tentativa também falhou. A conta segue no passo 3.",
+  "closeTitle": "Fechamento do mês",
+  "closeCompetence": "Competência: {month} de {year}",
+  "@closeCompetence": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      },
+      "year": {
+        "type": "int"
+      }
+    }
+  },
+  "closeCash": "Caixa da empresa",
+  "closeReserve": "Fica para impostos",
+  "closePending": "Contas a pagar",
+  "closeStepProLabore": "1. Pró-labore",
+  "closeStepProfit": "2. Distribuição de lucros",
+  "closeSent": "Enviado {amount}",
+  "@closeSent": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "closeLeft": "Falta {amount}",
+  "@closeLeft": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "closeProfitUnknown": "Faltam as notas do mês para calcular o lucro.",
+  "closeProfitAfter": "Envie depois do pró-labore.",
+  "closeRecord": "Registrar envio",
+  "closeRecordHint": "Faça o Pix no banco e registre aqui, para o extrato casar com o envio.",
+  "closeAmount": "Valor",
+  "closeFrom": "De",
+  "closeTo": "Para",
+  "closeNoAccounts": "Para registrar, é preciso uma conta corrente da empresa e uma pessoal.",
+  "closeAccountsFailed": "Não deu para carregar as contas.",
+  "closeSubmit": "Registrar",
+  "closeRecorded": "Envio registrado"
 }

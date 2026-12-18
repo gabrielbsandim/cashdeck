@@ -21,6 +21,10 @@ final loadFundingPlanProvider = Provider<LoadFundingPlan>(
   (ref) => LoadFundingPlan(ref.watch(homeRepositoryProvider)),
 );
 
+final loadMonthlyCloseProvider = Provider<LoadMonthlyClose>(
+  (ref) => LoadMonthlyClose(ref.watch(homeRepositoryProvider)),
+);
+
 final approveInvoiceDraftProvider = Provider<ApproveInvoiceDraft>(
   (ref) => ApproveInvoiceDraft(ref.watch(homeRepositoryProvider)),
 );

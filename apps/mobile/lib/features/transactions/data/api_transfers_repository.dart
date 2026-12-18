@@ -7,11 +7,14 @@ import 'package:cashdeck/features/entities/data/entity_dtos.dart';
 import 'package:cashdeck/features/transactions/domain/internal_transfer.dart';
 import 'package:dio/dio.dart';
 
-const Map<String, TransferKind> _kinds = {
+const Map<String, TransferKind> transferKinds = {
   'PROFIT_DISTRIBUTION': TransferKind.profitDistribution,
   'PRO_LABORE': TransferKind.proLabore,
   'CAPITAL_CONTRIBUTION': TransferKind.capitalContribution,
 };
+
+String transferKindName(TransferKind kind) =>
+    transferKinds.entries.firstWhere((entry) => entry.value == kind).key;
 
 TransferParty _party(JsonMap json) => TransferParty(
   owner: readEntityKind(json, 'owner'),
@@ -21,7 +24,7 @@ TransferParty _party(JsonMap json) => TransferParty(
 
 TransferDetail transferFromJson(JsonMap json) => TransferDetail(
   id: readString(json, 'id'),
-  kind: readEnum(json, 'kind', _kinds),
+  kind: readEnum(json, 'kind', transferKinds),
   amount: readMoney(json, 'amount'),
   at: readDateTime(json, 'at'),
   rail: readString(json, 'rail'),
@@ -44,6 +47,21 @@ final class ApiTransfersRepository implements TransfersRepository {
     );
     return transferFromJson(asJsonMap(unwrapData(response.data)));
   });
+
+  @override
+  Future<Result<TransferDetail>> record(NewTransfer transfer) =>
+      guardRequest(() async {
+        final response = await _dio.post<Object?>(
+          path,
+          data: <String, Object?>{
+            'kind': transferKindName(transfer.kind),
+            'amountCents': transfer.amount.cents,
+            'fromAccountId': transfer.fromAccountId,
+            'toAccountId': transfer.toAccountId,
+          },
+        );
+        return transferFromJson(asJsonMap(unwrapData(response.data)));
+      });
 
   /// The one page statement the server renders for the transfer.
   @override
