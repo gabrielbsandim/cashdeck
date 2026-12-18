@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { addDays, type Bill, Money } from '@cashdeck/domain'
+import { ConflictError } from '@/errors/errors'
 import { type ChatAction, EMPTY_DETAILS } from '@/ports/chat'
 import { type InternalTransfer } from '@/ports/records'
 import {
@@ -9,6 +10,7 @@ import {
   transaction,
 } from '@/testing/deps.test-helpers'
 import { TENANT } from '@/testing/scenario.test-helpers'
+import { makeRecordTransfer } from '@/use-cases/finance'
 import { makeMonthlyClose } from '@/use-cases/monthly-close'
 import { makePayroll } from '@/use-cases/payroll'
 import { makeTransferSweep } from '@/use-cases/transfer-sweep'
@@ -919,5 +921,95 @@ describe('criterion 14: the monthly close after a pro-labore Pix', () => {
     expect(after.steps[1]?.left).toEqual(before.steps[1]?.left)
     expect(after.steps[0]?.left.cents).toBe(0)
     expect(after.steps[0]?.recorded.cents).toBe(NET)
+  })
+})
+
+describe('the line the record rests on', () => {
+  it('dates the transfer by the line, not by the payment', async () => {
+    const scene = await setup()
+    await seedPix(
+      scene,
+      { createdAt: '2026-09-30T14:00:00Z' },
+      { paidAt: new Date('2026-09-30T15:00:00Z') },
+    )
+    await save(scene, debit('line-1', '2026-10-01'))
+    await scene.sweep(TENANT)
+    expect(
+      (await scene.deps.transfers.findById(TENANT, 'pix:bill-1'))?.at,
+    ).toEqual(new Date('2026-10-01T03:00:00.000Z'))
+  })
+
+  it.each([
+    ['a stranger', STRANGER, 0],
+    ['the company itself', PJ_TAX_ID, 0],
+    ['the owner', PF_TAX_ID, 1],
+  ])('with %s as counterparty records %i', async (_name, taxId, recorded) => {
+    const scene = await setup()
+    await seedPix(scene)
+    await save(scene, debit('line-1', '2026-10-06', { counterparty: taxId }))
+    expect((await scene.sweep(TENANT)).recorded).toBe(recorded)
+  })
+
+  it('links a hand transfer before recording, even outside the blocking days', async () => {
+    const scene = await setup()
+    await seedPix(scene)
+    await save(scene, debit('line-1', '2026-10-08'))
+    await scene.deps.transfers.save(
+      handTransfer('hand-1', { at: new Date('2026-10-09T03:00:00.000Z') }),
+    )
+    expect((await scene.sweep(TENANT)).recorded).toBe(0)
+    expect(await groupOf(scene, 'line-1')).toBe('hand-1')
+  })
+
+  it('resumes the line it claimed, past a closer one and a hand transfer', async () => {
+    const scene = await setup()
+    await seedPix(scene)
+    await save(
+      scene,
+      debit('line-0', '2026-10-06', { counterparty: PF_TAX_ID }),
+      debit('line-1', '2026-10-07', { transferGroupId: 'pix:bill-1' }),
+    )
+    await scene.deps.accounts.save(
+      account({ id: 'pj-sav', entityId: 'pj', type: 'SAVINGS' }),
+    )
+    await scene.deps.transfers.save(
+      handTransfer('hand-1', { fromAccountId: 'pj-sav' }),
+    )
+    expect((await scene.sweep(TENANT)).recorded).toBe(1)
+    expect(await groupOf(scene, 'line-0')).toBeNull()
+    expect(
+      (await scene.deps.transfers.findById(TENANT, 'pix:bill-1'))?.at,
+    ).toEqual(new Date('2026-10-07T03:00:00.000Z'))
+  })
+})
+
+describe('recording by hand after the sweep', () => {
+  const byHand = (scene: Scene) =>
+    makeRecordTransfer(scene.deps)(TENANT, {
+      kind: 'PRO_LABORE',
+      amountCents: AMOUNT,
+      fromAccountId: 'pj-chk',
+      toAccountId: 'pf-chk',
+      at: '2026-10-07T12:00:00.000Z',
+      rail: 'PIX',
+    })
+
+  it('is refused while the only debit belongs to the recorded Pix', async () => {
+    const scene = await setup()
+    await seedPix(scene)
+    await save(scene, debit('line-1'))
+    await scene.sweep(TENANT)
+    await expect(byHand(scene)).rejects.toThrow(ConflictError)
+    expect(await everyTransfer(scene)).toHaveLength(1)
+  })
+
+  it('is taken when another debit of the same amount is free', async () => {
+    const scene = await setup()
+    await seedPix(scene)
+    await save(scene, debit('line-1'))
+    await scene.sweep(TENANT)
+    await save(scene, debit('line-2', '2026-10-07'))
+    const view = await byHand(scene)
+    expect(await groupOf(scene, 'line-2')).toBe(view.id)
   })
 })

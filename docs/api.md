@@ -757,7 +757,8 @@ and the person's income.
   contribution from a PF to a PJ account; any other direction is a 422. Unlinked transactions of the
   same amount within two days on each account are linked to it, and a line
   that arrives later is linked after a sync, for transfers of the last 30 days.
-  Returns the `TransferDetail`, 201.
+  409 when the only debit of that amount around that day already belongs to a
+  Pix recorded from the statement. Returns the `TransferDetail`, 201.
 - `GET /transfers/{id}/document`: the transfer statement as a one page PDF
   (`application/pdf`): kind, amount, date, rail, both parties and `document`
   as the reference.
@@ -1527,11 +1528,12 @@ A `purpose` says the company is paying its owner, so it needs `entity: "PJ"` and
 a key the directory shows as the owner's, at the bank of exactly one personal
 checking account (an account with another person as `holder` does not count);
 otherwise it is a 422 and nothing is stored. Once the Pix is paid by a rail or
-found in the statement, and its debit line is in a company cash account, the
+found in the statement, and its debit line is in a company cash account (with no
+counterparty or the owner's), the
 [internal transfer](#internal-transfers) `pix:<billId>` is recorded, once, on
-the day of that line. A transfer of the same kind and amount recorded by hand
-within 2 days of the payment takes its place. A bill marked paid by hand records
-nothing.
+the day of that line. A transfer of the same kind and amount already recorded by
+hand within 2 days of the payment takes its place, and `POST /transfers` answers
+409 once the statement recorded it. A bill marked paid by hand records nothing.
 
 `scripts/pix-request.mjs` is a client for both (Node 24, no install):
 
