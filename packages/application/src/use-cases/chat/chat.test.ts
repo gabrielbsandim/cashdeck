@@ -26,6 +26,7 @@ import {
 import { ensureCategories } from '@/use-cases/categorization'
 import { DEFAULT_CHAT_CONFIG, makeChat } from '@/use-cases/chat/chat'
 import { ISSUER_COLLECTION } from '@/use-cases/invoices'
+import { makePixContacts } from '@/use-cases/pix-contacts'
 
 const usage = { inputTokens: 1, outputTokens: 1, costMillicents: 500 }
 
@@ -611,5 +612,90 @@ describe('message input', () => {
         ],
       }).success,
     ).toBe(false)
+  })
+})
+
+describe('a proposed Pix after its contact changed', () => {
+  async function propose() {
+    const { deps, chat } = await setup()
+    const contacts = makePixContacts(deps)
+    const ana = await contacts.create(TENANT, {
+      name: 'Ana Souza',
+      pixKey: 'ana@example.com',
+    })
+    const thread = await chat.createThread(TENANT, { scope: 'PF' })
+    deps.llm
+      .enqueue(use('send_pix', { contactId: ana.id, amount: 50.5 }))
+      .enqueue(say('Confirme o Pix.'))
+    const turn = await chat.sendMessage(
+      TENANT,
+      thread.id,
+      message('Manda 50,50 pro @ana.souza'),
+    )
+    const action = turn.messages[1]?.actions[0]
+    const rail = deps.rails.get('ASAAS') as FakePaymentRail
+    return { deps, chat, contacts, ana, rail, actionId: action?.id as string }
+  }
+
+  const noBills = async (deps: Awaited<ReturnType<typeof propose>>['deps']) =>
+    (await deps.bills.list(TENANT, {}, { limit: 50 })).items
+
+  it('pays nothing when the key changed between the card and the tap', async () => {
+    const { deps, chat, contacts, ana, rail, actionId } = await propose()
+    await contacts.update(TENANT, ana.id, { pixKey: 'ana.new@example.com' })
+    const confirmed = await chat.confirmAction(TENANT, actionId, {})
+    expect(confirmed.status).toBe('FAILED')
+    expect(confirmed.error).toEqual(expect.any(String))
+    expect(confirmed.result).toBeNull()
+    expect(await noBills(deps)).toEqual([])
+    expect(rail.requests).toEqual([])
+    expect((await deps.chat.findAction(TENANT, actionId))?.status).toBe(
+      'FAILED',
+    )
+  })
+
+  it('still pays when only the contact name changed', async () => {
+    const { deps, chat, contacts, ana, rail, actionId } = await propose()
+    await contacts.update(TENANT, ana.id, { name: 'Ana S. Lima' })
+    const confirmed = await chat.confirmAction(TENANT, actionId, {})
+    expect(confirmed.status).toBe('CONFIRMED')
+    expect(await noBills(deps)).toHaveLength(1)
+    expect(rail.requests).toHaveLength(1)
+  })
+})
+
+describe('the history sent to the model', () => {
+  it('starts with the user when the thread starts with an assistant card', async () => {
+    const { deps, chat } = await setup()
+    const thread = await chat.createThread(TENANT, { scope: 'PF' })
+    await deps.chat.saveMessage({
+      id: 'card-1',
+      tenantId: TENANT,
+      threadId: thread.id,
+      role: 'assistant',
+      content: 'Notebook pediu um Pix. Nada foi enviado ainda.',
+      notice: null,
+      tools: [],
+      createdAt: new Date(NOW.getTime() - 1000),
+    })
+    deps.llm.enqueue(say('Certo.'))
+    await chat.sendMessage(TENANT, thread.id, message('O que é isso?'))
+    const sent = deps.llm.calls[0]?.messages ?? []
+    expect(sent[0]?.role).toBe('user')
+    expect(sent.at(-1)?.content).toContain('O que é isso?')
+  })
+
+  it('starts with the user when the history window cuts at an assistant', async () => {
+    const { deps, chat } = await setup({ historyLimit: 3 })
+    const thread = await chat.createThread(TENANT, { scope: 'PF' })
+    deps.llm.enqueue(say('Primeira.'))
+    await chat.sendMessage(TENANT, thread.id, message('Um'))
+    deps.llm.enqueue(say('Segunda.'))
+    await chat.sendMessage(TENANT, thread.id, message('Dois'))
+    deps.llm.enqueue(say('Terceira.'))
+    await chat.sendMessage(TENANT, thread.id, message('Três'))
+    const sent = deps.llm.calls[2]?.messages ?? []
+    expect(sent[0]?.role).toBe('user')
+    expect(sent.at(-1)?.content).toContain('Três')
   })
 })

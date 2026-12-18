@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { type PrismaClient } from '@prisma/client'
 import { describe, expect, it, vi } from 'vitest'
 import { createDeviceSession } from '@cashdeck/domain'
@@ -61,6 +64,33 @@ describe('prisma device sessions', () => {
       create: session,
       update: session,
     })
+  })
+})
+
+describe('prisma device session scope', () => {
+  it('declares the column with FULL as the default for existing rows', () => {
+    const root = fileURLToPath(new URL('../../prisma', import.meta.url))
+    const schema = readFileSync(join(root, 'schema.prisma'), 'utf8')
+    const model = /model DeviceSession \{[^}]*\}/.exec(schema)?.[0] ?? ''
+    expect(model).toMatch(/\bscope\s+\w+\s+@default\("?FULL"?\)/)
+    const migrations = readdirSync(join(root, 'migrations'), {
+      withFileTypes: true,
+    })
+      .filter(entry => entry.isDirectory())
+      .map(entry =>
+        readFileSync(
+          join(root, 'migrations', entry.name, 'migration.sql'),
+          'utf8',
+        ),
+      )
+    expect(
+      migrations.some(
+        sql =>
+          /device_sessions/.test(sql) &&
+          /"scope"/.test(sql) &&
+          /DEFAULT 'FULL'/.test(sql),
+      ),
+    ).toBe(true)
   })
 })
 

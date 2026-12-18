@@ -12,6 +12,7 @@ import {
   InMemoryDeviceSessionRepository,
 } from '@/testing/sessions'
 import { FixedClock, SequentialIdGenerator } from '@/testing/system'
+import { createSessionSchema, sessionViewSchema } from '@/dtos/sessions'
 import { makeDeviceSessions, sessionActorId } from '@/use-cases/sessions'
 
 const NOW = new Date('2026-10-11T12:00:00.000Z')
@@ -138,5 +139,66 @@ describe('device sessions', () => {
     await expect(sessions.revoke(TENANT, 'missing', actor)).rejects.toThrow(
       NotFoundError,
     )
+  })
+})
+
+describe('device session scope', () => {
+  it('is FULL when the input names no scope', async () => {
+    const { deps, sessions } = setup()
+    const created = await sessions.create(
+      TENANT,
+      createSessionSchema.parse(phone),
+      ACTOR,
+    )
+    expect(created.session.scope).toBe('FULL')
+    expect((await deps.sessions.findById(TENANT, 's_1'))?.scope).toBe('FULL')
+    expect(deps.audit.events[0]?.details).toMatchObject({ scope: 'FULL' })
+  })
+
+  it('stores a REQUEST scope, shows it and audits it on create and revoke', async () => {
+    const { deps, sessions } = setup()
+    const created = await sessions.create(
+      TENANT,
+      createSessionSchema.parse({ ...phone, scope: 'REQUEST' }),
+      ACTOR,
+    )
+    expect(created.session.scope).toBe('REQUEST')
+    expect((await deps.sessions.findById(TENANT, 's_1'))?.scope).toBe('REQUEST')
+    expect((await sessions.authenticate(TENANT, created.token)).scope).toBe(
+      'REQUEST',
+    )
+    expect((await sessions.list(TENANT, 's_1'))[0]?.scope).toBe('REQUEST')
+    await sessions.revoke(TENANT, 's_1', ACTOR)
+    expect(
+      deps.audit.events.map(event => [event.action, event.details]),
+    ).toEqual([
+      [
+        'session.create',
+        { deviceName: 'Pixel', platform: 'ANDROID', scope: 'REQUEST' },
+      ],
+      [
+        'session.revoke',
+        { deviceName: 'Pixel', platform: 'ANDROID', scope: 'REQUEST' },
+      ],
+    ])
+  })
+
+  it('defaults the schema to FULL and refuses an unknown scope', () => {
+    expect(createSessionSchema.parse(phone).scope).toBe('FULL')
+    expect(
+      createSessionSchema.safeParse({ ...phone, scope: 'ADMIN' }).success,
+    ).toBe(false)
+    expect(
+      sessionViewSchema.parse({
+        id: 's',
+        deviceName: 'Pixel',
+        platform: 'ANDROID',
+        scope: 'REQUEST',
+        createdAt: 'a',
+        lastUsedAt: 'b',
+        expiresAt: 'c',
+        current: false,
+      }).scope,
+    ).toBe('REQUEST')
   })
 })
