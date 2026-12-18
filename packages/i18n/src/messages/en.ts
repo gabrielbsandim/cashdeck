@@ -44,6 +44,7 @@ export const en: Messages = {
     transferKind: {
       PROFIT_DISTRIBUTION: 'Profit distribution',
       PRO_LABORE: 'Pro-labore',
+      CAPITAL_CONTRIBUTION: 'Capital contribution',
     },
   },
   errors: {

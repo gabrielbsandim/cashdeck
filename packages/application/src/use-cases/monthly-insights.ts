@@ -12,6 +12,7 @@ import {
   type MonthlyInsightsQuery,
   type SubscriptionsView,
 } from '@/dtos/insights'
+import { TRANSFER_DIRECTIONS } from '@/ports/records'
 import { type Deps } from '@/use-cases/deps'
 import {
   billsDueIn,
@@ -241,7 +242,9 @@ export function makeMonthlyInsights(deps: MonthlyDeps) {
     )
     return {
       transfers: cents(
-        transfers.reduce((sum, transfer) => sum + transfer.amount.cents, 0),
+        transfers
+          .filter(transfer => TRANSFER_DIRECTIONS[transfer.kind].from === 'PJ')
+          .reduce((sum, transfer) => sum + transfer.amount.cents, 0),
       ),
       taxes: cents(totalOf(taxes)),
     }

@@ -228,6 +228,17 @@ function incomeKey(
   return transaction.counterparty ?? recurrenceKey(transaction)
 }
 
+// The owner topping up the company is their own money, not company income.
+function isContribution(
+  transaction: Transaction,
+  kinds: ReadonlyMap<string, TransferKind>,
+): boolean {
+  if (transaction.transferGroupId === null) {
+    return false
+  }
+  return kinds.get(transaction.transferGroupId) === 'CAPITAL_CONTRIBUTION'
+}
+
 function billObligations(
   bills: readonly Bill[],
   isAutoDebit: (bill: Bill) => boolean,
@@ -330,7 +341,12 @@ export function makeSafeToSpend(deps: SafeToSpendDeps) {
     const own = new Set([entity.taxId.value, ...members])
     return expectedIncome(
       recent
-        .filter(tx => tx.amount.isPositive() && !own.has(tx.counterparty ?? ''))
+        .filter(
+          tx =>
+            tx.amount.isPositive() &&
+            !own.has(tx.counterparty ?? '') &&
+            !isContribution(tx, kinds),
+        )
         .map(tx => ({
           key: incomeKey(tx, kinds),
           on: tx.bookedOn,

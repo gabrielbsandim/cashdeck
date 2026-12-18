@@ -39,6 +39,7 @@ const copy: ReceiptCopy = {
     transferKind: {
       PROFIT_DISTRIBUTION: 'Profit distribution',
       PRO_LABORE: 'Pro-labore',
+      CAPITAL_CONTRIBUTION: 'Capital contribution',
     },
   },
 }

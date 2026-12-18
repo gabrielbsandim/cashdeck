@@ -88,6 +88,7 @@ class _Detail extends ConsumerWidget {
     final title = switch (transfer.kind) {
       TransferKind.profitDistribution => l10n.transferProfitDistribution,
       TransferKind.proLabore => l10n.transferProLabore,
+      TransferKind.capitalContribution => l10n.transferCapitalContribution,
     };
     final secondary = AppTextStyles.bodyMd.copyWith(
       color: palette.onSurfaceVariant,

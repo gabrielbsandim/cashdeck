@@ -79,8 +79,9 @@ the HTTP contract is in [api.md](api.md).
 - Separate entity with its own accounts, bills, budgets and reports.
 - Monthly tax calendar: DAS (Simples Nacional), DARF from DCTFWeb (pro-labore
   INSS and IRRF), and any other guide the accountant sends.
-- Profit distribution to the PF modeled as an inter-entity transfer, so neither
-  side reads it as income or expense twice.
+- Profit distribution to the PF, and the owner's capital contribution back to
+  the PJ, modeled as inter-entity transfers, so neither side reads them as
+  income or expense twice.
 - **Invoices (NFS-e)**, section 5.
 
 ### 3.4 AI

@@ -277,7 +277,7 @@ fixed Asaas items (person only) and the budgets left this month.
     "company": Money,
     "externalIn": Money,
     "externalOut": Money,
-    "transfers": [{ "id": string, "kind": "PROFIT_DISTRIBUTION" | "PRO_LABORE", "amount": Money, "on": date }]
+    "transfers": [{ "id": string, "kind": "PROFIT_DISTRIBUTION" | "PRO_LABORE" | "CAPITAL_CONTRIBUTION", "amount": Money, "on": date }]
   }
 }
 ```
@@ -691,14 +691,15 @@ call never fails the sync; the rest waits for the next one.
 
 ### Internal transfers
 
-Money between the person and the company. A profit distribution is neutral on
-both sides; a pro-labore is the company's expense and the person's income.
+Money between the person and the company. A profit distribution and a capital
+contribution are neutral on both sides; a pro-labore is the company's expense
+and the person's income.
 
 `TransferDetail`:
 
 ```json
 {
-  "id": string, "kind": "PROFIT_DISTRIBUTION" | "PRO_LABORE", "amount": Money,
+  "id": string, "kind": "PROFIT_DISTRIBUTION" | "PRO_LABORE" | "CAPITAL_CONTRIBUTION", "amount": Money,
   "at": timestamp, "rail": string,
   "from": { "owner": "PF"|"PJ", "holder": string, "account": string, "accountId": string },
   "to": { "owner": "PF"|"PJ", "holder": string, "account": string, "accountId": string },
@@ -709,7 +710,8 @@ both sides; a pro-labore is the company's expense and the person's income.
 - `GET /transfers?month=YYYY-MM`: `data` is `[TransferDetail]`, newest first.
 - `GET /transfers/{id}`: `data` is `TransferDetail`.
 - `POST /transfers`: body `{ kind, amountCents: int, fromAccountId, toAccountId, at?: timestamp, rail?: string, document?: string }`.
-  The accounts must belong to different entities. Unlinked transactions of the
+  Pro-labore and profit distribution go from a PJ to a PF account and a capital
+  contribution from a PF to a PJ account; any other direction is a 422. Unlinked transactions of the
   same amount within two days on each account are linked to it. Returns the
   `TransferDetail`, 201.
 - `GET /transfers/{id}/document`: the transfer statement as a one page PDF

@@ -272,7 +272,7 @@ final class TaxEstimate extends Equatable {
   List<Object?> get props => [amount, due];
 }
 
-enum InternalTransferKind { profitDistribution, proLabore }
+enum InternalTransferKind { profitDistribution, proLabore, capitalContribution }
 
 /// Money moving between the person and the company: it leaves one entity
 /// and enters the other, so the consolidated view never counts it twice.
