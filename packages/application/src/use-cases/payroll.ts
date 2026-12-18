@@ -2,6 +2,7 @@ import {
   estimateCpp,
   Money,
   proLaboreInss,
+  proLaboreIrrf,
   type SimplesAnnex,
 } from '@cashdeck/domain'
 import { type z } from 'zod'
@@ -101,7 +102,8 @@ export async function payrollWindow(
     .sort((a, b) => b.month.localeCompare(a.month))
 }
 
-// A month without payroll entered repeats the latest pro-labore before it.
+// A month without payroll entered repeats the latest pro-labore before it. The
+// one DCTFWeb DARF collects the partner's INSS and the IRRF withheld.
 export async function proLaboreGuide(
   deps: Pick<Deps, 'documents'>,
   tenantId: string,
@@ -110,7 +112,12 @@ export async function proLaboreGuide(
   const entry = (await payrollWindow(deps, tenantId, competence)).find(
     candidate => candidate.proLaboreCents > 0,
   )
-  return entry ? proLaboreInss(Money.of(entry.proLaboreCents)) : null
+  if (!entry) {
+    return null
+  }
+  const gross = Money.of(entry.proLaboreCents)
+  const inss = proLaboreInss(gross)
+  return inss.add(proLaboreIrrf(gross, inss))
 }
 
 const NOTHING_ENTERED: RevenueEntry = {

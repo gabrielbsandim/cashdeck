@@ -640,7 +640,7 @@
     }
   },
   "dasEstimated": "DAS estimado",
-  "inssEstimated": "INSS do pró-labore",
+  "inssEstimated": "DARF do pró-labore (INSS + IRRF)",
   "dasDueOn": "vence {date}",
   "@dasDueOn": {
     "placeholders": {

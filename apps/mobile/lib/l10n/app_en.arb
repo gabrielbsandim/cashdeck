@@ -232,7 +232,7 @@
   "billedInMonth": "Billed in {month}",
   "invoiceCount": "{count, plural, =1{1 invoice} other{{count} invoices}}",
   "dasEstimated": "Estimated DAS",
-  "inssEstimated": "Pro-labore INSS",
+  "inssEstimated": "Pro-labore DARF (INSS + IRRF)",
   "dasDueOn": "due {date}",
   "taxesDue": "Taxes due",
   "calendarButton": "Calendar",
