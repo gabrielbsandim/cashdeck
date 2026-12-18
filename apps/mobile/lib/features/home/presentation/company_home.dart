@@ -21,6 +21,7 @@ import 'package:cashdeck/features/home/presentation/home_controller.dart';
 import 'package:cashdeck/features/home/presentation/home_labels.dart';
 import 'package:cashdeck/features/home/presentation/home_sections.dart';
 import 'package:cashdeck/features/home/presentation/invoice_draft_editor.dart';
+import 'package:cashdeck/features/home/presentation/monthly_close_card.dart';
 import 'package:cashdeck/features/home/presentation/new_invoice_form.dart';
 import 'package:cashdeck/features/outlook/presentation/net_worth_card.dart';
 import 'package:cashdeck/features/outlook/presentation/safe_to_spend_card.dart';
@@ -30,8 +31,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 /// Início for the company: cash, what is free to spend, what was billed, the
-/// DAS estimate, net worth, taxes due, drafts to approve and money received
-/// without an invoice.
+/// DAS estimate, last month's close, net worth, taxes due, drafts to approve
+/// and money received without an invoice.
 class CompanyHome extends ConsumerWidget {
   const new({required this.summary, super.key});
 
@@ -128,6 +129,7 @@ class CompanyHome extends ConsumerWidget {
             amount: inss.amount,
             caption: l10n.dasDueOn(inss.due.dayMonth),
           ),
+        const MonthlyCloseCard(),
         const NetWorthCard(),
         DueSoonSection(
           bills: taxes,

@@ -3,10 +3,13 @@ import 'package:cashdeck/core/money/money.dart';
 import 'package:cashdeck/core/result/result.dart';
 import 'package:cashdeck/core/time/calendar_date.dart';
 import 'package:cashdeck/core/time/clock.dart';
+import 'package:cashdeck/core/time/year_month.dart';
 import 'package:cashdeck/features/home/domain/home_repository.dart';
 import 'package:cashdeck/features/home/domain/home_summary.dart';
 import 'package:cashdeck/features/home/domain/invoice_draft_edit.dart';
+import 'package:cashdeck/features/home/domain/monthly_close.dart';
 import 'package:cashdeck/features/home/domain/new_invoice_draft.dart';
+import 'package:cashdeck/features/transactions/domain/internal_transfer.dart';
 
 /// Fictional balances around today. Created, edited and approved drafts and
 /// issued invoices live in memory for the session.
@@ -129,6 +132,34 @@ final class FakeHomeRepository implements HomeRepository {
             receivedOn: today.addDays(-5),
           ),
       ],
+    );
+  }
+
+  @override
+  Future<Result<MonthlyClose>> monthlyClose() async {
+    await _wait();
+    return Ok(
+      MonthlyClose(
+        competence: YearMonth.of(_today).add(-1),
+        cash: _companyCash,
+        reserve: const Money(196_538),
+        pending: const Money(45_000),
+        revenueMissing: false,
+        proLabore: const CloseStep(
+          order: 1,
+          kind: TransferKind.proLabore,
+          amount: Money(470_500),
+          recorded: Money(0),
+          left: Money(470_500),
+        ),
+        distribution: const CloseStep(
+          order: 2,
+          kind: TransferKind.profitDistribution,
+          amount: Money(3_905_962),
+          recorded: Money(0),
+          left: Money(3_905_962),
+        ),
+      ),
     );
   }
 

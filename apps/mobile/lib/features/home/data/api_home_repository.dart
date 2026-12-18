@@ -5,6 +5,7 @@ import 'package:cashdeck/features/home/data/home_dtos.dart';
 import 'package:cashdeck/features/home/domain/home_repository.dart';
 import 'package:cashdeck/features/home/domain/home_summary.dart';
 import 'package:cashdeck/features/home/domain/invoice_draft_edit.dart';
+import 'package:cashdeck/features/home/domain/monthly_close.dart';
 import 'package:cashdeck/features/home/domain/new_invoice_draft.dart';
 import 'package:dio/dio.dart';
 
@@ -41,6 +42,11 @@ final class ApiHomeRepository implements HomeRepository {
   @override
   Future<Result<CompanySummary>> company() =>
       guardRequest(() async => companyFromJson(await _get('company')));
+
+  @override
+  Future<Result<MonthlyClose>> monthlyClose() => guardRequest(
+    () async => monthlyCloseFromJson(await _get('company/close')),
+  );
 
   @override
   Future<Result<ConsolidatedSummary>> consolidated() => guardRequest(

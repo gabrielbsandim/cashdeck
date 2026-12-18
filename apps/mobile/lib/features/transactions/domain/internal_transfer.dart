@@ -49,8 +49,26 @@ final class TransferDetail extends Equatable {
   List<Object?> get props => [id, kind, amount, at, rail, from, to, document];
 }
 
+/// A transfer the user already made in the bank, to record in the app.
+final class NewTransfer {
+  const new({
+    required this.kind,
+    required this.amount,
+    required this.fromAccountId,
+    required this.toAccountId,
+  });
+
+  final TransferKind kind;
+  final Money amount;
+  final String fromAccountId;
+  final String toAccountId;
+}
+
 abstract interface class TransfersRepository {
   Future<Result<TransferDetail>> transfer(String id);
+
+  /// Records [transfer]; the server links the statement lines that match it.
+  Future<Result<TransferDetail>> record(NewTransfer transfer);
 
   /// The file attached to the transfer, such as the distribution minutes.
   Future<Result<LocalFile>> document(String id);

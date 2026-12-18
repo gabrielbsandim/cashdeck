@@ -1,5 +1,6 @@
 import 'package:cashdeck/core/result/result.dart';
 import 'package:cashdeck/features/entities/domain/entity_scope.dart';
+import 'package:cashdeck/features/transactions/domain/internal_transfer.dart';
 import 'package:cashdeck/features/transactions/domain/transaction.dart';
 
 /// One page of the transactions [TransactionQuery] asks for, newest first.
@@ -58,4 +59,14 @@ final class ListCategories {
       Err(:final failure) => Err(failure),
     };
   }
+}
+
+/// Records a transfer between the company and the person.
+final class RecordTransfer {
+  const new(this._repository);
+
+  final TransfersRepository _repository;
+
+  Future<Result<TransferDetail>> call(NewTransfer transfer) =>
+      _repository.record(transfer);
 }
