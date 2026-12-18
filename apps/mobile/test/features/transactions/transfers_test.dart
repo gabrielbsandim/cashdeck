@@ -104,6 +104,19 @@ void main() {
     expect(find.byKey(TransferDetailScreen.documentKey), findsNothing);
   });
 
+  testWidgets('a contribution enters the company and leaves the person', (
+    tester,
+  ) async {
+    await pumpRoute(tester, AppRoutes.transfer('transfer-contribution'));
+
+    expect(find.text(l10n.transferCapitalContribution), findsNWidgets(2));
+    expect(find.text(l10n.countsCompanyContribution), findsOneWidget);
+    expect(find.text(l10n.countsPersonalContribution), findsOneWidget);
+    expect(find.text(l10n.neutralBadge), findsNWidgets(3));
+    expect(find.byKey(TransferDetailScreen.documentKey), findsOneWidget);
+    expect(find.text(l10n.distributionTaxFree), findsNothing);
+  });
+
   testWidgets('a failed load can be retried', (tester) async {
     final repository = _Flaky();
     await pumpRoute(

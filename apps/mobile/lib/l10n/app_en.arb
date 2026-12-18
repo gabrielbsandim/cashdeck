@@ -459,6 +459,8 @@
   "countsCompanyExpense": "Out · an expense",
   "countsPersonalNeutral": "In · not income",
   "countsPersonalIncome": "In · income",
+  "countsCompanyContribution": "In · not income",
+  "countsPersonalContribution": "Out · not an expense",
   "countsConsolidated": "Left out of the totals",
   "neutralBadge": "Neutral",
   "countedBadge": "Counts",

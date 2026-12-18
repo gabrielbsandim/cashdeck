@@ -115,14 +115,17 @@ ConsolidatedSummary consolidatedFromJson(JsonMap json) => ConsolidatedSummary(
   company: readMoney(json, 'company'),
   externalIn: readMoney(json, 'externalIn'),
   externalOut: readMoney(json, 'externalOut'),
+  // A transfer kind the app does not know yet is skipped, like alerts, so a
+  // newer server never blanks Início.
   transfers: [
     for (final transfer in readMapList(json, 'transfers'))
-      InternalTransfer(
-        id: readString(transfer, 'id'),
-        kind: readEnum(transfer, 'kind', _transferKinds),
-        amount: readMoney(transfer, 'amount'),
-        on: readDate(transfer, 'on'),
-      ),
+      if (_transferKinds[transfer['kind']] case final kind?)
+        InternalTransfer(
+          id: readString(transfer, 'id'),
+          kind: kind,
+          amount: readMoney(transfer, 'amount'),
+          on: readDate(transfer, 'on'),
+        ),
   ],
 );
 

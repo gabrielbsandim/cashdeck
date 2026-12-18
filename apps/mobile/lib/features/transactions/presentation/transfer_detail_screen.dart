@@ -98,17 +98,21 @@ class _Detail extends ConsumerWidget {
         EntityTone.company,
         l10n.entityCompanyShort,
         l10n.entityCompany,
-        transfer.neutral
-            ? l10n.countsCompanyNeutral
-            : l10n.countsCompanyExpense,
+        switch (transfer.kind) {
+          TransferKind.profitDistribution => l10n.countsCompanyNeutral,
+          TransferKind.proLabore => l10n.countsCompanyExpense,
+          TransferKind.capitalContribution => l10n.countsCompanyContribution,
+        },
       ),
       (
         EntityTone.personal,
         l10n.entityPersonalShort,
         l10n.entityPersonal,
-        transfer.neutral
-            ? l10n.countsPersonalNeutral
-            : l10n.countsPersonalIncome,
+        switch (transfer.kind) {
+          TransferKind.profitDistribution => l10n.countsPersonalNeutral,
+          TransferKind.proLabore => l10n.countsPersonalIncome,
+          TransferKind.capitalContribution => l10n.countsPersonalContribution,
+        },
       ),
       (
         EntityTone.consolidated,
@@ -244,7 +248,8 @@ class _Detail extends ConsumerWidget {
                           color: palette.onSurface,
                         ),
                       ),
-                      Text(l10n.distributionTaxFree, style: secondary),
+                      if (transfer.kind == TransferKind.profitDistribution)
+                        Text(l10n.distributionTaxFree, style: secondary),
                     ],
                   ),
                 ),
