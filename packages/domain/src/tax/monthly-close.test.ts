@@ -112,6 +112,12 @@ describe('planMonthlyClose', () => {
     expect(result.proLabore.amount.cents).toBe(178_000)
   })
 
+  it('rounds a net with few cents up to the next whole real', () => {
+    const result = plan({ proLaboreGross: Money.of(650_000) })
+
+    expect(result.proLabore.amount.cents).toBe(521_700)
+  })
+
   it('criterion 8: unknown revenue leaves the distribution amount and left null', () => {
     const result = plan({
       revenueKnown: false,

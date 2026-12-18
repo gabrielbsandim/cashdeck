@@ -8,7 +8,7 @@ import { money } from '@/dtos/common'
 import { type MonthlyCloseView } from '@/dtos/monthly-close'
 import { type TransferKind } from '@/ports/records'
 import { type Deps } from '@/use-cases/deps'
-import { payrollWindow, sum } from '@/use-cases/payroll'
+import { proLaboreGross, sum } from '@/use-cases/payroll'
 import {
   addMonths,
   lastDay,
@@ -41,13 +41,6 @@ const neverAutoDebit = () => false
 // Closing competence M: its guides and the transfers it funds land in M+1, and
 // cash is today's balance, so what was already sent has already left it.
 export function makeMonthlyClose(deps: MonthlyCloseDeps) {
-  async function proLaboreGross(tenantId: string, competence: string) {
-    const entry = (await payrollWindow(deps, tenantId, competence)).find(
-      candidate => candidate.proLaboreCents > 0,
-    )
-    return entry ? Money.of(entry.proLaboreCents) : null
-  }
-
   async function sentIn(tenantId: string, month: string) {
     const transfers = await deps.transfers.list(tenantId, monthInstants(month))
     const of = (kind: TransferKind) =>
@@ -69,7 +62,7 @@ export function makeMonthlyClose(deps: MonthlyCloseDeps) {
       deps.accounts.listByEntity(tenantId, entity.id),
       entityBills(deps, tenantId, entity.id, GUIDE_STATUSES),
       taxEstimates(deps, tenantId, entity.id, competence),
-      proLaboreGross(tenantId, competence),
+      proLaboreGross(deps, tenantId, competence),
       sentIn(tenantId, next),
     ])
     const cash = sum(

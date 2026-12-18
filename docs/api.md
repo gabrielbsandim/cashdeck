@@ -244,6 +244,7 @@ the company and what goes to the owner, pro-labore first, then profit.
   included, so a transfer already sent has already left it.
 - `reserve` is the competence's DAS and pro-labore DARF still unpaid: a guide
   registered as a bill due next month replaces its estimate, a paid one adds 0.
+  With `revenueMissing` it holds the DARF alone, since the DAS is unknown.
 - `pending` is every other unpaid company bill due by the end of next month.
 - Step 1 is the net pro-labore (gross less INSS and IRRF, rounded up to the
   whole real as payroll pays it). `recorded` sums the transfers of that kind
