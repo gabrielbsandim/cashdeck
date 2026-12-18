@@ -60,12 +60,16 @@ void main() {
 
   BillStatus? shown() => container.read(detail).value?.status;
 
+  BillStatus? listed() =>
+      container.read(billsControllerProvider).value?.bills.single.status;
+
   testWidgets('a payment in processing turns paid by itself', (tester) async {
     await open(tester);
     container.listen(billsControllerProvider, (_, _) {});
     await pay(processing);
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1));
     expect(shown(), BillStatus.scheduled);
+    expect(listed(), BillStatus.scheduled);
 
     answers = [Ok(processing), Ok(paid)];
     when(
@@ -79,10 +83,7 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     expect(shown(), BillStatus.paid);
     await tester.pump();
-    expect(
-      container.read(billsControllerProvider).value?.bills.single.status,
-      BillStatus.paid,
-    );
+    expect(listed(), BillStatus.paid);
 
     await tester.pump(everyDelay);
     expect(reads, 2);
@@ -160,6 +161,8 @@ void main() {
 
       bank.complete(Ok(processing));
       expect(await sent, isNull);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(listed(), BillStatus.scheduled);
       answers = [Ok(paid)];
       when(
         () => repository.list(
@@ -170,10 +173,7 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await tester.pump();
 
-      expect(
-        container.read(billsControllerProvider).value?.bills.single.status,
-        BillStatus.paid,
-      );
+      expect(listed(), BillStatus.paid);
       await tester.pump(everyDelay);
       expect(container.exists(detail), isFalse);
     });
@@ -204,10 +204,7 @@ void main() {
     older.complete(const Ok(BillPage(bills: [])));
     await more;
 
-    expect(
-      container.read(billsControllerProvider).value?.bills.single.status,
-      BillStatus.paid,
-    );
+    expect(listed(), BillStatus.paid);
   });
 
   testWidgets('a read from before a second payment changes nothing', (
