@@ -35,6 +35,9 @@ class _CashdeckAppState extends ConsumerState<CashdeckApp> {
   late final AppLifecycleListener _lifecycle;
   StreamSubscription<SharedContent>? _shared;
 
+  /// Where an alert tapped while locked leads, once unlocked.
+  String? _afterUnlock;
+
   @override
   void initState() {
     super.initState();
@@ -62,6 +65,24 @@ class _CashdeckAppState extends ConsumerState<CashdeckApp> {
     ref.read(appRouterProvider).push(path, extra: extra).ignore();
   }
 
+  /// The tap can arrive before onShow, so the idle check runs here first;
+  /// otherwise the lock would come after and drop the screen.
+  void _openAlert(String location) {
+    ref.read(appLockProvider.notifier).shown();
+    if (ref.read(appLockProvider)) {
+      _afterUnlock = location;
+      return;
+    }
+    ref.read(appRouterProvider).go(location);
+  }
+
+  void _unlocked() {
+    final location = _afterUnlock;
+    _afterUnlock = null;
+    if (location == null) return;
+    ref.read(appRouterProvider).go(location);
+  }
+
   @override
   void dispose() {
     _lifecycle.dispose();
@@ -71,6 +92,9 @@ class _CashdeckAppState extends ConsumerState<CashdeckApp> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(appLockProvider, (_, locked) {
+      if (!locked) _unlocked();
+    });
     return MaterialApp.router(
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
       theme: AppTheme.light(),
@@ -81,7 +105,7 @@ class _CashdeckAppState extends ConsumerState<CashdeckApp> {
       routerConfig: ref.watch(appRouterProvider),
       builder: (_, child) => CdBottomInset(
         child: PushListener(
-          onOpen: (location) => ref.read(appRouterProvider).go(location),
+          onOpen: _openAlert,
           child: child ?? const SizedBox.shrink(),
         ),
       ),

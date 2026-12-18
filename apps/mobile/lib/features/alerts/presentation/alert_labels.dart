@@ -32,6 +32,7 @@ String alertKindLabel(AppLocalizations l10n, AlertKind kind) => switch (kind) {
   AlertKind.monthlyRecap => l10n.alertKindMonthlyRecap,
   AlertKind.cardChargeCaptured => l10n.alertKindCardChargeCaptured,
   AlertKind.taxReserveShort => l10n.alertKindTaxReserveShort,
+  AlertKind.pixRequested => l10n.alertKindPixRequested,
   AlertKind.other => l10n.alertKindOther,
 };
 
@@ -59,6 +60,7 @@ IconData alertKindIcon(AlertKind kind) => switch (kind) {
   AlertKind.monthlyRecap => Symbols.auto_stories_rounded,
   AlertKind.cardChargeCaptured => Symbols.contactless_rounded,
   AlertKind.taxReserveShort => Symbols.account_balance_rounded,
+  AlertKind.pixRequested => Symbols.send_money_rounded,
   AlertKind.other => Symbols.notifications_rounded,
 };
 
@@ -207,6 +209,10 @@ final Map<AlertKind, _Builder> _builders = {
   ),
   AlertKind.cardChargeCaptured: _cardChargeCaptured,
   AlertKind.taxReserveShort: _taxReserveShort,
+  AlertKind.pixRequested: (l10n, d) => (
+    title: l10n.alertTextPixRequestedTitle,
+    body: l10n.alertTextPixRequestedBody(d['device'], d['amount'], d['payee']),
+  ),
 };
 
 // The server asks for the month's revenue, the shortfall, or both at once.

@@ -1,5 +1,6 @@
 import 'package:cashdeck/core/time/calendar_date.dart';
 import 'package:cashdeck/core/widgets/money/cd_amount.dart';
+import 'package:cashdeck/features/transactions/domain/internal_transfer.dart';
 import 'package:cashdeck/features/transactions/domain/transaction.dart';
 import 'package:cashdeck/l10n/generated/app_localizations.dart';
 import 'package:flutter/widgets.dart';
@@ -161,3 +162,10 @@ IconData accountTypeIcon(AccountType? type) => switch (type) {
   AccountType.wallet => Symbols.account_balance_wallet_rounded,
   AccountType.checking || null => Symbols.account_balance_rounded,
 };
+
+String transferKindLabel(AppLocalizations l10n, TransferKind kind) =>
+    switch (kind) {
+      TransferKind.profitDistribution => l10n.transferProfitDistribution,
+      TransferKind.proLabore => l10n.transferProLabore,
+      TransferKind.capitalContribution => l10n.transferCapitalContribution,
+    };

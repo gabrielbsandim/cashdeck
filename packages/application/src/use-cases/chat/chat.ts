@@ -15,6 +15,7 @@ import {
   type ThreadView,
 } from '@/dtos/chat'
 import { sendPixSchema } from '@/dtos/pix-contacts'
+import { type PixPurpose } from '@/dtos/pix-requests'
 import {
   ConflictError,
   NotFoundError,
@@ -147,7 +148,11 @@ function toActionView(action: ChatAction, now: Date): ChatActionView {
     status: actionStatus(action, now),
     entity: action.entity,
     needsEntity: action.needsEntity,
-    details: { ...EMPTY_DETAILS, ...action.details },
+    details: {
+      ...EMPTY_DETAILS,
+      ...action.details,
+      purpose: (action.target.purpose as PixPurpose | undefined) ?? null,
+    },
     result: action.result && { ...EMPTY_RESULT, ...action.result },
     error: action.error,
     createdAt: action.createdAt.toISOString(),

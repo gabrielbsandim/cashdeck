@@ -5,6 +5,7 @@ import 'package:cashdeck/core/result/result.dart';
 import 'package:cashdeck/core/time/calendar_date.dart';
 import 'package:cashdeck/features/entities/domain/entity_scope.dart';
 import 'package:cashdeck/features/pix_contacts/domain/pix_contact.dart';
+import 'package:cashdeck/features/transactions/domain/internal_transfer.dart';
 import 'package:equatable/equatable.dart';
 
 enum ChatRole { user, assistant }
@@ -104,6 +105,7 @@ final class ChatActionDetails extends Equatable {
     this.pixKeyType,
     this.contactHandle,
     this.newContact,
+    this.purpose,
     this.recipient,
   });
 
@@ -120,6 +122,9 @@ final class ChatActionDetails extends Equatable {
 
   /// True when confirming saves the recipient as a new contact.
   final bool? newContact;
+
+  /// What a Pix from the company to its owner is for.
+  final TransferKind? purpose;
   final ChatRecipient? recipient;
 
   @override
@@ -135,6 +140,7 @@ final class ChatActionDetails extends Equatable {
     pixKeyType,
     contactHandle,
     newContact,
+    purpose,
     recipient,
   ];
 }

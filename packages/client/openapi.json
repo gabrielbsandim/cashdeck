@@ -30922,6 +30922,14 @@
                                       "nullable": true,
                                       "type": "boolean"
                                     },
+                                    "purpose": {
+                                      "nullable": true,
+                                      "type": "string",
+                                      "enum": [
+                                        "PRO_LABORE",
+                                        "PROFIT_DISTRIBUTION"
+                                      ]
+                                    },
                                     "recipient": {
                                       "nullable": true,
                                       "type": "object",
@@ -30962,6 +30970,7 @@
                                     "pixKeyType",
                                     "contactHandle",
                                     "newContact",
+                                    "purpose",
                                     "recipient"
                                   ],
                                   "additionalProperties": false
@@ -31335,6 +31344,14 @@
                                           "nullable": true,
                                           "type": "boolean"
                                         },
+                                        "purpose": {
+                                          "nullable": true,
+                                          "type": "string",
+                                          "enum": [
+                                            "PRO_LABORE",
+                                            "PROFIT_DISTRIBUTION"
+                                          ]
+                                        },
                                         "recipient": {
                                           "nullable": true,
                                           "type": "object",
@@ -31375,6 +31392,7 @@
                                         "pixKeyType",
                                         "contactHandle",
                                         "newContact",
+                                        "purpose",
                                         "recipient"
                                       ],
                                       "additionalProperties": false
@@ -31726,6 +31744,14 @@
                                           "nullable": true,
                                           "type": "boolean"
                                         },
+                                        "purpose": {
+                                          "nullable": true,
+                                          "type": "string",
+                                          "enum": [
+                                            "PRO_LABORE",
+                                            "PROFIT_DISTRIBUTION"
+                                          ]
+                                        },
                                         "recipient": {
                                           "nullable": true,
                                           "type": "object",
@@ -31766,6 +31792,7 @@
                                         "pixKeyType",
                                         "contactHandle",
                                         "newContact",
+                                        "purpose",
                                         "recipient"
                                       ],
                                       "additionalProperties": false
@@ -32047,6 +32074,14 @@
                               "nullable": true,
                               "type": "boolean"
                             },
+                            "purpose": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "PRO_LABORE",
+                                "PROFIT_DISTRIBUTION"
+                              ]
+                            },
                             "recipient": {
                               "nullable": true,
                               "type": "object",
@@ -32087,6 +32122,7 @@
                             "pixKeyType",
                             "contactHandle",
                             "newContact",
+                            "purpose",
                             "recipient"
                           ],
                           "additionalProperties": false
@@ -32325,6 +32361,14 @@
                               "nullable": true,
                               "type": "boolean"
                             },
+                            "purpose": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "PRO_LABORE",
+                                "PROFIT_DISTRIBUTION"
+                              ]
+                            },
                             "recipient": {
                               "nullable": true,
                               "type": "object",
@@ -32365,6 +32409,7 @@
                             "pixKeyType",
                             "contactHandle",
                             "newContact",
+                            "purpose",
                             "recipient"
                           ],
                           "additionalProperties": false

@@ -18,6 +18,7 @@ import 'package:cashdeck/core/widgets/states/cd_error_state.dart';
 import 'package:cashdeck/core/widgets/states/cd_skeleton.dart';
 import 'package:cashdeck/features/entities/presentation/entity_switcher.dart';
 import 'package:cashdeck/features/transactions/domain/internal_transfer.dart';
+import 'package:cashdeck/features/transactions/presentation/transaction_labels.dart';
 import 'package:cashdeck/features/transactions/transactions_providers.dart';
 import 'package:cashdeck/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -85,11 +86,7 @@ class _Detail extends ConsumerWidget {
       Localizations.localeOf(context).toLanguageTag(),
     ).format(local).replaceAll('.', '');
     final day = CalendarDate.brazilToday(transfer.at);
-    final title = switch (transfer.kind) {
-      TransferKind.profitDistribution => l10n.transferProfitDistribution,
-      TransferKind.proLabore => l10n.transferProLabore,
-      TransferKind.capitalContribution => l10n.transferCapitalContribution,
-    };
+    final title = transferKindLabel(l10n, transfer.kind);
     final secondary = AppTextStyles.bodyMd.copyWith(
       color: palette.onSurfaceVariant,
     );

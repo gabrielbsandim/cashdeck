@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ValidationError } from '@cashdeck/domain'
-import { sendMessageSchema } from '@/dtos/chat'
+import { chatMessageViewSchema, sendMessageSchema } from '@/dtos/chat'
 import { ConflictError, NotFoundError } from '@/errors/errors'
 import { type LlmChatResult } from '@/ports/llm-provider'
 import { account, base64, fullDeps } from '@/testing/deps.test-helpers'
@@ -394,6 +394,35 @@ describe('pix in the chat', () => {
     expect(bills.items.filter(bill => bill.source === 'CHAT')).toHaveLength(1)
   })
 
+  it.each(['PRO_LABORE', 'PROFIT_DISTRIBUTION'])(
+    'names the purpose %s the action will be recorded with',
+    async purpose => {
+      const { deps, chat } = await setup()
+      const thread = await chat.createThread(TENANT, { scope: 'PF' })
+      deps.llm
+        .enqueue(
+          use('send_pix', {
+            name: 'Ana',
+            pixKey: 'ana@example.com',
+            amount: 1,
+          }),
+        )
+        .enqueue(say('Ok.'))
+      const turn = await chat.sendMessage(TENANT, thread.id, message('Pix'))
+      const stored = await deps.chat.findAction(
+        TENANT,
+        turn.messages[1]?.actions[0]?.id as string,
+      )
+      await deps.chat.saveAction({
+        ...stored!,
+        target: { ...stored!.target, purpose },
+      })
+      const page = await chat.listMessages(TENANT, thread.id, { limit: 5 })
+      const reply = chatMessageViewSchema.parse(page.items[1])
+      expect(reply.actions[0]?.details.purpose).toBe(purpose)
+    },
+  )
+
   it('reads an action stored before the Pix fields existed', async () => {
     const { deps, chat } = await setup()
     const thread = await chat.createThread(TENANT, { scope: 'PF' })
@@ -416,6 +445,7 @@ describe('pix in the chat', () => {
     const [, reply] = (await chat.listMessages(TENANT, thread.id, { limit: 5 }))
       .items
     expect(reply?.actions[0]?.details.pixKey).toBeNull()
+    expect(reply?.actions[0]?.details.purpose).toBeNull()
     expect(reply?.actions[0]?.result).toEqual({
       billId: 'b1',
       invoiceId: null,

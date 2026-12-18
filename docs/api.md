@@ -1462,7 +1462,8 @@ failed.
   "entity": "PF"|"PJ" | null, "needsEntity": bool,
   "details": { "payee": string|null, "amount": Money|null, "dueDate": date|null,
                "fileName": string|null, "pattern": string|null,
-               "category": string|null, "payer": string|null },
+               "category": string|null, "payer": string|null,
+               "purpose": "PRO_LABORE"|"PROFIT_DISTRIBUTION"|null },
   "result": null | { "billId": string|null, "invoiceId": string|null,
                      "ruleId": string|null, "updated": int|null },
   "error": string | null, "createdAt": timestamp

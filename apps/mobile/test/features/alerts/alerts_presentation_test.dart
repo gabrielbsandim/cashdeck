@@ -4,6 +4,8 @@ import 'package:cashdeck/app/router/app_routes.dart';
 import 'package:cashdeck/core/error/app_failure.dart';
 import 'package:cashdeck/core/push/push_messaging.dart';
 import 'package:cashdeck/core/result/result.dart';
+import 'package:cashdeck/core/security/app_lock.dart';
+import 'package:cashdeck/core/security/biometric_authenticator.dart';
 import 'package:cashdeck/core/session/server_credentials.dart';
 import 'package:cashdeck/core/session/server_session.dart';
 import 'package:cashdeck/core/theme/app_money_colors.dart';
@@ -18,6 +20,7 @@ import 'package:cashdeck/features/alerts/presentation/alert_settings_screen.dart
 import 'package:cashdeck/features/alerts/presentation/alerts_controller.dart';
 import 'package:cashdeck/features/alerts/presentation/alerts_screen.dart';
 import 'package:cashdeck/features/alerts/presentation/push_listener.dart';
+import 'package:cashdeck/features/auth/presentation/unlock_screen.dart';
 import 'package:cashdeck/features/bills/presentation/bill_detail_screen.dart';
 import 'package:cashdeck/features/home/presentation/home_screen.dart';
 import 'package:cashdeck/l10n/generated/app_localizations.dart';
@@ -79,6 +82,38 @@ ProviderContainer _container(AlertsRepository repository) {
   return container;
 }
 
+const _pixRequest = PushMessage(
+  data: {'alertType': 'PIX_REQUESTED', 'threadId': 'thread-1'},
+);
+
+/// The app with a push to drive and a device check that refuses at first.
+Future<(ProviderContainer, ScriptedPush, FakeBiometricAuthenticator)> _lockable(
+  WidgetTester tester, {
+  bool locked = false,
+  Clock? clock,
+}) async {
+  final push = ScriptedPush();
+  final biometrics = FakeBiometricAuthenticator(approve: false);
+  final app = await pumpRoute(
+    tester,
+    AppRoutes.home,
+    clock: clock,
+    overrides: [
+      pushMessagingProvider.overrideWithValue(push),
+      initiallyLockedProvider.overrideWithValue(locked),
+      biometricAuthenticatorProvider.overrideWithValue(biometrics),
+    ],
+  );
+  return (app, push, biometrics);
+}
+
+final class _MovingClock implements Clock {
+  DateTime time = testNow;
+
+  @override
+  DateTime now() => time;
+}
+
 void main() {
   setUpAll(() => registerFallbackValue(AlertKind.other));
 
@@ -93,6 +128,11 @@ void main() {
     expect(
       pushLocation(const PushMessage(data: {'billId': 'b 1'})),
       AppRoutes.bill('b 1'),
+    );
+    expect(pushLocation(_pixRequest), AppRoutes.chatThread('thread-1'));
+    expect(
+      pushLocation(const PushMessage(data: {'alertType': 'PIX_REQUESTED'})),
+      AppRoutes.alerts,
     );
   });
 
@@ -227,6 +267,15 @@ void main() {
         (
           title: 'Card purchase recorded',
           body: r'Card: Bakery · R$ 30,00 on 10/10, installment 1 of 3.',
+        ),
+      ),
+      AlertKind.pixRequested: (
+        {'device': 'Laptop', 'amount': r'R$ 50,00', 'payee': 'Ana Exemplo'},
+        (
+          title: 'Approve the Pix',
+          body:
+              r'Laptop asked for a Pix of R$ 50,00 to Ana Exemplo. '
+              'Review and confirm it in the chat.',
         ),
       ),
     };
@@ -665,6 +714,68 @@ void main() {
     push.launch.complete(const PushMessage(data: {'billId': 'bill-gym'}));
     await settle(tester);
     expect(app.location, AppRoutes.bill('bill-gym'));
+  });
+
+  testWidgets('a push tapped while locked opens after the unlock, once', (
+    tester,
+  ) async {
+    final (app, push, biometrics) = await _lockable(tester, locked: true);
+    push.launch.complete(_pixRequest);
+    await settle(tester);
+    expect(app.location, AppRoutes.unlock);
+
+    biometrics.approve = true;
+    await tester.tap(find.byKey(UnlockScreen.sensorKey));
+    await settle(tester);
+    expect(app.location, AppRoutes.chatThread('thread-1'));
+
+    app.read(appLockProvider.notifier).lock();
+    await settle(tester);
+    expect(app.location, AppRoutes.home);
+  });
+
+  testWidgets('a push tapped after five minutes away waits for the unlock', (
+    tester,
+  ) async {
+    final clock = _MovingClock();
+    final (app, push, biometrics) = await _lockable(tester, clock: clock);
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    clock.time = testNow.add(const Duration(minutes: 6));
+    push.openedMessages.add(_pixRequest);
+    await tester.pump();
+    expect(app.read(appLockProvider), isTrue);
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(tester);
+    expect(app.location, AppRoutes.unlock);
+
+    biometrics.approve = true;
+    await tester.tap(find.byKey(UnlockScreen.sensorKey));
+    await settle(tester);
+    expect(app.location, AppRoutes.chatThread('thread-1'));
+  });
+
+  testWidgets('signing out on the lock screen drops the tapped push', (
+    tester,
+  ) async {
+    final (app, push, _) = await _lockable(tester, locked: true);
+    push.launch.complete(_pixRequest);
+    await settle(tester);
+    await tester.tap(find.byKey(UnlockScreen.signOutKey));
+    await settle(tester);
+    expect(app.location, AppRoutes.signIn);
+    await app
+        .read(serverSessionProvider.notifier)
+        .signIn(ServerCredentials.demo);
+    await settle(tester);
+    expect(app.location, AppRoutes.home);
+    app.read(appLockProvider.notifier).lock();
+    app.read(appLockProvider.notifier).unlock();
+    await settle(tester);
+    expect(app.location, AppRoutes.home);
   });
 
   testWidgets('without push the app runs as before', (tester) async {

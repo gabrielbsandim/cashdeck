@@ -78,7 +78,7 @@ void main() {
   test('value classes compare by value', () {
     expect(testThread().props, hasLength(5));
     expect(testAction().props, hasLength(10));
-    expect(testAction().details.props, hasLength(12));
+    expect(testAction().details.props, hasLength(13));
     expect(
       const ChatRecipient(name: 'Ana Exemplo', verified: true).props,
       hasLength(4),

@@ -23,6 +23,7 @@ Future<ProviderContainer> pumpRoute(
   String location, {
   List<Override> overrides = const [],
   Object? extra,
+  Clock? clock,
   double screenHeight = 2000,
 }) async {
   final dispatcher = tester.binding.platformDispatcher;
@@ -32,7 +33,7 @@ Future<ProviderContainer> pumpRoute(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        clockProvider.overrideWithValue(FixedClock(testNow)),
+        clockProvider.overrideWithValue(clock ?? FixedClock(testNow)),
         appVersionProvider.overrideWith((ref) async => testVersion),
         ...overrides,
       ],

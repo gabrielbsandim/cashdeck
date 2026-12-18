@@ -14,6 +14,7 @@ import 'package:cashdeck/features/chat/data/fake_chat_repository.dart';
 import 'package:cashdeck/features/chat/domain/chat.dart';
 import 'package:cashdeck/features/entities/domain/entity_scope.dart';
 import 'package:cashdeck/features/pix_contacts/domain/pix_contact.dart';
+import 'package:cashdeck/features/transactions/domain/internal_transfer.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -149,6 +150,7 @@ void main() {
         'pixKeyType': 'EMAIL',
         'contactHandle': 'ana.exemplo',
         'newContact': true,
+        'purpose': 'PRO_LABORE',
         'recipient': {
           'name': 'Ana Exemplo Lima',
           'taxId': '***.456.789-**',
@@ -163,7 +165,12 @@ void main() {
       });
       final odd = actionFromJson({
         ..._action(),
-        'details': {...details, 'pixKeyType': 'BANK', 'newContact': 'yes'},
+        'details': {
+          ...details,
+          'pixKeyType': 'BANK',
+          'newContact': 'yes',
+          'purpose': 'BONUS',
+        },
       });
 
       expect(pix.tool, ChatTool.sendPix);
@@ -171,6 +178,7 @@ void main() {
       expect(pix.details.pixKeyType, PixKeyType.email);
       expect(pix.details.contactHandle, 'ana.exemplo');
       expect(pix.details.newContact, isTrue);
+      expect(pix.details.purpose, TransferKind.proLabore);
       expect(
         pix.details.recipient,
         const ChatRecipient(
@@ -183,7 +191,9 @@ void main() {
       expect(pix.result?.contactId, 'contact-9');
       expect(odd.details.pixKeyType, isNull);
       expect(odd.details.newContact, isNull);
+      expect(odd.details.purpose, isNull);
       expect(actionFromJson(_action()).details.pixKey, isNull);
+      expect(actionFromJson(_action()).details.purpose, isNull);
       expect(actionFromJson(_action()).details.recipient, isNull);
     });
 
