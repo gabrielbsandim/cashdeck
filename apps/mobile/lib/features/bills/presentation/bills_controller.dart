@@ -54,13 +54,16 @@ class BillsController extends AsyncNotifier<BillsListing> {
     final current = state.value;
     final cursor = current?.nextCursor;
     if (current == null || cursor == null || current.loadingMore) return;
-    state = AsyncData(
-      BillsListing(bills: current.bills, nextCursor: cursor, loadingMore: true),
+    final loading = BillsListing(
+      bills: current.bills,
+      nextCursor: cursor,
+      loadingMore: true,
     );
+    state = AsyncData(loading);
     final result = await ref
         .read(listBillsProvider)
         .call(ref.read(entityScopeProvider), cursor: cursor);
-    if (!ref.mounted) return;
+    if (!ref.mounted || !identical(state.value, loading)) return;
     state = AsyncData(switch (result) {
       Ok(:final value) => BillsListing(
         bills: mergeBills(current.bills, value.bills),
@@ -142,14 +145,22 @@ class BillDetailController extends AsyncNotifier<Bill> {
   }
 
   /// Runs the ladder; [confirmed] is the answer the user gave in the sheet.
-  Future<AppFailure?> pay({required bool confirmed}) async {
-    final result = await ref
-        .read(payBillProvider)
-        .call(billId, confirmed: confirmed);
-    ref.invalidate(billsControllerProvider);
-    final failure = _apply(result);
-    _followPayment();
-    return failure;
+  Future<AppFailure?> pay({required bool confirmed}) =>
+      _send(ref.read(payBillProvider).call(billId, confirmed: confirmed));
+
+  /// The user may leave the screen before the bank answers; the list still has
+  /// to learn what happened to the money.
+  Future<AppFailure?> _send(Future<Result<Bill>> payment) async {
+    final link = ref.keepAlive();
+    try {
+      final result = await payment;
+      ref.invalidate(billsControllerProvider);
+      final failure = _apply(result);
+      _followPayment();
+      return failure;
+    } finally {
+      link.close();
+    }
   }
 
   var _asking = false;
@@ -171,15 +182,8 @@ class BillDetailController extends AsyncNotifier<Bill> {
   /// A second tap while the first retry is in flight waits for that one
   /// instead of sending another.
   Future<AppFailure?> retry() =>
-      _retrying ??= _retry().whenComplete(() => _retrying = null);
-
-  Future<AppFailure?> _retry() async {
-    final result = await ref.read(retryBillProvider).call(billId);
-    ref.invalidate(billsControllerProvider);
-    final failure = _apply(result);
-    _followPayment();
-    return failure;
-  }
+      _retrying ??= _send(ref.read(retryBillProvider).call(billId))
+          .whenComplete(() => _retrying = null);
 
   Timer? _nextRead;
   KeepAliveLink? _following;
