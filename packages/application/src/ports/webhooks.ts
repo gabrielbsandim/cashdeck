@@ -50,8 +50,7 @@ export const WITHDRAWAL_REFUSALS = [
 export type WithdrawalRefusal = (typeof WITHDRAWAL_REFUSALS)[number]
 
 export type WithdrawalVerdict =
-  | { approved: true }
-  | { approved: false; reason: WithdrawalRefusal }
+  { approved: true } | { approved: false; reason: WithdrawalRefusal }
 
 // What an event names: the item, payment reference or invoice it is about.
 export type WebhookReceived = {

@@ -82,11 +82,7 @@ export type ProviderConnector = {
 export type ProviderCheck = { ok: boolean; message: string | null }
 
 export type ProviderItemStatus =
-  | 'UPDATED'
-  | 'UPDATING'
-  | 'LOGIN_ERROR'
-  | 'OUTDATED'
-  | 'WAITING_USER_INPUT'
+  'UPDATED' | 'UPDATING' | 'LOGIN_ERROR' | 'OUTDATED' | 'WAITING_USER_INPUT'
 
 export type ProviderItem = {
   itemId: string

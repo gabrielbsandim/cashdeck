@@ -92,22 +92,20 @@ export function makeNetWorthFromBalancesAndSnapshots(deps: NetWorthDeps) {
       from,
       to: day,
     })
-    return owned.map(
-      (account: Account): RolledBackAccount => ({
-        kind: KIND_OF[account.type],
-        balance: account.balance,
-        // A purchase abroad stored in its own currency cannot roll back a
-        // balance kept in reais.
-        movements: booked
-          .filter(
-            tx =>
-              tx.accountId === account.id &&
-              !tx.provisional &&
-              tx.amount.currency === account.balance.currency,
-          )
-          .map(tx => ({ on: tx.bookedOn, amount: tx.amount })),
-      }),
-    )
+    return owned.map((account: Account): RolledBackAccount => ({
+      kind: KIND_OF[account.type],
+      balance: account.balance,
+      // A purchase abroad stored in its own currency cannot roll back a
+      // balance kept in reais.
+      movements: booked
+        .filter(
+          tx =>
+            tx.accountId === account.id &&
+            !tx.provisional &&
+            tx.amount.currency === account.balance.currency,
+        )
+        .map(tx => ({ on: tx.bookedOn, amount: tx.amount })),
+    }))
   }
 
   async function valuation(tenantId: string, from: LocalDate, day: LocalDate) {
@@ -141,24 +139,17 @@ export function makeNetWorthFromBalancesAndSnapshots(deps: NetWorthDeps) {
       position => position.balance.currency === CURRENCY,
     )
     const holdings = await Promise.all(
-      entities.map(
-        async (entity): Promise<EntityHoldings> => ({
-          kind: entity.kind,
-          accounts: await accountsOf(
-            tenantId,
-            entity.id,
-            addDays(first, 1),
-            day,
-          ),
-          positions: held
-            .filter(position => position.entityId === entity.id)
-            .map(valued),
-          belongings: {
-            assets: owned.filter(asset => asset.entityId === entity.id),
-            loans: owed.filter(loan => loan.entityId === entity.id),
-          },
-        }),
-      ),
+      entities.map(async (entity): Promise<EntityHoldings> => ({
+        kind: entity.kind,
+        accounts: await accountsOf(tenantId, entity.id, addDays(first, 1), day),
+        positions: held
+          .filter(position => position.entityId === entity.id)
+          .map(valued),
+        belongings: {
+          assets: owned.filter(asset => asset.entityId === entity.id),
+          loans: owed.filter(loan => loan.entityId === entity.id),
+        },
+      })),
     )
     const accounts = holdings.flatMap(entity => entity.accounts)
     const positions = holdings.flatMap(entity => entity.positions)

@@ -60,8 +60,7 @@ export type MonthlyRecapFacts = {
   readonly savingsPercent: number | null
   readonly previousSavingsPercent: number | null
   readonly topCategory:
-    | (CategorySpend & { readonly sharePercent: number })
-    | null
+    (CategorySpend & { readonly sharePercent: number }) | null
   readonly rose: readonly CategoryShift[]
   readonly fell: readonly CategoryShift[]
   readonly started: readonly RecapSubscription[]

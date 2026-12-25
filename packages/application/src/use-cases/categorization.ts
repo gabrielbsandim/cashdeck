@@ -41,16 +41,14 @@ export async function ensureCategories(
   if (stored.length > 0) {
     return stored
   }
-  const created = DEFAULT_CATEGORIES.map(
-    (preset): Category => ({
-      id: deps.ids.next(),
-      tenantId,
-      key: preset.key,
-      name: preset.name,
-      parentId: null,
-      icon: preset.key,
-    }),
-  )
+  const created = DEFAULT_CATEGORIES.map((preset): Category => ({
+    id: deps.ids.next(),
+    tenantId,
+    key: preset.key,
+    name: preset.name,
+    parentId: null,
+    icon: preset.key,
+  }))
   for (const category of created) {
     await deps.categories.save(category)
   }
