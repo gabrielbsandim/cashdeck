@@ -295,9 +295,10 @@ export function routePayment(
   )
   const steps = [...pix, ...own]
     .filter(([route, kind]) => canUse(route.rail, kind))
-    .map(
-      ([route, kind]): PaymentStep => ({ ...route, method: methodFor(kind) }),
-    )
+    .map(([route, kind]): PaymentStep => ({
+      ...route,
+      method: methodFor(kind),
+    }))
   const assisted: PaymentStep = {
     ...ASSISTED_STEP,
     method: pixFirst ? 'PIX' : methodFor(input.billKind),

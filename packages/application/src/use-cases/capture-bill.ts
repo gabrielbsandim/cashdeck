@@ -43,9 +43,7 @@ export type CaptureBillResult = { bill: Bill; duplicate: boolean }
 export type CaptureOrigin = { unverifiedSender?: boolean }
 
 export type PixDropReason =
-  | 'INVALID_PIX_CODE'
-  | 'AMOUNT_MISMATCH'
-  | 'CHARGE_AMOUNT_MISMATCH'
+  'INVALID_PIX_CODE' | 'AMOUNT_MISMATCH' | 'CHARGE_AMOUNT_MISMATCH'
 
 type ResolvedCode = {
   kind: BillKind

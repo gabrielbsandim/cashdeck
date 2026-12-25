@@ -79,8 +79,7 @@ export function pfxParts(fixture: CertificateFixture): {
   const asn1 = forge.asn1.fromDer(forge.util.decode64(fixture.pfxBase64))
   const p12 = forge.pkcs12.pkcs12FromAsn1(asn1, fixture.password)
   const key = p12.getBags({ bagType: keyOid })[keyOid]?.[0]?.key as
-    | forge.pki.rsa.PrivateKey
-    | undefined
+    forge.pki.rsa.PrivateKey | undefined
   const bags = p12.getBags({ bagType: certOid })[certOid] ?? []
   const cert = bags
     .map(bag => bag.cert)

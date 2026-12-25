@@ -58,10 +58,7 @@ export const PLAN_LINE_KINDS = [
 export type PlanLineKind = (typeof PLAN_LINE_KINDS)[number]
 
 export type SafeToSpendLineKind =
-  | ObligationKind
-  | PlanLineKind
-  | 'BUDGET'
-  | 'RESERVE'
+  ObligationKind | PlanLineKind | 'BUDGET' | 'RESERVE'
 
 // Signed: a deduction is negative, the share the reserve covers is positive.
 export type SafeToSpendLine = {

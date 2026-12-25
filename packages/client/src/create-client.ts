@@ -6,10 +6,7 @@ export type ApiPaths = paths
 export type ApiClientConfig = {
   baseUrl: string
   getToken?: () =>
-    | string
-    | null
-    | undefined
-    | Promise<string | null | undefined>
+    string | null | undefined | Promise<string | null | undefined>
   getLocale?: () => string | undefined
   fetch?: typeof fetch
 }

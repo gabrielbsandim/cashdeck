@@ -195,7 +195,7 @@ const isoOf = (day: number) => new Date(day * DAY_MS).toISOString().slice(0, 10)
 function windowsOf(range: Window): Window[] {
   const last = dayOf(range.to)
   const windows: Window[] = []
-  for (let start = dayOf(range.from); start <= last; ) {
+  for (let start = dayOf(range.from); start <= last;) {
     const end = Math.min(start + MAX_WINDOW_DAYS, last)
     windows.push({ from: isoOf(start), to: isoOf(end) })
     start = end + 1
