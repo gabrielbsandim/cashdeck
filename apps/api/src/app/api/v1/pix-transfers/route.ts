@@ -8,11 +8,11 @@ export const POST = route(
   'pix-transfers:send',
   async ({ request, tenantId, container, actor }) => {
     const input = sendPixSchema.parse(await readJson(request))
-    const { run } = await container.pixTransfers.send(tenantId, input, actor)
+    const sent = await container.pixTransfers.sendOnce(tenantId, input, actor)
     return ok(
       {
-        ...(await container.getBill(tenantId, run.bill.id)),
-        instructions: run.instructions,
+        ...(await container.getBill(tenantId, sent.billId)),
+        instructions: sent.instructions,
       },
       201,
     )

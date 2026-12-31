@@ -59,6 +59,16 @@ describe('pix transfer routes', () => {
     })
     expect(sent.body.data).toHaveProperty('instructions')
 
+    const confirmed = {
+      ...recipient,
+      amountCents: 2050,
+      clientId: 'confirmation-1',
+    }
+    const once = await json(await sendPix(post('/pix-transfers', confirmed)))
+    const again = await json(await sendPix(post('/pix-transfers', confirmed)))
+    expect(once.body.data.id).not.toBe(sent.body.data.id)
+    expect(again).toEqual(once)
+
     const missing = await previewPix(
       post('/pix-transfers/preview', { name: 'Ana', entity: 'PF' }),
     )

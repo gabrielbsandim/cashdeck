@@ -56,9 +56,15 @@ JsonMap pixPayeeToJson(PixPayee payee, EntityKind entity) {
   return {...contact, ...entityJson};
 }
 
-JsonMap pixTransferToJson(PixPayee payee, EntityKind entity, Money amount) => {
+JsonMap pixTransferToJson(
+  PixPayee payee,
+  EntityKind entity,
+  Money amount,
+  String clientId,
+) => {
   ...pixPayeeToJson(payee, entity),
   'amountCents': amount.cents,
+  'clientId': clientId,
 };
 
 PixPreview pixPreviewFromJson(JsonMap json) {

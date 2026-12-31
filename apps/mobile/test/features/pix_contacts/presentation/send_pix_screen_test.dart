@@ -202,12 +202,101 @@ void main() {
           ),
         ),
       );
-      when(() => repository.send(any(), any(), any()))
-          .thenAnswer((_) async => const Err(NetworkFailure()));
+      when(
+        () => repository.send(
+          any(),
+          any(),
+          any(),
+          clientId: any(named: 'clientId'),
+        ),
+      ).thenAnswer((_) async => const Err(NetworkFailure()));
       await _tap(tester, SendPixScreen.reviewKey);
       await _tap(tester, CdConfirmSheet.confirmKey);
       expect(find.byType(SendPixScreen), findsOneWidget);
       expect(find.text(l10n.errorNetwork), findsOneWidget);
+    });
+
+    testWidgets(
+      'the same Pix confirmed again keeps its id, another has its own',
+      (tester) async {
+        when(() => repository.preview(any(), any())).thenAnswer(
+          (_) async => const Ok(
+            PixPreview(
+              name: 'Ana',
+              pixKey: '+5541999990000',
+              pixKeyType: PixKeyType.phone,
+              isNew: false,
+              recipient: PixRecipientCheck(name: 'Ana', verified: true),
+            ),
+          ),
+        );
+        final sent = <(int, String)>[];
+        when(
+          () => repository.send(
+            any(),
+            any(),
+            any(),
+            clientId: any(named: 'clientId'),
+          ),
+        ).thenAnswer((call) async {
+          sent.add((
+            (call.positionalArguments[2] as Money).cents,
+            call.namedArguments[#clientId] as String,
+          ));
+          return const Err(NetworkFailure());
+        });
+        await open(tester);
+
+        for (final digits in ['100', '900', '100']) {
+          await _amount(tester, digits);
+          await _tap(tester, SendPixScreen.reviewKey);
+          await _tap(tester, CdConfirmSheet.confirmKey);
+        }
+
+        expect(sent.map((pix) => pix.$1), [100, 900, 100]);
+        expect(sent[2].$2, sent[0].$2);
+        expect(sent[1].$2, isNot(sent[0].$2));
+        expect(sent[0].$2, matches(RegExp(r'^[0-9a-f]{32}$')));
+      },
+    );
+
+    testWidgets('a key typed another way is the same Pix', (tester) async {
+      when(() => repository.preview(any(), any())).thenAnswer(
+        (_) async => const Ok(
+          PixPreview(
+            name: 'Ana',
+            pixKey: '+5541999990000',
+            pixKeyType: PixKeyType.phone,
+            isNew: true,
+            recipient: PixRecipientCheck(name: 'Ana', verified: true),
+          ),
+        ),
+      );
+      final ids = <String>[];
+      when(
+        () => repository.send(
+          any(),
+          any(),
+          any(),
+          clientId: any(named: 'clientId'),
+        ),
+      ).thenAnswer((call) async {
+        ids.add(call.namedArguments[#clientId] as String);
+        return const Err(NetworkFailure());
+      });
+      await open(tester);
+      await _tap(tester, SendPixScreen.newKeyKey);
+      await tester.enterText(find.byKey(SendPixScreen.nameKey), 'Ana');
+      await _amount(tester, '100');
+
+      for (final typed in ['41999990000', '(41) 99999-0000']) {
+        await tester.enterText(find.byKey(SendPixScreen.pixKeyKey), typed);
+        await _tap(tester, SendPixScreen.reviewKey);
+        await _tap(tester, CdConfirmSheet.confirmKey);
+      }
+
+      expect(ids, hasLength(2));
+      expect(ids[1], ids[0]);
     });
 
     testWidgets('a contact list that fails can be loaded again', (

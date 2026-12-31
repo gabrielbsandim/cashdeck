@@ -3,6 +3,7 @@ import 'package:cashdeck/core/error/failure_message.dart';
 import 'package:cashdeck/core/error/load_failure.dart';
 import 'package:cashdeck/core/money/money.dart';
 import 'package:cashdeck/core/money/money_format.dart';
+import 'package:cashdeck/core/network/client_id.dart';
 import 'package:cashdeck/core/preferences/display_preferences.dart';
 import 'package:cashdeck/core/result/result.dart';
 import 'package:cashdeck/core/theme/app_money_colors.dart';
@@ -73,6 +74,9 @@ class _SendPixScreenState extends ConsumerState<SendPixScreen> {
   EntityKind _entity = defaultOwner;
   var _busy = false;
   String? _problem;
+
+  /// One id per Pix, so confirming it again after a lost answer pays once.
+  final _clientIds = <(String, EntityKind, Money), String>{};
 
   @override
   void dispose() {
@@ -161,14 +165,27 @@ class _SendPixScreenState extends ConsumerState<SendPixScreen> {
       confirmLabel: l10n.chatToolSendPix,
     );
     if (confirmed != true || !mounted) return;
-    await _send(l10n, payee);
+    await _send(l10n, payee, preview.pixKey);
   }
 
-  Future<void> _send(AppLocalizations l10n, PixPayee payee) async {
+  Future<void> _send(
+    AppLocalizations l10n,
+    PixPayee payee,
+    String pixKey,
+  ) async {
     setState(() => _busy = true);
     final sent = await ref
         .read(sendPixTransferProvider)
-        .call(payee, _entity, _amount);
+        .call(
+          payee,
+          _entity,
+          _amount,
+          clientId: _clientIds.putIfAbsent((
+            pixKey,
+            _entity,
+            _amount,
+          ), newClientId),
+        );
     if (!mounted) return;
     setState(() => _busy = false);
     switch (sent) {

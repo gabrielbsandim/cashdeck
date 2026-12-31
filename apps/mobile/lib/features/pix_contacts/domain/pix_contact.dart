@@ -263,5 +263,11 @@ abstract interface class PixContactsRepository {
   Future<Result<PixPreview>> preview(PixPayee payee, EntityKind entity);
 
   /// Sends now; resolves with the bill the Pix became, which holds its receipt.
-  Future<Result<String>> send(PixPayee payee, EntityKind entity, Money amount);
+  /// The same [clientId] again pays nothing and resolves with the same bill.
+  Future<Result<String>> send(
+    PixPayee payee,
+    EntityKind entity,
+    Money amount, {
+    required String clientId,
+  });
 }

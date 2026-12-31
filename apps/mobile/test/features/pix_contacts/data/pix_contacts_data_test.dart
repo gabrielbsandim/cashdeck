@@ -137,6 +137,7 @@ void main() {
         const PixPayee.contact('contact-1'),
         EntityKind.personal,
         const Money(2050),
+        clientId: 'tap-0001',
       ),
       const Ok('bill-9'),
     );
@@ -154,6 +155,7 @@ void main() {
       'contactId': 'contact-1',
       'entity': 'PF',
       'amountCents': 2050,
+      'clientId': 'tap-0001',
     });
   });
 
@@ -267,6 +269,7 @@ void main() {
           const PixPayee.newKey(_draft),
           EntityKind.personal,
           money,
+          clientId: 'tap-0001',
         ),
         const Ok('bill-condo'),
       );
@@ -276,6 +279,7 @@ void main() {
           const PixPayee.newKey(_draft),
           EntityKind.personal,
           money,
+          clientId: 'tap-0001',
         ),
         const Err<String>(ValidationFailure('Essa chave já é de um contato.')),
       );
@@ -284,6 +288,7 @@ void main() {
           const PixPayee.contact('contact-1'),
           EntityKind.personal,
           money,
+          clientId: 'tap-0001',
         ),
         const Ok('bill-condo'),
       );

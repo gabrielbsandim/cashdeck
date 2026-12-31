@@ -71,6 +71,11 @@ export const sendPixSchema = z
   .object({
     ...recipientFields,
     amountCents: z.int().positive().max(100_000_000),
+    // Sent again on a retry, so a Pix whose answer was lost is not paid twice.
+    clientId: z
+      .string()
+      .regex(/^[A-Za-z0-9-]{8,64}$/)
+      .optional(),
   })
   .refine(namesSomeone, SOMEONE)
 

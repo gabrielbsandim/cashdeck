@@ -158,8 +158,9 @@ final class FakePixContactsRepository implements PixContactsRepository {
   Future<Result<String>> send(
     PixPayee payee,
     EntityKind entity,
-    Money amount,
-  ) async {
+    Money amount, {
+    required String clientId,
+  }) async {
     final draft = payee.draft;
     if (draft != null) {
       final saved = await _save(
