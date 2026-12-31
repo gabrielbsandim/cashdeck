@@ -72,8 +72,15 @@ StatefulShellBranch _tab(
   routes: [GoRoute(path: path, builder: (_, _) => screen, routes: routes)],
 );
 
-GoRoute _page(String path, Widget screen) =>
-    GoRoute(path: path, builder: (_, _) => screen);
+GoRoute _page(
+  String path,
+  Widget screen, {
+  GlobalKey<NavigatorState>? parentNavigatorKey,
+}) => GoRoute(
+  path: path,
+  parentNavigatorKey: parentNavigatorKey,
+  builder: (_, _) => screen,
+);
 
 /// The part of [full] below the tab root [root], as a child route path.
 String _below(String full, String root) => full.substring(root.length + 1);
@@ -142,7 +149,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     ..listen(appLockProvider, (_, _) => gateChanged.value++)
     ..listen(safeModeLimitedProvider, (_, _) => gateChanged.value++)
     ..onDispose(gateChanged.dispose);
+  // Screens below a tab open over the shell: pushed from outside it, such as
+  // from the chat, they would mount the shell a second time.
+  final overShell = GlobalKey<NavigatorState>();
   final router = GoRouter(
+    navigatorKey: overShell,
     initialLocation: AppRoutes.home,
     refreshListenable: gateChanged,
     redirect: (_, state) {
@@ -374,21 +385,25 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             _page(
               _below(AppRoutes.balances, AppRoutes.home),
               const BalancesScreen(),
+              parentNavigatorKey: overShell,
             ),
             _page(
               _below(AppRoutes.netWorth, AppRoutes.home),
               const NetWorthScreen(),
+              parentNavigatorKey: overShell,
             ),
           ]),
           _tab(AppRoutes.transactions, const TransactionsScreen(), [
             GoRoute(
               path: 'transfer/:transferId',
+              parentNavigatorKey: overShell,
               builder: (_, state) => TransferDetailScreen(
                 transferId: state.pathParameters['transferId']!,
               ),
             ),
             GoRoute(
               path: ':transactionId',
+              parentNavigatorKey: overShell,
               builder: (_, state) => TransactionDetailScreen(
                 transactionId: state.pathParameters['transactionId']!,
                 initial: switch (state.extra) {
@@ -401,6 +416,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           _tab(AppRoutes.bills, const BillsScreen(), [
             GoRoute(
               path: ':billId',
+              parentNavigatorKey: overShell,
               builder: (_, state) => BillDetailScreen(
                 billId: state.pathParameters['billId']!,
                 confirmOnOpen:
@@ -409,6 +425,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               routes: [
                 GoRoute(
                   path: 'receipt',
+                  parentNavigatorKey: overShell,
                   builder: (_, state) => ReceiptViewerScreen(
                     billId: state.pathParameters['billId']!,
                   ),
