@@ -8,7 +8,7 @@ import {
 } from '@cashdeck/domain'
 import { getContainer, resetContainer } from '@/server/container'
 
-const AMOUNT = 470_500
+const AMOUNT = 496_000
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })

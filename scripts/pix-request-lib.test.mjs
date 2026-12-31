@@ -37,7 +37,7 @@ const card = () => answer(201, { data: { id: 's.req-00000001' } })
 
 describe('parseAmount', () => {
   it('turns reais with two decimals into integer cents', () => {
-    assert.equal(parseAmount('4705.00'), 470500)
+    assert.equal(parseAmount('4960.00'), 496000)
     assert.equal(parseAmount('0.01'), 1)
     assert.equal(parseAmount('0.99'), 99)
     assert.equal(parseAmount('1000000.00'), 100000000)
@@ -55,17 +55,17 @@ describe('parseAmount', () => {
   const refused = [
     ['no decimals', '4705'],
     ['one decimal', '4705.0'],
-    ['three decimals', '4705.000'],
-    ['a comma', '4705,00'],
-    ['a thousands separator', '4,705.00'],
+    ['three decimals', '4960.000'],
+    ['a comma', '4960,00'],
+    ['a thousands separator', '4,960.00'],
     ['a sign', '-10.00'],
     ['a plus sign', '+10.00'],
     ['no integer part', '.50'],
     ['zero', '0.00'],
     ['zero with padding', '000.00'],
     ['an empty string', ''],
-    ['a leading space', ' 4705.00'],
-    ['a trailing newline', '4705.00\n'],
+    ['a leading space', ' 4960.00'],
+    ['a trailing newline', '4960.00\n'],
     ['letters', 'abc'],
     ['an exponent', '1e3.00'],
     ['a currency symbol', 'R$ 10.00'],

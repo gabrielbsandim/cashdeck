@@ -164,7 +164,7 @@ describe('the BRL total of a foreign currency draft', () => {
       invoice({
         id: 'usd',
         status: 'DRAFT',
-        amount: Money.of(239900, 'USD'),
+        amount: Money.of(247500, 'USD'),
         isExport: true,
         brlAmountCents,
       }),
@@ -177,17 +177,17 @@ describe('the BRL total of a foreign currency draft', () => {
   it('criterion 1: a patch with the BRL total stores it and the view returns it', async () => {
     const { drafts, stored } = await withUsd()
     const edited = await drafts.update(TENANT, 'usd', {
-      brlAmountCents: 1205815,
+      brlAmountCents: 1275050,
     })
-    expect(edited.brlAmountCents).toBe(1205815)
-    expect(await stored()).toBe(1205815)
-    expect((await drafts.get(TENANT, 'usd')).brlAmountCents).toBe(1205815)
+    expect(edited.brlAmountCents).toBe(1275050)
+    expect(await stored()).toBe(1275050)
+    expect((await drafts.get(TENANT, 'usd')).brlAmountCents).toBe(1275050)
   })
 
   it('criterion 1: the detail view schema keeps the BRL total, null or typed', async () => {
-    const { drafts } = await withUsd(1205815)
+    const { drafts } = await withUsd(1275050)
     const typed = await drafts.get(TENANT, 'usd')
-    expect(invoiceDetailViewSchema.parse(typed).brlAmountCents).toBe(1205815)
+    expect(invoiceDetailViewSchema.parse(typed).brlAmountCents).toBe(1275050)
     const domestic = await drafts.get(TENANT, 'draft')
     expect(invoiceDetailViewSchema.parse(domestic).brlAmountCents).toBeNull()
   })
@@ -195,27 +195,27 @@ describe('the BRL total of a foreign currency draft', () => {
   it('criterion 1: the patch schema accepts a positive integer BRL total only', () => {
     const parse = (brlAmountCents: number) =>
       updateInvoiceDraftSchema.safeParse({ brlAmountCents }).success
-    expect(parse(1205815)).toBe(true)
+    expect(parse(1275050)).toBe(true)
     expect(parse(0)).toBe(false)
     expect(parse(10.5)).toBe(false)
   })
 
   it('criterion 3: a new amount without a new BRL total clears it', async () => {
-    const { drafts, stored } = await withUsd(1205815)
+    const { drafts, stored } = await withUsd(1275050)
     const edited = await drafts.update(TENANT, 'usd', { amountCents: 250000 })
     expect(edited.brlAmountCents).toBeNull()
     expect(await stored()).toBeNull()
   })
 
   it('criterion 3: a new currency without a new BRL total clears it', async () => {
-    const { drafts, stored } = await withUsd(1205815)
+    const { drafts, stored } = await withUsd(1275050)
     const edited = await drafts.update(TENANT, 'usd', { currency: 'EUR' })
     expect(edited.brlAmountCents).toBeNull()
     expect(await stored()).toBeNull()
   })
 
   it('criterion 3: an amount and a BRL total in one patch keeps the new total', async () => {
-    const { drafts, stored } = await withUsd(1205815)
+    const { drafts, stored } = await withUsd(1275050)
     await drafts.update(TENANT, 'usd', {
       amountCents: 250000,
       brlAmountCents: 1300000,
@@ -224,13 +224,13 @@ describe('the BRL total of a foreign currency draft', () => {
   })
 
   it('criterion 3 boundary: the same amount or the same currency keeps the total', async () => {
-    const { drafts, stored } = await withUsd(1205815)
-    await drafts.update(TENANT, 'usd', { amountCents: 239900 })
-    expect(await stored()).toBe(1205815)
+    const { drafts, stored } = await withUsd(1275050)
+    await drafts.update(TENANT, 'usd', { amountCents: 247500 })
+    expect(await stored()).toBe(1275050)
     await drafts.update(TENANT, 'usd', { currency: 'USD' })
-    expect(await stored()).toBe(1205815)
+    expect(await stored()).toBe(1275050)
     await drafts.update(TENANT, 'usd', { description: 'Maintenance' })
-    expect(await stored()).toBe(1205815)
+    expect(await stored()).toBe(1275050)
   })
 
   it('criterion 4: a BRL total on a BRL draft is refused and nothing is saved', async () => {
@@ -244,18 +244,18 @@ describe('the BRL total of a foreign currency draft', () => {
   })
 
   it('criterion 4: moving a draft to BRL together with a BRL total is refused', async () => {
-    const { drafts, stored } = await withUsd(1205815)
+    const { drafts, stored } = await withUsd(1275050)
     await expect(
       drafts.update(TENANT, 'usd', {
         currency: 'BRL',
-        brlAmountCents: 1205815,
+        brlAmountCents: 1275050,
       }),
     ).rejects.toBeInstanceOf(ValidationError)
-    expect(await stored()).toBe(1205815)
+    expect(await stored()).toBe(1275050)
   })
 
   it('criterion 4: moving a draft to BRL alone drops the total', async () => {
-    const { drafts, stored } = await withUsd(1205815)
+    const { drafts, stored } = await withUsd(1275050)
     await drafts.update(TENANT, 'usd', { currency: 'BRL' })
     expect(await stored()).toBeNull()
   })
@@ -358,9 +358,9 @@ describe('a one-off draft created without a template', () => {
     client: { name: 'Acme Inc', country: 'US', address: ADDRESS },
     description: 'Consulting',
     serviceCode: '01.01',
-    amountCents: 239900,
+    amountCents: 247500,
     currency: 'USD',
-    brlAmountCents: 1205815,
+    brlAmountCents: 1275050,
     competence: '2026-10',
     issueOn: '2026-10-08',
     ...overrides,
@@ -404,8 +404,8 @@ describe('a one-off draft created without a template', () => {
       clientCountry: 'US',
       description: 'Consulting',
       serviceCode: '01.01',
-      amount: { cents: 239900, currency: 'USD' },
-      brlAmountCents: 1205815,
+      amount: { cents: 247500, currency: 'USD' },
+      brlAmountCents: 1275050,
       status: 'DRAFT',
       isExport: true,
       recurring: false,
@@ -418,7 +418,7 @@ describe('a one-off draft created without a template', () => {
       templateId: null,
       entityId: 'pj',
       isExport: true,
-      brlAmountCents: 1205815,
+      brlAmountCents: 1275050,
     })
   })
 
@@ -472,7 +472,7 @@ describe('a one-off draft created without a template', () => {
       input({ client: { name: 'Client Example', country: 'BR' } }),
     )
     expect(created).toMatchObject({
-      amount: { cents: 239900, currency: 'USD' },
+      amount: { cents: 247500, currency: 'USD' },
       isExport: false,
     })
     expect((await deps.invoices.findById(TENANT, created.id))?.isExport).toBe(
@@ -623,8 +623,8 @@ describe('a one-off draft created without a template', () => {
       clientAddress: ADDRESS,
       export: true,
       currency: 'USD',
-      amountCents: 239900,
-      brlAmountCents: 1205815,
+      amountCents: 247500,
+      brlAmountCents: 1275050,
       competence: '2026-10',
       serviceCode: '01.01',
     })
@@ -657,9 +657,9 @@ describe('a draft that bills a receipt', () => {
       client: { name: 'Example Inc', country: 'US' },
       description: 'Software development',
       serviceCode: '01.01',
-      amountCents: 239900,
+      amountCents: 247500,
       currency: 'USD',
-      brlAmountCents: 1344432,
+      brlAmountCents: 1380060,
       competence: '2026-09',
       issueOn: '2026-10-01',
       receiptId,
@@ -674,7 +674,7 @@ describe('a draft that bills a receipt', () => {
       transaction({
         id: 'r1',
         accountId: 'op',
-        amount: Money.of(1344432),
+        amount: Money.of(1380060),
         ...overrides,
       }),
     )

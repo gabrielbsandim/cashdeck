@@ -14,11 +14,11 @@ import { dasFor, makeRevenue } from '@/use-cases/revenue'
 // in December.
 const TODAY = '2026-12-10'
 const COMPETENCE = '2026-11'
-const DAS_CODE = `858600000116991${'0328'}${'0'.repeat(25)}`
-const DARF_CODE = `858100000079547${'0385'}${'0'.repeat(25)}`
-const DAS = 116_991
-const DARF = 79_547
-const NET = 470_500
+const DAS_CODE = `858600000118250${'0328'}${'0'.repeat(25)}`
+const DARF_CODE = `858100000104002${'0385'}${'0'.repeat(25)}`
+const DAS = 118_250
+const DARF = 104_002
+const NET = 496_000
 const RESERVE = DAS + DARF
 
 type Options = {
@@ -41,7 +41,7 @@ async function setup(options: Options = {}) {
   )
   if (options.gross !== null) {
     await makePayroll(deps).save(TENANT, COMPETENCE, {
-      proLaboreCents: options.gross ?? 550_000,
+      proLaboreCents: options.gross ?? 600_000,
       salariesCents: 0,
       fgtsCents: 0,
     })
@@ -106,7 +106,7 @@ describe('monthly company close', () => {
 
     expect(view.competence).toBe(COMPETENCE)
     expect(view.cash).toMatchObject({ cents: 1_000_000, currency: 'BRL' })
-    expect(view.reserve.cents).toBe(196_538)
+    expect(view.reserve.cents).toBe(222_252)
     expect(view.pending.cents).toBe(0)
     expect(view.revenueMissing).toBe(false)
     expect(view.steps).toHaveLength(2)
@@ -120,9 +120,9 @@ describe('monthly company close', () => {
     expect(view.steps[1]).toMatchObject({
       order: 2,
       kind: 'PROFIT_DISTRIBUTION',
-      amount: { cents: 332_962 },
+      amount: { cents: 281_748 },
       recorded: { cents: 0 },
-      left: { cents: 332_962 },
+      left: { cents: 281_748 },
     })
   })
 
@@ -264,14 +264,14 @@ describe('monthly company close', () => {
       transfer('a', 'PRO_LABORE', 200_000, '2026-12-03'),
     )
     await deps.transfers.save(
-      transfer('b', 'PRO_LABORE', 270_500, '2026-12-09'),
+      transfer('b', 'PRO_LABORE', 296_000, '2026-12-09'),
     )
 
     const view = await run(deps, COMPETENCE)
 
     expect(view.steps[0]).toMatchObject({
       amount: { cents: NET },
-      recorded: { cents: 470_500 },
+      recorded: { cents: 496_000 },
       left: { cents: 0 },
     })
   })
@@ -288,7 +288,7 @@ describe('monthly company close', () => {
       recorded: { cents: 100_000 },
       left: { cents: NET - 100_000 },
     })
-    expect(view.steps[1]?.left?.cents).toBe(332_962)
+    expect(view.steps[1]?.left?.cents).toBe(281_748)
   })
 
   it('criterion 4: distribution transfers fill step two and the amount is recorded plus left', async () => {
@@ -301,8 +301,8 @@ describe('monthly company close', () => {
 
     expect(view.steps[1]).toMatchObject({
       recorded: { cents: 50_000 },
-      left: { cents: 332_962 },
-      amount: { cents: 382_962 },
+      left: { cents: 281_748 },
+      amount: { cents: 331_748 },
     })
   })
 
@@ -337,7 +337,7 @@ describe('monthly company close', () => {
 
     expect(view.steps[0]?.recorded.cents).toBe(0)
     expect(view.steps[1]?.recorded.cents).toBe(0)
-    expect(view.steps[1]?.left?.cents).toBe(332_962)
+    expect(view.steps[1]?.left?.cents).toBe(281_748)
   })
 
   it('criterion 5: cash below the need leaves a zero distribution, never negative', async () => {
@@ -375,7 +375,7 @@ describe('monthly company close', () => {
     const view = await run(deps, COMPETENCE)
 
     expect(view.pending.cents).toBe(20_000)
-    expect(view.steps[1]?.left?.cents).toBe(332_962 - 20_000)
+    expect(view.steps[1]?.left?.cents).toBe(281_748 - 20_000)
   })
 
   it('criterion 6: an overdue bill and one due on the last day both count', async () => {
@@ -433,7 +433,7 @@ describe('monthly company close', () => {
     const view = await run(deps, COMPETENCE)
 
     expect(view.pending.cents).toBe(0)
-    expect(view.steps[1]?.left?.cents).toBe(332_962)
+    expect(view.steps[1]?.left?.cents).toBe(281_748)
   })
 
   it('criterion 6: a bill the bank debits by itself still counts', async () => {
@@ -491,7 +491,7 @@ describe('monthly company close', () => {
   it('criterion 7: in January the default is December of the previous year', async () => {
     const deps = await setup({ today: '2027-01-12', guides: false })
     await makePayroll(deps).save(TENANT, '2026-12', {
-      proLaboreCents: 550_000,
+      proLaboreCents: 600_000,
       salariesCents: 0,
       fgtsCents: 0,
     })
@@ -518,7 +518,7 @@ describe('monthly company close', () => {
   it('uses the latest pro-labore up to the month, skipping a zero one and a later one', async () => {
     const deps = await setup({ gross: null, guides: false })
     for (const [month, cents] of [
-      ['2026-09', 550_000],
+      ['2026-09', 600_000],
       ['2026-11', 0],
       ['2026-12', 900_000],
     ] as const) {

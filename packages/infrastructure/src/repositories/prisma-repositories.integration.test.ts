@@ -322,7 +322,7 @@ describe.skipIf(!url)('Prisma repositories against a database', () => {
         ['competence', { ...EXPECTED, competence: '2026-11' }],
         ['export flag', { ...EXPECTED, isExport: true }],
         ['currency', { ...EXPECTED, currency: 'USD' }],
-        ['brl total', { ...EXPECTED, brlAmountCents: 1205815 }],
+        ['brl total', { ...EXPECTED, brlAmountCents: 1275050 }],
       ] as const
 
       it.each(mismatches)(

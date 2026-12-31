@@ -140,8 +140,8 @@ describe('watch alerts', () => {
       ['a2', '2026-05-11', 25000, 'pix key transfer', accountant],
       ['a3', '2026-09-16', 25000, 'pix key transfer', accountant],
       ['a4', '2026-10-07', 25000, 'Transferências', accountant],
-      ['power1', '2026-05-18', 28000, 'CONTA DE LUZ - EDP 1 - DOCTO: 11'],
-      ['power2', '2026-10-07', 34900, 'CONTA DE LUZ - EDP 1 - DOCTO: 42'],
+      ['power1', '2026-05-18', 28000, 'CONTA DE LUZ - SOL 1 - DOCTO: 11'],
+      ['power2', '2026-10-07', 34900, 'CONTA DE LUZ - SOL 1 - DOCTO: 42'],
       ...[1, 2, 3, 4, 5].map(
         (n): [string, string, number, string, Record<string, unknown>] => [
           `cut${n}`,

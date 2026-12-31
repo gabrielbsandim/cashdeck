@@ -19,7 +19,7 @@ NewInvoiceDraft _draft({
   ClientAddress? address = _address,
   String description = 'Software development services',
   String serviceCode = '1.07',
-  Money amount = const Money(239900, currency: 'USD'),
+  Money amount = const Money(247500, currency: 'USD'),
 }) => NewInvoiceDraft(
   customer: customer,
   country: country,

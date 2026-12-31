@@ -432,13 +432,13 @@ describe('automatic categorization', () => {
         id: 'r1',
         tenantId: TENANT,
         entityId: null,
-        pattern: 'Claudia Frazao',
+        pattern: 'Mariana Torres',
         categoryId: id('services'),
         createdAt: NOW,
       }),
     )
     for (const [txId, description] of [
-      ['guess', 'CLAUDIA FRAZAO MOGI BR'],
+      ['guess', 'MARIANA TORRES LAGO BR'],
       ['other', 'Loja Azul'],
     ] as const) {
       await deps.transactions.save(

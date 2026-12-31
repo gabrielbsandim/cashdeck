@@ -6,8 +6,8 @@ const irrf = (gross: number, inss: number) =>
   proLaboreIrrf(Money.of(gross), Money.of(inss)).cents
 
 describe('proLaboreIrrf', () => {
-  it('withholds 190.47 on a 5,500.00 pro-labore with 605.00 of INSS', () => {
-    expect(irrf(550_000, 60_500)).toBe(19_047)
+  it('withholds 380.02 on a 6,000.00 pro-labore with 660.00 of INSS', () => {
+    expect(irrf(600_000, 66_000)).toBe(38_002)
   })
 
   it('is zero at the 5,000.00 gross boundary', () => {
@@ -38,8 +38,8 @@ describe('proLaboreIrrf', () => {
 
   it('answers in the currency of the pro-labore', () => {
     const taxed = proLaboreIrrf(
-      Money.of(550_000, 'USD'),
-      Money.of(60_500, 'USD'),
+      Money.of(600_000, 'USD'),
+      Money.of(66_000, 'USD'),
     )
     const exempt = proLaboreIrrf(
       Money.of(300_000, 'USD'),

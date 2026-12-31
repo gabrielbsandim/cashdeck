@@ -275,12 +275,12 @@ describe('company summary', () => {
         id: 'usd',
         competence: '2026-10',
         isExport: true,
-        amount: Money.of(239900, 'USD'),
-        brlAmountCents: 1205815,
+        amount: Money.of(247500, 'USD'),
+        brlAmountCents: 1275050,
       }),
     )
     const summary = await makeCompanySummary(deps)(TENANT)
-    expect(summary.billed.cents).toBe(1205815)
+    expect(summary.billed.cents).toBe(1275050)
   })
 
   it('leaves the INSS out until a pro-labore is entered', async () => {
@@ -310,12 +310,12 @@ describe('company summary', () => {
     deps.clock.set(new Date('2026-10-25T12:00:00Z'))
     await deps.documents.put(TENANT, PAYROLL_COLLECTION, '2026-07', {
       month: '2026-07',
-      proLaboreCents: 550000,
+      proLaboreCents: 600000,
       salariesCents: 0,
       fgtsCents: 0,
     })
     expect((await makeCompanySummary(deps)(TENANT)).inss).toEqual({
-      estimate: expect.objectContaining({ cents: 79547 }),
+      estimate: expect.objectContaining({ cents: 104002 }),
       due: '2026-11-19',
     })
   })

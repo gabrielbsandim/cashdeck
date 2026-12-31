@@ -106,7 +106,7 @@ void main() {
       );
       await UpdateInvoiceDraft(repository)(
         'draft-harbor',
-        const InvoiceDraftEdit(brlTotal: Money(1_205_815)),
+        const InvoiceDraftEdit(brlTotal: Money(1_275_050)),
       );
       expect(
         [for (final d in valueOf(await approve('draft-harbor')).drafts) d.id],

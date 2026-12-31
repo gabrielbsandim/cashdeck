@@ -526,7 +526,7 @@ describe('alert fakes', () => {
 describe('pix requested alert texts', () => {
   const data = {
     payee: 'Ana Souza',
-    amount: 'R$ 4.705,00',
+    amount: 'R$ 4.960,00',
     device: 'Notebook',
     threadId: 'sess-1.req-00000001',
     actionId: 'sess-1.req-00000001',
@@ -538,7 +538,7 @@ describe('pix requested alert texts', () => {
       const { title, body } = alertText('PIX_REQUESTED', data, locale)
       expect(title).not.toBe('')
       expect(body).toContain('Ana Souza')
-      expect(body).toContain('R$ 4.705,00')
+      expect(body).toContain('R$ 4.960,00')
       expect(body).toContain('Notebook')
     },
   )

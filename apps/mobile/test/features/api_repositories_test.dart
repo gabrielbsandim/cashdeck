@@ -91,8 +91,8 @@ const _usAddress = {
 
 NewInvoiceDraft _newExport({
   String country = 'US',
-  Money amount = const Money(239900, currency: 'USD'),
-  Money? brlTotal = const Money(1205815),
+  Money amount = const Money(247500, currency: 'USD'),
+  Money? brlTotal = const Money(1275050),
   ClientAddress? address = const ClientAddress(
     street: 'Market Street',
     number: '100',
@@ -501,9 +501,9 @@ void main() {
         },
         'description': 'Software development services',
         'serviceCode': '1.07',
-        'amountCents': 239900,
+        'amountCents': 247500,
         'currency': 'USD',
-        'brlAmountCents': 1205815,
+        'brlAmountCents': 1275050,
         'competence': '2026-10',
         'issueOn': '2026-10-12',
       });
@@ -595,7 +595,7 @@ void main() {
             'description': 'Software development services',
             'serviceCode': '1.07',
             'currency': 'USD',
-            'amountCents': 239900,
+            'amountCents': 247500,
             'lastIssueOn': '2026-11-03',
           },
           {
@@ -631,7 +631,7 @@ void main() {
           ),
           description: 'Software development services',
           serviceCode: '1.07',
-          amount: Money(239900, currency: 'USD'),
+          amount: Money(247500, currency: 'USD'),
         ),
         InvoiceClientProfile(
           customer: 'Pomar Digital',
@@ -674,7 +674,7 @@ void main() {
         'clientCountry': 'US',
         'description': 'Consultoria',
         'serviceCode': '01.06',
-        'amount': _money(239900, 'USD'),
+        'amount': _money(247500, 'USD'),
         'brlAmountCents': brl,
         'status': 'DRAFT',
         'number': null,
@@ -684,12 +684,12 @@ void main() {
         'isExport': true,
         'pdfUrl': null,
       };
-      final withTotal = _api({'GET /api/v1/invoices/d%201': draft(1205815)});
+      final withTotal = _api({'GET /api/v1/invoices/d%201': draft(1275050)});
       final without = _api({'GET /api/v1/invoices/d%201': draft(null)});
 
       expect(
         _ok(await ApiHomeRepository(withTotal).invoiceDraft('d 1')).brlTotal,
-        const Money(1205815),
+        const Money(1275050),
       );
       expect(
         _ok(await ApiHomeRepository(without).invoiceDraft('d 1')).brlTotal,

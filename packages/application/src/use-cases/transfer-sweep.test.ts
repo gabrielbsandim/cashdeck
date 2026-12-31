@@ -16,7 +16,7 @@ import { makePayroll } from '@/use-cases/payroll'
 import { makeTransferSweep } from '@/use-cases/transfer-sweep'
 
 const CLOCK = '2026-10-10T12:00:00Z'
-const AMOUNT = 470_500
+const AMOUNT = 496_000
 const PJ_TAX_ID = '11222333000181'
 const PF_TAX_ID = '52998224725'
 const STRANGER = '11144477735'
@@ -856,9 +856,9 @@ describe('criterion 13: one failing bill does not stop the rest', () => {
 
 describe('criterion 14: the monthly close after a pro-labore Pix', () => {
   const COMPETENCE = '2026-11'
-  const DAS_CODE = `858600000116991${'0328'}${'0'.repeat(25)}`
-  const DARF_CODE = `858100000079547${'0385'}${'0'.repeat(25)}`
-  const NET = 470_500
+  const DAS_CODE = `858600000118250${'0328'}${'0'.repeat(25)}`
+  const DARF_CODE = `858100000104002${'0385'}${'0'.repeat(25)}`
+  const NET = 496_000
 
   async function closeScene() {
     const deps = fullDeps()
@@ -868,7 +868,7 @@ describe('criterion 14: the monthly close after a pro-labore Pix', () => {
     )
     await deps.accounts.save(account({ id: 'pf-chk', entityId: 'pf' }))
     await makePayroll(deps).save(TENANT, COMPETENCE, {
-      proLaboreCents: 550_000,
+      proLaboreCents: 600_000,
       salariesCents: 0,
       fgtsCents: 0,
     })
@@ -878,7 +878,7 @@ describe('criterion 14: the monthly close after a pro-labore Pix', () => {
         entityId: 'pj',
         kind: 'TAX_BARCODE',
         code: DAS_CODE,
-        amount: Money.of(116_991),
+        amount: Money.of(118_250),
         dueDate: '2026-12-21',
       }),
     )
@@ -888,7 +888,7 @@ describe('criterion 14: the monthly close after a pro-labore Pix', () => {
         entityId: 'pj',
         kind: 'TAX_BARCODE',
         code: DARF_CODE,
-        amount: Money.of(79_547),
+        amount: Money.of(104_002),
         dueDate: '2026-12-18',
       }),
     )

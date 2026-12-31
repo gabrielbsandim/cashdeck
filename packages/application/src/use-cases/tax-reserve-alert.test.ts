@@ -15,12 +15,12 @@ import { makeTaxReserveAlert } from '@/use-cases/tax-reserve-alert'
 const DAY = '2026-12-10'
 const GUIDE_DUE = '2026-12-21'
 const DUE = '2026-12-18'
-const DAS_CODE = `858600000116991${'0328'}${'0'.repeat(25)}`
-const DARF_CODE = `858100000079547${'0385'}${'0'.repeat(25)}`
+const DAS_CODE = `858600000118250${'0328'}${'0'.repeat(25)}`
+const DARF_CODE = `858100000104002${'0385'}${'0'.repeat(25)}`
 const OTHER_GUIDE_CODE = `858000000025000${'0179'}${'0'.repeat(25)}`
 const COMPETENCE = '2026-11'
 const INSS = 55_000
-const DAS_BILL = 116_991
+const DAS_BILL = 118_250
 const DAS_ESTIMATE = 120_000
 
 type Options = {
@@ -463,7 +463,7 @@ describe('tax reserve alert', () => {
   it('estimates the DARF as INSS plus IRRF when none is registered', async () => {
     const deps = await setup({ balance: 0, revenue: 'entry' })
     await makePayroll(deps).save(TENANT, COMPETENCE, {
-      proLaboreCents: 550_000,
+      proLaboreCents: 600_000,
       salariesCents: 0,
       fgtsCents: 0,
     })
@@ -471,7 +471,7 @@ describe('tax reserve alert', () => {
     await makeRunDailyAlerts(deps)(TENANT)
 
     expect(taxAlerts(deps)[0]?.data.neededCents).toBe(
-      String(DAS_ESTIMATE + 79_547),
+      String(DAS_ESTIMATE + 104_002),
     )
   })
 
@@ -481,7 +481,7 @@ describe('tax reserve alert', () => {
       dasBill({
         id: 'darf',
         code: DARF_CODE,
-        amount: Money.of(79_547),
+        amount: Money.of(104_002),
         dueDate: DUE,
       }),
     )
@@ -490,7 +490,7 @@ describe('tax reserve alert', () => {
 
     expect(result.taxReserve).toBe(1)
     expect(taxAlerts(deps)[0]?.data).toMatchObject({
-      neededCents: '79547',
+      neededCents: '104002',
       revenueMissing: COMPETENCE,
     })
   })

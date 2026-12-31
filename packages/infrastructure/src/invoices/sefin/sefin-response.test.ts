@@ -276,7 +276,7 @@ function noteXml(key: string, options: NoteOptions = {}): string {
   const {
     number = '7',
     competence = '2026-11-01',
-    amount = '20505.80',
+    amount = '21300.40',
     issuer = COMPANY,
     provider = issuer,
     emit = `<CNPJ>${issuer}</CNPJ>`,
@@ -341,7 +341,7 @@ describe('readDistribution (S1 behaviours)', () => {
         accessKey: keyOf(5),
         number: '7',
         competence: '2026-11',
-        brlCents: 2050580,
+        brlCents: 2130040,
         isExport: false,
         issuedOn: '2026-11-03',
         serviceCode: '01.01',
@@ -499,8 +499,8 @@ describe('readDistribution (S1 behaviours)', () => {
   })
 
   it.each([
-    ['220', '2399.00', { currency: 'USD', cents: 239900 }],
-    ['470', '2399.00', null],
+    ['220', '2475.00', { currency: 'USD', cents: 247500 }],
+    ['470', '2475.00', null],
     ['220', '0.00', null],
   ])('reads currency %s and %s as %j', (code, amount, foreign) => {
     const trade = `<comExt><tpMoeda>${code}</tpMoeda><vFatura>${amount}</vFatura></comExt></serv>`
@@ -765,7 +765,7 @@ describe('readDistribution (S1 behaviours)', () => {
   })
 
   it.each([
-    ['16107.50', 1610750],
+    ['16500.40', 1650040],
     ['36', 3600],
     ['0.1', 10],
     ['0.01', 1],

@@ -85,8 +85,8 @@ describe('category rules', () => {
   })
 
   it('matches a stored rule by its words once bank noise is dropped', () => {
-    const card = { ...rule({ id: 'r1' }), pattern: 'claudia frazao mogi bra' }
-    expect(ruleMatches(card, subject('CLAUDIA FRAZAO MOGI BR'))).toBe(true)
+    const card = { ...rule({ id: 'r1' }), pattern: 'mariana torres lago bra' }
+    expect(ruleMatches(card, subject('MARIANA TORRES LAGO BR'))).toBe(true)
     const noise = { ...rule({ id: 'r2' }), pattern: 'transferencias' }
     expect(ruleMatches(noise, subject('Transferências'))).toBe(false)
     expect(normalizeDescription('PIX_TRANSFER_OUT Boletos')).toBe('')
@@ -95,15 +95,15 @@ describe('category rules', () => {
   it('lets the newest of two equal rules win', () => {
     const older = {
       ...rule({ id: 'older', categoryId: 'restaurants' }),
-      pattern: 'regiane santos bra',
+      pattern: 'helena martins bra',
       createdAt: new Date('2026-10-01T12:00:00Z'),
     }
     const newer = rule({
       id: 'newer',
-      pattern: 'Regiane Santos',
+      pattern: 'Helena Martins',
       categoryId: 'services',
     })
-    const card = subject('REGIANE SANTOS MOGI BR')
+    const card = subject('HELENA MARTINS LAGO BR')
     expect(findRule([older, newer], card, 'pf')?.id).toBe('newer')
     expect(findRule([newer, older], card, 'pf')?.id).toBe('newer')
   })

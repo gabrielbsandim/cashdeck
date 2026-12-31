@@ -1587,7 +1587,7 @@ hand records nothing.
 
 ```sh
 node scripts/pix-request.mjs login --server https://<api domain>
-node scripts/pix-request.mjs ask --to ana.example --amount 4705.00 --from PJ --purpose pro-labore
+node scripts/pix-request.mjs ask --to ana.example --amount 4960.00 --from PJ --purpose pro-labore
 node scripts/pix-request.mjs status <id>
 ```
 

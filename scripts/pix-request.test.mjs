@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { configPath, saveConfig } from './pix-request-lib.mjs'
 
 const SCRIPT = fileURLToPath(new URL('./pix-request.mjs', import.meta.url))
-const ASK = ['ask', '--to', 'ana', '--amount', '4705.00', '--from', 'PJ']
+const ASK = ['ask', '--to', 'ana', '--amount', '4960.00', '--from', 'PJ']
 
 let server
 let bodies = []

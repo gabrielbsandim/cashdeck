@@ -381,8 +381,8 @@ describe('an export to a client without a NIF', () => {
       invoice({
         id: 'd',
         status: 'DRAFT',
-        amount: Money.of(239900, 'USD'),
-        brlAmountCents: 1205815,
+        amount: Money.of(247500, 'USD'),
+        brlAmountCents: 1275050,
         isExport: true,
       }),
     )
@@ -446,8 +446,8 @@ describe('an export to a client without a NIF', () => {
       invoice({
         id: 'd',
         status: 'DRAFT',
-        amount: Money.of(239900, 'USD'),
-        brlAmountCents: 1205815,
+        amount: Money.of(247500, 'USD'),
+        brlAmountCents: 1275050,
         isExport: true,
       }),
     )

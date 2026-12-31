@@ -75,7 +75,7 @@ const invoice: Invoice = {
   status: 'DRAFT',
   amount: Money.of(1000, 'USD'),
   fxRate: 5.4,
-  brlAmountCents: 1205815,
+  brlAmountCents: 1275050,
   isExport: true,
   competence: '2026-10',
   issueOn: '2026-10-08',
@@ -91,7 +91,7 @@ const invoice: Invoice = {
 const invoiceRow = {
   ...invoiceToRow(invoice),
   fxRate: { toString: () => '5.4' },
-  brlAmountCents: 1205815n,
+  brlAmountCents: 1275050n,
   dpsSeries: null,
   dpsNumber: null,
 }
@@ -468,8 +468,8 @@ describe('invoices', () => {
   })
 
   it('criterion 7: round-trips the BRL total between a bigint column and a number', () => {
-    expect(invoiceToRow(invoice).brlAmountCents).toBe(1205815n)
-    expect(invoiceFromRow(invoiceRow).brlAmountCents).toBe(1205815)
+    expect(invoiceToRow(invoice).brlAmountCents).toBe(1275050n)
+    expect(invoiceFromRow(invoiceRow).brlAmountCents).toBe(1275050)
   })
 
   it('criterion 7 boundary: a missing BRL total stays null both ways', () => {
@@ -1056,7 +1056,7 @@ describe('the guarded DPS reservation statement', () => {
     competence: '2026-10',
     isExport: true,
     currency: 'USD',
-    brlAmountCents: 1205815,
+    brlAmountCents: 1275050,
   }
 
   async function statement() {
@@ -1076,7 +1076,7 @@ describe('the guarded DPS reservation statement', () => {
     const { queryRaw, values } = await statement()
     expect(queryRaw).toHaveBeenCalledTimes(1)
     expect(values).toEqual(
-      expect.arrayContaining(['01.07', '2026-10', true, 'USD', 1205815n]),
+      expect.arrayContaining(['01.07', '2026-10', true, 'USD', 1275050n]),
     )
   })
 

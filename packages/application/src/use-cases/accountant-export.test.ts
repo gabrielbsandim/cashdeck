@@ -229,8 +229,8 @@ describe('accountant export', () => {
         id: 'i3',
         number: '9',
         isExport: true,
-        amount: Money.of(239900, 'USD'),
-        brlAmountCents: 1205815,
+        amount: Money.of(247500, 'USD'),
+        brlAmountCents: 1275050,
       }),
     )
     const exporter = makeAccountantExport(deps)
@@ -240,8 +240,8 @@ describe('accountant export', () => {
     })
     await exporter.download(TENANT, record.id)
     const [invoices, reconciliation] = deps.archives.archives[0] ?? []
-    expect(invoices?.content).toContain('2399.00,USD,12058.15,yes')
-    expect(reconciliation?.content).toContain('2026-09,3,13108.15,')
+    expect(invoices?.content).toContain('2475.00,USD,12750.50,yes')
+    expect(reconciliation?.content).toContain('2026-09,3,13800.50,')
   })
 
   it('skips an attachment that disappeared', async () => {

@@ -37,7 +37,7 @@ function note(
     accessKey: keyOf(seed),
     number: String(seed),
     competence: '2026-11',
-    brlCents: 2050580,
+    brlCents: 2130040,
     isExport: false,
     issuedOn: '2026-11-03',
     serviceCode: '01.01',
@@ -104,9 +104,9 @@ describe('nfse import: first and second run (criterion 2)', () => {
       issuer: 'sefin',
       number: '1',
       status: 'ISSUED',
-      amount: Money.of(2050580),
+      amount: Money.of(2130040),
       fxRate: null,
-      brlAmountCents: 2050580,
+      brlAmountCents: 2130040,
       isExport: false,
       competence: '2026-11',
       issueOn: '2026-11-03',
@@ -496,12 +496,12 @@ describe('nfse import: clients (criterion 5)', () => {
 
   it('stores an export in its invoiced currency with the BRL total', async () => {
     const { deps, fake, run } = setup()
-    const foreign = { currency: 'USD', cents: 239900 }
+    const foreign = { currency: 'USD', cents: 247500 }
     fake.lots[0] = lotOf(5, [note(1, { isExport: true, foreign })])
     await run(TENANT)
     expect((await stored(deps))[0]).toMatchObject({
-      amount: Money.of(239900, 'USD'),
-      brlAmountCents: 2050580,
+      amount: Money.of(247500, 'USD'),
+      brlAmountCents: 2130040,
     })
   })
 
