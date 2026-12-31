@@ -3,6 +3,7 @@ import { ZodError } from 'zod'
 import { InvalidTransitionError, ValidationError } from '@cashdeck/domain'
 import {
   AmountRequiredError,
+  DueDateRequiredError,
   ConflictError,
   NotFoundError,
   ProviderError,
@@ -78,6 +79,16 @@ const RULES: ErrorRule[] = [
         error.message,
         422,
         (error as AmountRequiredError).details,
+      ),
+  },
+  {
+    matches: error => error instanceof DueDateRequiredError,
+    respond: error =>
+      fail(
+        'DUE_DATE_REQUIRED',
+        error.message,
+        422,
+        (error as DueDateRequiredError).details,
       ),
   },
   {

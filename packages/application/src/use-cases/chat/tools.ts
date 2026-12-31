@@ -1,7 +1,9 @@
 import {
   type Account,
   addDays,
+  type Bill,
   BILL_STATUSES,
+  billKindFor,
   type BrCode,
   type Category,
   decodePaymentCode,
@@ -34,6 +36,7 @@ import { sanitize } from '@/use-cases/chat/hardening'
 import { makeReadBillFile } from '@/use-cases/capture-file'
 import { ensureCategories } from '@/use-cases/categorization'
 import { type Deps } from '@/use-cases/deps'
+import { paymentSteps } from '@/use-cases/build-payment-plan'
 import { makePixContacts, recipientFrom } from '@/use-cases/pix-contacts'
 import { checkedRecipient, pixDetails } from '@/use-cases/pix-transfers'
 import { isoDate } from '@/dtos/common'
@@ -48,6 +51,7 @@ export type Proposal = Pick<
 
 export const EMPTY_RESULT: ChatActionResult = {
   billId: null,
+  billStatus: null,
   invoiceId: null,
   ruleId: null,
   updated: null,
@@ -78,6 +82,8 @@ type ToolDeps = Pick<
   | 'recipientDirectory'
   | 'llm'
   | 'documentText'
+  | 'settings'
+  | 'rails'
 >
 
 const DEFAULT_DAYS = 30
@@ -110,6 +116,19 @@ const pendingReply = (action: ChatAction) => ({
   instruction:
     'Nothing was done yet. Tell the user to review and confirm the card shown in the app.',
 })
+
+// Said before the user confirms: a bill no rail pays only gets its code ready.
+const payByHandReply = (action: ChatAction, owners: EntityKind[]) => {
+  const reply = pendingReply(action)
+  if (owners.length === 0) {
+    return reply
+  }
+  return {
+    ...reply,
+    payByHandFrom: owners,
+    instruction: `${reply.instruction} Cashdeck cannot pay this bill from ${owners.join(' or ')}: confirming only prepares its code. Say so now, and that the user has to pay the code in a bank app.`,
+  }
+}
 
 type Lookup = {
   accounts: Account[]
@@ -156,6 +175,20 @@ function amountOrAsk(amount: Money | null): Money {
     )
   }
   return amount
+}
+
+// Assuming today would store a guide as due now and overdue tomorrow.
+function dueDateOrAsk(
+  barcode: Barcode,
+  given: LocalDate | null,
+): LocalDate | null {
+  const dueDate = barcode.dueDate ?? given
+  if (barcode.type === 'ARRECADACAO' && !dueDate) {
+    throw new ValidationError(
+      'This bill shows no due date. Ask the user when it is due.',
+    )
+  }
+  return dueDate
 }
 
 function tryDecode(raw: string, reference: LocalDate) {
@@ -579,7 +612,10 @@ export function makeChatTools(deps: ToolDeps) {
     }
   }
 
-  const attachmentArgs = z.object({ attachmentId: z.string().min(1) })
+  const attachmentArgs = z.object({
+    attachmentId: z.string().min(1),
+    dueDate: isoDate.optional(),
+  })
 
   async function attachmentOf(ctx: ToolContext, id: string) {
     const attachment = await deps.chat.findAttachment(ctx.tenantId, id)
@@ -595,7 +631,10 @@ export function makeChatTools(deps: ToolDeps) {
       description:
         'Propose saving a bill (boleto, tax guide or Pix charge) read from a file the user attached in this chat. The user must confirm in the app.',
       parameters: object(
-        { attachmentId: text('Id of the attachment in this chat') },
+        {
+          attachmentId: text('Id of the attachment in this chat'),
+          dueDate: day('Due date the user gave, only when the file has none'),
+        },
         ['attachmentId'],
       ),
       async run(raw) {
@@ -606,12 +645,36 @@ export function makeChatTools(deps: ToolDeps) {
           tool: 'CREATE_BILL_FROM_ATTACHMENT',
           entity,
           needsEntity: entity === null,
-          target: { attachmentId: attachment.id },
+          target: {
+            attachmentId: attachment.id,
+            ...(args.dueDate && { dueDate: args.dueDate }),
+          },
           details: { fileName: sanitize(attachment.fileName, 120) },
         })
         return pendingReply(action)
       },
     }
+  }
+
+  // The owners, among the ones this card can be confirmed for, whose plan has
+  // no step before the assisted one.
+  async function payByHandFrom(
+    ctx: ToolContext,
+    entity: EntityKind | null,
+    bill: Pick<Bill, 'kind' | 'pixCode'>,
+  ): Promise<EntityKind[]> {
+    const owners = (await deps.entities.list(ctx.tenantId)).filter(
+      owner => entity === null || owner.kind === entity,
+    )
+    const plans = await Promise.all(
+      owners.map(async owner => ({
+        kind: owner.kind,
+        steps: await paymentSteps(deps, ctx.tenantId, owner, bill),
+      })),
+    )
+    return plans
+      .filter(plan => plan.steps.every(step => step.mode === 'ASSISTED'))
+      .map(plan => plan.kind)
   }
 
   const payArgs = z.object({ billId: z.string().min(1) })
@@ -647,7 +710,7 @@ export function makeChatTools(deps: ToolDeps) {
             dueDate: bill.dueDate,
           },
         })
-        return pendingReply(action)
+        return payByHandReply(action, await payByHandFrom(ctx, entity, bill))
       },
     }
   }
@@ -761,6 +824,7 @@ export function makeChatTools(deps: ToolDeps) {
       paymentCode: barcode?.barcode,
       pixCode,
       payee,
+      dueDate: payment.dueDate,
     }).filter((entry): entry is [string, string] => Boolean(entry[1]))
     const action = await ctx.propose({
       tool: 'PAY_BILL',
@@ -777,12 +841,17 @@ export function makeChatTools(deps: ToolDeps) {
         recipient,
       },
     })
-    return { ...pendingReply(action), recipient }
+    const byHand = await payByHandFrom(ctx, entity, {
+      kind: barcode ? billKindFor(barcode) : 'PIX_QR',
+      pixCode,
+    })
+    return { ...payByHandReply(action, byHand), recipient }
   }
 
   const barcodeArgs = z.object({
     code: z.string().trim().min(1).max(512),
     amount: z.number().positive().max(1_000_000).optional(),
+    dueDate: isoDate.optional(),
   })
 
   function payBarcode(ctx: ToolContext): AgentTool {
@@ -796,6 +865,7 @@ export function makeChatTools(deps: ToolDeps) {
             type: 'number',
             description: 'Amount in reais, only when the code has none',
           },
+          dueDate: day('Due date the user gave, only when the code has none'),
         },
         ['code'],
       ),
@@ -806,7 +876,7 @@ export function makeChatTools(deps: ToolDeps) {
           barcode,
           pixCode: null,
           amount: amountOrAsk(barcode.amount ?? reais(args.amount)),
-          dueDate: barcode.type === 'BOLETO' ? barcode.dueDate : null,
+          dueDate: dueDateOrAsk(barcode, args.dueDate ?? null),
           payee: null,
         })
       },
@@ -816,27 +886,30 @@ export function makeChatTools(deps: ToolDeps) {
   const payAttachmentArgs = z.object({
     attachmentId: z.string().min(1),
     amount: z.number().positive().max(1_000_000).optional(),
+    dueDate: isoDate.optional(),
   })
 
   // The file is read before the card is shown, so the user confirms the code,
   // amount and beneficiary that will actually be paid.
   async function paymentInFile(
     file: { mimeType: string; bytes: Uint8Array },
-    typed: Money | null,
+    typed: { amount: Money | null; dueDate: LocalDate | null },
   ): Promise<CodePayment> {
     const reading = await readBillFile({
       mimeType: file.mimeType,
       base64: toBase64(file.bytes),
     })
-    const read = reading.amountCents ? Money.of(reading.amountCents) : typed
-    const printed = reading.dueDate ?? null
+    const read = reading.amountCents
+      ? Money.of(reading.amountCents)
+      : typed.amount
+    const printed = reading.dueDate ?? typed.dueDate
     if (reading.barcode) {
       const barcode = readBarcode(reading.barcode, today(deps.clock.now()))
       return {
         barcode,
         pixCode: reading.pixCode,
         amount: amountOrAsk(barcode.amount ?? read),
-        dueDate: (barcode.type === 'BOLETO' && barcode.dueDate) || printed,
+        dueDate: dueDateOrAsk(barcode, printed),
         payee: reading.payee ?? null,
       }
     }
@@ -865,13 +938,17 @@ export function makeChatTools(deps: ToolDeps) {
             type: 'number',
             description: 'Amount in reais, only when the file shows none',
           },
+          dueDate: day('Due date the user gave, only when the file has none'),
         },
         ['attachmentId'],
       ),
       async run(raw) {
         const args = payAttachmentArgs.parse(raw)
         const file = await attachmentOf(ctx, args.attachmentId)
-        const payment = await paymentInFile(file, reais(args.amount))
+        const payment = await paymentInFile(file, {
+          amount: reais(args.amount),
+          dueDate: args.dueDate ?? null,
+        })
         return proposeCodePayment(ctx, payment)
       },
     }

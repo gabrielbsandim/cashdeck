@@ -16884,7 +16884,7 @@
       },
       "post": {
         "operationId": "captureBill",
-        "summary": "Capture a bill; 200 when the same code already exists, 422 AMOUNT_REQUIRED when no amount is known",
+        "summary": "Capture a bill; 200 when the same code already exists, 422 AMOUNT_REQUIRED when no amount is known, 422 DUE_DATE_REQUIRED when a guide has no due date",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -16948,7 +16948,7 @@
         },
         "responses": {
           "201": {
-            "description": "Capture a bill; 200 when the same code already exists, 422 AMOUNT_REQUIRED when no amount is known",
+            "description": "Capture a bill; 200 when the same code already exists, 422 AMOUNT_REQUIRED when no amount is known, 422 DUE_DATE_REQUIRED when a guide has no due date",
             "content": {
               "application/json": {
                 "schema": {
@@ -22343,7 +22343,7 @@
     "/capture/files": {
       "post": {
         "operationId": "captureFile",
-        "summary": "Capture a bill from a shared PDF or photo; 200 when known, 422 AMOUNT_REQUIRED when no amount is known",
+        "summary": "Capture a bill from a shared PDF or photo; 200 when known, 422 AMOUNT_REQUIRED when no amount is known, 422 DUE_DATE_REQUIRED when a guide has no due date",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -22396,7 +22396,7 @@
         },
         "responses": {
           "201": {
-            "description": "Capture a bill from a shared PDF or photo; 200 when known, 422 AMOUNT_REQUIRED when no amount is known",
+            "description": "Capture a bill from a shared PDF or photo; 200 when known, 422 AMOUNT_REQUIRED when no amount is known, 422 DUE_DATE_REQUIRED when a guide has no due date",
             "content": {
               "application/json": {
                 "schema": {
@@ -31005,6 +31005,19 @@
                                       "nullable": true,
                                       "type": "string"
                                     },
+                                    "billStatus": {
+                                      "nullable": true,
+                                      "type": "string",
+                                      "enum": [
+                                        "OPEN",
+                                        "NEEDS_CONFIRMATION",
+                                        "PROCESSING",
+                                        "AWAITING_BANK_APPROVAL",
+                                        "ASSISTED",
+                                        "PAID",
+                                        "CANCELLED"
+                                      ]
+                                    },
                                     "invoiceId": {
                                       "nullable": true,
                                       "type": "string"
@@ -31026,6 +31039,7 @@
                                   },
                                   "required": [
                                     "billId",
+                                    "billStatus",
                                     "invoiceId",
                                     "ruleId",
                                     "updated",
@@ -31427,6 +31441,19 @@
                                           "nullable": true,
                                           "type": "string"
                                         },
+                                        "billStatus": {
+                                          "nullable": true,
+                                          "type": "string",
+                                          "enum": [
+                                            "OPEN",
+                                            "NEEDS_CONFIRMATION",
+                                            "PROCESSING",
+                                            "AWAITING_BANK_APPROVAL",
+                                            "ASSISTED",
+                                            "PAID",
+                                            "CANCELLED"
+                                          ]
+                                        },
                                         "invoiceId": {
                                           "nullable": true,
                                           "type": "string"
@@ -31448,6 +31475,7 @@
                                       },
                                       "required": [
                                         "billId",
+                                        "billStatus",
                                         "invoiceId",
                                         "ruleId",
                                         "updated",
@@ -31827,6 +31855,19 @@
                                           "nullable": true,
                                           "type": "string"
                                         },
+                                        "billStatus": {
+                                          "nullable": true,
+                                          "type": "string",
+                                          "enum": [
+                                            "OPEN",
+                                            "NEEDS_CONFIRMATION",
+                                            "PROCESSING",
+                                            "AWAITING_BANK_APPROVAL",
+                                            "ASSISTED",
+                                            "PAID",
+                                            "CANCELLED"
+                                          ]
+                                        },
                                         "invoiceId": {
                                           "nullable": true,
                                           "type": "string"
@@ -31848,6 +31889,7 @@
                                       },
                                       "required": [
                                         "billId",
+                                        "billStatus",
                                         "invoiceId",
                                         "ruleId",
                                         "updated",
@@ -32157,6 +32199,19 @@
                               "nullable": true,
                               "type": "string"
                             },
+                            "billStatus": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "OPEN",
+                                "NEEDS_CONFIRMATION",
+                                "PROCESSING",
+                                "AWAITING_BANK_APPROVAL",
+                                "ASSISTED",
+                                "PAID",
+                                "CANCELLED"
+                              ]
+                            },
                             "invoiceId": {
                               "nullable": true,
                               "type": "string"
@@ -32178,6 +32233,7 @@
                           },
                           "required": [
                             "billId",
+                            "billStatus",
                             "invoiceId",
                             "ruleId",
                             "updated",
@@ -32444,6 +32500,19 @@
                               "nullable": true,
                               "type": "string"
                             },
+                            "billStatus": {
+                              "nullable": true,
+                              "type": "string",
+                              "enum": [
+                                "OPEN",
+                                "NEEDS_CONFIRMATION",
+                                "PROCESSING",
+                                "AWAITING_BANK_APPROVAL",
+                                "ASSISTED",
+                                "PAID",
+                                "CANCELLED"
+                              ]
+                            },
                             "invoiceId": {
                               "nullable": true,
                               "type": "string"
@@ -32465,6 +32534,7 @@
                           },
                           "required": [
                             "billId",
+                            "billStatus",
                             "invoiceId",
                             "ruleId",
                             "updated",

@@ -22,7 +22,7 @@ export function decodePaymentCode(
   }
   const isArrecadacao = digits.startsWith('8')
   if (isArrecadacao && (digits.length === 44 || digits.length === 48)) {
-    return decodeArrecadacao(digits)
+    return decodeArrecadacao(digits, reference)
   }
   if (!isArrecadacao && (digits.length === 44 || digits.length === 47)) {
     return decodeBoleto(digits, reference)

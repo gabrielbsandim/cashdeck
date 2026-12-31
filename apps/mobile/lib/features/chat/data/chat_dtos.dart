@@ -98,6 +98,7 @@ ChatActionResult? _result(JsonMap? json) {
   if (json == null) return null;
   return ChatActionResult(
     billId: readOptionalString(json, 'billId'),
+    payByHand: json['billStatus'] == 'ASSISTED',
     invoiceId: readOptionalString(json, 'invoiceId'),
     ruleId: readOptionalString(json, 'ruleId'),
     updated: readOptionalInt(json, 'updated'),

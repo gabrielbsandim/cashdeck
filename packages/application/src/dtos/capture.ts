@@ -27,7 +27,8 @@ export type CaptureSourcesView = z.infer<typeof captureSourcesViewSchema>
 
 export const captureFileSchema = uploadSchema.extend({
   entity: entityKindSchema,
-  // Sent again with the same file after an AMOUNT_REQUIRED answer.
+  // Sent again with the same file after an AMOUNT_REQUIRED or DUE_DATE_REQUIRED
+  // answer.
   amountCents: z.int().positive().optional(),
   dueDate: isoDate.optional(),
 })

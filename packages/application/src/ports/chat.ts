@@ -1,4 +1,8 @@
-import { type EntityKind, type PixKeyType } from '@cashdeck/domain'
+import {
+  type BillStatus,
+  type EntityKind,
+  type PixKeyType,
+} from '@cashdeck/domain'
 import { type Page, type PageRequest } from '@/ports/repositories'
 
 export const CHAT_SCOPES = ['PF', 'PJ', 'ALL'] as const
@@ -115,6 +119,8 @@ export const EMPTY_DETAILS: ChatActionDetails = {
 
 export type ChatActionResult = {
   billId: string | null
+  // Right after the confirmation: ASSISTED means nothing was paid.
+  billStatus: BillStatus | null
   invoiceId: string | null
   ruleId: string | null
   updated: number | null

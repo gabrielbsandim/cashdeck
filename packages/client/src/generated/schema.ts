@@ -957,7 +957,7 @@ export interface paths {
         /** Bills by due date */
         get: operations["listBills"];
         put?: never;
-        /** Capture a bill; 200 when the same code already exists, 422 AMOUNT_REQUIRED when no amount is known */
+        /** Capture a bill; 200 when the same code already exists, 422 AMOUNT_REQUIRED when no amount is known, 422 DUE_DATE_REQUIRED when a guide has no due date */
         post: operations["captureBill"];
         delete?: never;
         options?: never;
@@ -1469,7 +1469,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Capture a bill from a shared PDF or photo; 200 when known, 422 AMOUNT_REQUIRED when no amount is known */
+        /** Capture a bill from a shared PDF or photo; 200 when known, 422 AMOUNT_REQUIRED when no amount is known, 422 DUE_DATE_REQUIRED when a guide has no due date */
         post: operations["captureFile"];
         delete?: never;
         options?: never;
@@ -7370,7 +7370,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Capture a bill; 200 when the same code already exists, 422 AMOUNT_REQUIRED when no amount is known */
+            /** @description Capture a bill; 200 when the same code already exists, 422 AMOUNT_REQUIRED when no amount is known, 422 DUE_DATE_REQUIRED when a guide has no due date */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -9137,7 +9137,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Capture a bill from a shared PDF or photo; 200 when known, 422 AMOUNT_REQUIRED when no amount is known */
+            /** @description Capture a bill from a shared PDF or photo; 200 when known, 422 AMOUNT_REQUIRED when no amount is known, 422 DUE_DATE_REQUIRED when a guide has no due date */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -11948,6 +11948,8 @@ export interface operations {
                                 };
                                 result: {
                                     billId: string | null;
+                                    /** @enum {string|null} */
+                                    billStatus: "OPEN" | "NEEDS_CONFIRMATION" | "PROCESSING" | "AWAITING_BANK_APPROVAL" | "ASSISTED" | "PAID" | "CANCELLED" | null;
                                     invoiceId: string | null;
                                     ruleId: string | null;
                                     updated: number | null;
@@ -12058,6 +12060,8 @@ export interface operations {
                                     };
                                     result: {
                                         billId: string | null;
+                                        /** @enum {string|null} */
+                                        billStatus: "OPEN" | "NEEDS_CONFIRMATION" | "PROCESSING" | "AWAITING_BANK_APPROVAL" | "ASSISTED" | "PAID" | "CANCELLED" | null;
                                         invoiceId: string | null;
                                         ruleId: string | null;
                                         updated: number | null;
@@ -12161,6 +12165,8 @@ export interface operations {
                                     };
                                     result: {
                                         billId: string | null;
+                                        /** @enum {string|null} */
+                                        billStatus: "OPEN" | "NEEDS_CONFIRMATION" | "PROCESSING" | "AWAITING_BANK_APPROVAL" | "ASSISTED" | "PAID" | "CANCELLED" | null;
                                         invoiceId: string | null;
                                         ruleId: string | null;
                                         updated: number | null;
@@ -12249,6 +12255,8 @@ export interface operations {
                             };
                             result: {
                                 billId: string | null;
+                                /** @enum {string|null} */
+                                billStatus: "OPEN" | "NEEDS_CONFIRMATION" | "PROCESSING" | "AWAITING_BANK_APPROVAL" | "ASSISTED" | "PAID" | "CANCELLED" | null;
                                 invoiceId: string | null;
                                 ruleId: string | null;
                                 updated: number | null;
@@ -12327,6 +12335,8 @@ export interface operations {
                             };
                             result: {
                                 billId: string | null;
+                                /** @enum {string|null} */
+                                billStatus: "OPEN" | "NEEDS_CONFIRMATION" | "PROCESSING" | "AWAITING_BANK_APPROVAL" | "ASSISTED" | "PAID" | "CANCELLED" | null;
                                 invoiceId: string | null;
                                 ruleId: string | null;
                                 updated: number | null;

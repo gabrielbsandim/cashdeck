@@ -1,3 +1,4 @@
+import { daysBetween, type LocalDate, localDate } from '@/calendar/local-date'
 import { mod10, mod11Arrecadacao } from '@/codes/check-digits'
 import { Money } from '@/money/money'
 import { ValidationError } from '@/shared/domain-error'
@@ -23,7 +24,11 @@ export type DecodedArrecadacao = {
   readonly segment: ArrecadacaoSegment
   readonly isTaxGuide: boolean
   readonly amount: Money | null
+  readonly dueDate: LocalDate | null
 }
+
+const SAO_PAULO_STATE = '0185'
+const DUE_DATE_WINDOW_DAYS = 366
 
 function checkDigitFor(barcode: string): (digits: string) => number {
   const indicator = barcode.charAt(2)
@@ -52,7 +57,30 @@ function barcodeFromLine(line: string): string {
   return barcode
 }
 
-export function decodeArrecadacao(digits: string): DecodedArrecadacao {
+// FEBRABAN leaves the due date optional, first in the free field; the Sao Paulo
+// state guide (DARE) ends with it. Anything but a near date is another number.
+function dueDateIn(barcode: string, reference: LocalDate): LocalDate | null {
+  const digits =
+    barcode.slice(15, 19) === SAO_PAULO_STATE
+      ? barcode.slice(36)
+      : barcode.slice(19, 27)
+  const [year, month, day] = [
+    digits.slice(0, 4),
+    digits.slice(4, 6),
+    digits.slice(6),
+  ]
+  const date = localDate(Number(year), Number(month), Number(day))
+  if (date !== `${year}-${month}-${day}`) {
+    return null
+  }
+  const distance = Math.abs(daysBetween(reference, date))
+  return distance <= DUE_DATE_WINDOW_DAYS ? date : null
+}
+
+export function decodeArrecadacao(
+  digits: string,
+  reference: LocalDate,
+): DecodedArrecadacao {
   const barcode = digits.length === 48 ? barcodeFromLine(digits) : digits
   const checkDigit = checkDigitFor(barcode)
   if (
@@ -77,5 +105,6 @@ export function decodeArrecadacao(digits: string): DecodedArrecadacao {
     segment,
     isTaxGuide: segment === 'GOVERNMENT',
     amount: isEffectiveValue && cents > 0 ? Money.of(cents) : null,
+    dueDate: dueDateIn(barcode, reference),
   }
 }

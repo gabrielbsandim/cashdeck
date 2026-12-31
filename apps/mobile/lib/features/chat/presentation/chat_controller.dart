@@ -108,6 +108,12 @@ class ConversationController extends AsyncNotifier<Conversation> {
     );
   }
 
+  /// The action as the server last answered it.
+  ChatAction? action(String id) => state.value?.messages
+      .expand((message) => message.actions)
+      .where((action) => action.id == id)
+      .firstOrNull;
+
   Conversation? get _idle {
     final current = state.value;
     if (current == null || current.sending) return null;
