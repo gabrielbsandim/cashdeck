@@ -67,11 +67,12 @@ final class ApiPixContactsRepository implements PixContactsRepository {
   Future<Result<String>> send(
     PixPayee payee,
     EntityKind entity,
-    Money amount,
-  ) => guardRequest(() async {
+    Money amount, {
+    required String clientId,
+  }) => guardRequest(() async {
     final response = await _dio.post<Object?>(
       transfersPath,
-      data: pixTransferToJson(payee, entity, amount),
+      data: pixTransferToJson(payee, entity, amount, clientId),
     );
     return readString(asJsonMap(unwrapData(response.data)), 'id');
   });

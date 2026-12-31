@@ -33248,6 +33248,10 @@
                     "minimum": 0,
                     "exclusiveMinimum": true,
                     "maximum": 100000000
+                  },
+                  "clientId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9-]{8,64}$"
                   }
                 },
                 "required": [

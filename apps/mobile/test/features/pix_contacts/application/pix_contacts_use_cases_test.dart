@@ -70,21 +70,32 @@ void main() {
     );
     when(() => repository.preview(payee, EntityKind.personal))
         .thenAnswer((_) async => const Ok(preview));
-    when(() => repository.send(payee, EntityKind.personal, const Money(100)))
-        .thenAnswer((_) async => const Ok('bill-1'));
+    when(
+      () => repository.send(
+        payee,
+        EntityKind.personal,
+        const Money(100),
+        clientId: 'tap-0001',
+      ),
+    ).thenAnswer((_) async => const Ok('bill-1'));
 
     expect(
       await PreviewPixTransfer(repository).call(payee, EntityKind.personal),
       const Ok(preview),
     );
     expect(
-      await SendPixTransfer(repository)
-          .call(payee, EntityKind.personal, const Money(100)),
+      await SendPixTransfer(repository).call(
+        payee,
+        EntityKind.personal,
+        const Money(100),
+        clientId: 'tap-0001',
+      ),
       const Ok('bill-1'),
     );
     expect(
-      await SendPixTransfer(repository)
-          .call(payee, EntityKind.personal, const Money(0)),
+      await SendPixTransfer(
+        repository,
+      ).call(payee, EntityKind.personal, const Money(0), clientId: 'tap-0001'),
       const Err<String>(UnexpectedFailure()),
     );
     expect(preview.props, hasLength(5));

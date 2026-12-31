@@ -29,6 +29,7 @@ machine-readable version of this file.
 - [Monthly recap](#monthly-recap)
 - [Alerts](#alerts)
 - [AI chat](#ai-chat)
+- [Pix transfers](#pix-transfers)
 - [Crons](#crons)
 - [Webhooks](#webhooks)
 
@@ -1512,6 +1513,22 @@ after an empty answer. User text is normalized, stripped of control and
 invisible characters and wrapped in a `<user_message>` block; attachments,
 transaction descriptions and tool results are declared data, and phrases that
 try to override the instructions are flagged and recorded on the reply.
+
+## Pix transfers
+
+The app sends a Pix now, to a saved contact or to a new key, which becomes a
+contact.
+
+- `POST /pix-transfers/preview`: body
+  `{ contactId? | name, pixKey, pixKeyType?, entity: "PF"|"PJ" }`. `data`:
+  `{ contact: { id: string | null, name, handle, pixKey, pixKeyType, isNew }, recipient: { name, taxId, bank, verified } }`,
+  with the holder the central bank names for the key.
+- `POST /pix-transfers`: the same body plus `amountCents` and an optional
+  `clientId` (8 to 64 letters, digits or hyphens, chosen by the caller for one
+  confirmation). `data`, 201: the bill the Pix became, with `instructions` when
+  it was left to be paid by hand. The same `clientId` again pays nothing and
+  returns the same bill, and 409 `CONFLICT` with any other field changed.
+  Without a `clientId` every call pays.
 
 ## Pix requests
 

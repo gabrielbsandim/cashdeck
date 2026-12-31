@@ -51,10 +51,15 @@ final class SendPixTransfer {
 
   final PixContactsRepository _repository;
 
-  Future<Result<String>> call(PixPayee payee, EntityKind entity, Money amount) {
+  Future<Result<String>> call(
+    PixPayee payee,
+    EntityKind entity,
+    Money amount, {
+    required String clientId,
+  }) {
     if (amount.cents <= 0) {
       return Future.value(const Err(UnexpectedFailure()));
     }
-    return _repository.send(payee, entity, amount);
+    return _repository.send(payee, entity, amount, clientId: clientId);
   }
 }

@@ -202,13 +202,63 @@ void main() {
           ),
         ),
       );
-      when(() => repository.send(any(), any(), any()))
-          .thenAnswer((_) async => const Err(NetworkFailure()));
+      when(
+        () => repository.send(
+          any(),
+          any(),
+          any(),
+          clientId: any(named: 'clientId'),
+        ),
+      ).thenAnswer((_) async => const Err(NetworkFailure()));
       await _tap(tester, SendPixScreen.reviewKey);
       await _tap(tester, CdConfirmSheet.confirmKey);
       expect(find.byType(SendPixScreen), findsOneWidget);
       expect(find.text(l10n.errorNetwork), findsOneWidget);
     });
+
+    testWidgets(
+      'the same Pix confirmed again keeps its id, another has its own',
+      (tester) async {
+        when(() => repository.preview(any(), any())).thenAnswer(
+          (_) async => const Ok(
+            PixPreview(
+              name: 'Ana',
+              pixKey: '+5541999990000',
+              pixKeyType: PixKeyType.phone,
+              isNew: false,
+              recipient: PixRecipientCheck(name: 'Ana', verified: true),
+            ),
+          ),
+        );
+        final sent = <(int, String)>[];
+        when(
+          () => repository.send(
+            any(),
+            any(),
+            any(),
+            clientId: any(named: 'clientId'),
+          ),
+        ).thenAnswer((call) async {
+          sent.add((
+            (call.positionalArguments[2] as Money).cents,
+            call.namedArguments[#clientId] as String,
+          ));
+          return const Err(NetworkFailure());
+        });
+        await open(tester);
+
+        for (final digits in ['100', '900', '100']) {
+          await _amount(tester, digits);
+          await _tap(tester, SendPixScreen.reviewKey);
+          await _tap(tester, CdConfirmSheet.confirmKey);
+        }
+
+        expect(sent.map((pix) => pix.$1), [100, 900, 100]);
+        expect(sent[2].$2, sent[0].$2);
+        expect(sent[1].$2, isNot(sent[0].$2));
+        expect(sent[0].$2, matches(RegExp(r'^[0-9a-f]{32}$')));
+      },
+    );
 
     testWidgets('a contact list that fails can be loaded again', (
       tester,

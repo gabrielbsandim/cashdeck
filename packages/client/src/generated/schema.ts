@@ -12614,6 +12614,7 @@ export interface operations {
                     /** @enum {string} */
                     entity: "PF" | "PJ";
                     amountCents: number;
+                    clientId?: string;
                 };
             };
         };

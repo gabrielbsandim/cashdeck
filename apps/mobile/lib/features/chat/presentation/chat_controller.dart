@@ -1,8 +1,7 @@
-import 'dart:math';
-
 import 'package:cashdeck/core/di/core_providers.dart';
 import 'package:cashdeck/core/error/app_failure.dart';
 import 'package:cashdeck/core/error/load_failure.dart';
+import 'package:cashdeck/core/network/client_id.dart';
 import 'package:cashdeck/core/result/result.dart';
 import 'package:cashdeck/features/chat/chat_providers.dart';
 import 'package:cashdeck/features/chat/domain/chat.dart';
@@ -46,14 +45,6 @@ final class ConversationKey extends Equatable {
   @override
   List<Object?> get props => [threadId, draftId];
 }
-
-final _random = Random.secure();
-
-/// 32 hex characters, sent again on a retry so the server answers once.
-String newClientId() =>
-    [for (var i = 0; i < 16; i++) _random.nextInt(256).toRadixString(16)]
-        .map((byte) => byte.padLeft(2, '0'))
-        .join();
 
 final class Conversation extends Equatable {
   const new({

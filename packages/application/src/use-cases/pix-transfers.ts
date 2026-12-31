@@ -10,19 +10,24 @@ import {
   type PreviewPixInput,
   type SendPixInput,
 } from '@/dtos/pix-contacts'
+import { ConflictError } from '@/errors/errors'
 import {
   type ChatActionDetails,
   type ChatRecipient,
   EMPTY_DETAILS,
 } from '@/ports/chat'
+import { type AssistedInstructions } from '@/ports/payment-rail'
 import { type VerifiedPayee } from '@/ports/providers'
 import { type Actor } from '@/ports/repositories'
 import { sanitize } from '@/use-cases/chat/hardening'
 import { type Deps } from '@/use-cases/deps'
 import { withLadderAlerts } from '@/use-cases/ladder-alerts'
 import { makePixContacts, recipientFrom } from '@/use-cases/pix-contacts'
-import { makeRunPaymentLadder } from '@/use-cases/run-payment-ladder'
-import { requireEntity, today } from '@/use-cases/shared'
+import {
+  assistedInstructions,
+  makeRunPaymentLadder,
+} from '@/use-cases/run-payment-ladder'
+import { requireEntity, required, today } from '@/use-cases/shared'
 
 // A failed lookup never blocks the payment; it only leaves it unverified.
 export async function checkedRecipient(
@@ -61,6 +66,13 @@ export function pixDetails(input: {
     newContact: input.isNew,
     recipient: input.recipient,
   }
+}
+
+type SendClaim = { billId: string; content: string }
+
+export type SentPix = {
+  billId: string
+  instructions: AssistedInstructions | null
 }
 
 export function makePixTransfers(deps: Deps) {
@@ -131,5 +143,55 @@ export function makePixTransfers(deps: Deps) {
     return { run, contactId: contact.id }
   }
 
-  return { preview, send }
+  // The id of the bill a confirmation pays, the same one every time it comes.
+  async function reserveBill(
+    tenantId: string,
+    input: SendPixInput,
+  ): Promise<string> {
+    const billId = deps.ids.next()
+    if (!input.clientId) {
+      return billId
+    }
+    const key = `pix-transfer:${input.clientId}`
+    const claim: SendClaim = { billId, content: JSON.stringify(input) }
+    if (await deps.idempotency.claim(tenantId, key, 'pix.transfer', claim)) {
+      return billId
+    }
+    const first = required(
+      await deps.idempotency.find<SendClaim>(tenantId, key),
+      'Pix',
+    )
+    if (first.content !== claim.content) {
+      throw new ConflictError('This clientId already sent another Pix.')
+    }
+    return first.billId
+  }
+
+  // A confirmation repeated after its answer was lost gets the first bill back.
+  async function sendOnce(
+    tenantId: string,
+    input: SendPixInput,
+    actor: Actor,
+  ): Promise<SentPix> {
+    const billId = await reserveBill(tenantId, input)
+    const sent = await deps.bills.findById(tenantId, billId)
+    if (sent) {
+      return {
+        billId,
+        instructions:
+          sent.status === 'ASSISTED' ? assistedInstructions(sent) : null,
+      }
+    }
+    const { run } = await send(
+      tenantId,
+      input,
+      actor,
+      'MANUAL',
+      undefined,
+      billId,
+    )
+    return { billId, instructions: run.instructions }
+  }
+
+  return { preview, send, sendOnce }
 }
