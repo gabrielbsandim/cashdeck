@@ -274,7 +274,12 @@ describe('AsaasRail', () => {
       .on('GET', `${API}/bill/b2`, {
         json: { id: 'b2', status: 'BANK_PROCESSING' },
       })
-      .on('GET', `${API}/bill/b3`, { status: 404, json: {} })
+      .on(
+        'GET',
+        `${API}/bill/b3`,
+        { status: 404, json: {} },
+        { status: 401, json: {} },
+      )
     const asaas = rail(scripted)
     expect(await asaas.status('pix:p1', scope)).toEqual({
       outcome: 'PAID',
@@ -295,7 +300,12 @@ describe('AsaasRail', () => {
       settledAt: '2026-10-08T23:06:57Z',
     })
     expect((await asaas.status('bill:b2', scope)).outcome).toBe('SUBMITTED')
-    expect((await asaas.status('bill:b3', scope)).outcome).toBe('FAILED')
+    await expect(asaas.status('bill:b3', scope)).rejects.toThrow(
+      'Asaas could not read the payment "bill:b3"',
+    )
+    await expect(asaas.status('bill:b3', scope)).rejects.toThrow(
+      'Asaas rejected the API key.',
+    )
     await expect(asaas.status('nope', scope)).rejects.toThrow('does not know')
     await expect(asaas.status('card:1', scope)).rejects.toThrow('does not know')
   })
