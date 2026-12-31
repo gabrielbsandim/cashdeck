@@ -6,11 +6,13 @@ import {
   billKindFor,
   type BrCode,
   type Category,
+  createBill,
   decodePaymentCode,
   type DecodedPaymentCode,
   type LocalDate,
   type PixKey,
   type EntityKind,
+  type FinancialEntity,
   hasUnknownOutcome,
   isSettled,
   Money,
@@ -37,7 +39,7 @@ import { sanitize } from '@/use-cases/chat/hardening'
 import { makeReadBillFile } from '@/use-cases/capture-file'
 import { ensureCategories } from '@/use-cases/categorization'
 import { type Deps } from '@/use-cases/deps'
-import { paymentSteps } from '@/use-cases/build-payment-plan'
+import { makeLeftToHand } from '@/use-cases/left-to-hand'
 import { makePixContacts, recipientFrom } from '@/use-cases/pix-contacts'
 import { checkedRecipient, pixDetails } from '@/use-cases/pix-transfers'
 import { isoDate } from '@/dtos/common'
@@ -83,6 +85,7 @@ type ToolDeps = Pick<
   | 'recipientDirectory'
   | 'llm'
   | 'documentText'
+  | 'documents'
   | 'payments'
   | 'settings'
   | 'rails'
@@ -185,7 +188,7 @@ export async function assertNotPaidTwice(
   tenantId: string,
   bill: Bill,
 ): Promise<void> {
-  if (bill.status !== 'ASSISTED') {
+  if (isSettled(bill)) {
     return
   }
   if (hasUnknownOutcome(await deps.payments.listAttempts(tenantId, bill.id))) {
@@ -247,6 +250,7 @@ export async function readPixPayment<T extends Money | null>(
 export function makeChatTools(deps: ToolDeps) {
   const contacts = makePixContacts(deps)
   const readBillFile = makeReadBillFile(deps)
+  const leftToHand = makeLeftToHand(deps)
   async function allowedEntities(
     ctx: ToolContext,
   ): Promise<Map<string, EntityKind>> {
@@ -674,29 +678,40 @@ export function makeChatTools(deps: ToolDeps) {
     }
   }
 
-  // The owners, among the ones this card can be confirmed for, whose ladder
-  // goes straight to the assisted step.
+  // The owners, among the ones this card can be confirmed for, that will have
+  // to pay the bill themselves.
   async function payByHandFrom(
     ctx: ToolContext,
     entity: EntityKind | null,
-    bill: Pick<Bill, 'kind' | 'pixCode'> & Partial<Pick<Bill, 'status'>>,
+    billOf: (owner: FinancialEntity) => Promise<Bill>,
   ): Promise<EntityKind[]> {
     const owners = (await deps.entities.list(ctx.tenantId)).filter(
       owner => entity === null || owner.kind === entity,
     )
     const plans = await Promise.all(
       owners.map(async owner => {
-        const { killSwitch } = await deps.settings.get(ctx.tenantId, owner.id)
-        const steps = await paymentSteps(deps, ctx.tenantId, owner, bill)
-        const byHand =
-          killSwitch ||
-          bill.status === 'ASSISTED' ||
-          steps.every(step => step.mode === 'ASSISTED')
+        const bill = await billOf(owner)
+        const byHand = await leftToHand(ctx.tenantId, owner, bill)
         return { kind: owner.kind, byHand }
       }),
     )
     return plans.filter(plan => plan.byHand).map(plan => plan.kind)
   }
+
+  const unsavedBill = (
+    ctx: ToolContext,
+    owner: FinancialEntity,
+    fields: Pick<Bill, 'kind' | 'code' | 'pixCode' | 'payee' | 'amount'>,
+  ) =>
+    createBill({
+      ...fields,
+      id: 'unsaved',
+      tenantId: ctx.tenantId,
+      entityId: owner.id,
+      source: 'CHAT',
+      dueDate: today(deps.clock.now()),
+      createdAt: deps.clock.now(),
+    })
 
   const payArgs = z.object({ billId: z.string().min(1) })
 
@@ -732,7 +747,10 @@ export function makeChatTools(deps: ToolDeps) {
             dueDate: bill.dueDate,
           },
         })
-        return payByHandReply(action, await payByHandFrom(ctx, entity, bill))
+        return payByHandReply(
+          action,
+          await payByHandFrom(ctx, entity, async () => bill),
+        )
       },
     }
   }
@@ -863,9 +881,24 @@ export function makeChatTools(deps: ToolDeps) {
         recipient,
       },
     })
-    const byHand = await payByHandFrom(ctx, entity, {
-      kind: barcode ? billKindFor(barcode) : 'PIX_QR',
-      pixCode,
+    const byHand = await payByHandFrom(ctx, entity, async owner => {
+      const stored = barcode
+        ? await deps.bills.findByCode(ctx.tenantId, owner.id, barcode.barcode)
+        : await deps.bills.findByPixCode(
+            ctx.tenantId,
+            owner.id,
+            pixCode as string,
+          )
+      return (
+        stored ??
+        unsavedBill(ctx, owner, {
+          kind: barcode ? billKindFor(barcode) : 'PIX_QR',
+          code: barcode?.barcode ?? pixCode,
+          pixCode,
+          payee,
+          amount: payment.amount,
+        })
+      )
     })
     return { ...payByHandReply(action, byHand), recipient }
   }
@@ -911,6 +944,19 @@ export function makeChatTools(deps: ToolDeps) {
     dueDate: isoDate.optional(),
   })
 
+  // The capture drops a Pix half that asks for another amount, so its date and
+  // its route must not reach the card.
+  async function matchingPix(raw: string | null, barcode: Barcode) {
+    if (!raw) {
+      return null
+    }
+    const pix = await readPixPayment(deps, raw, null)
+    const differs = [pix.code.amount, pix.charge?.amount].some(
+      amount => barcode.amount && amount && !barcode.amount.equals(amount),
+    )
+    return differs ? null : pix
+  }
+
   // The file is read before the card is shown, so the user confirms the code,
   // amount and beneficiary that will actually be paid.
   async function paymentInFile(
@@ -927,14 +973,12 @@ export function makeChatTools(deps: ToolDeps) {
     const printed = reading.dueDate ?? typed.dueDate
     if (reading.barcode) {
       const barcode = readBarcode(reading.barcode, today(deps.clock.now()))
-      const charge =
-        reading.pixCode &&
-        (await readPixPayment(deps, reading.pixCode, read)).charge
+      const pix = await matchingPix(reading.pixCode, barcode)
       return {
         barcode,
-        pixCode: reading.pixCode,
+        pixCode: pix?.code.payload ?? null,
         amount: amountOrAsk(barcode.amount ?? read),
-        dueDate: dueDateOrAsk(barcode, (charge && charge.dueDate) ?? printed),
+        dueDate: dueDateOrAsk(barcode, pix?.charge?.dueDate ?? printed),
         payee: reading.payee ?? null,
       }
     }
@@ -1150,10 +1194,15 @@ export function makeChatTools(deps: ToolDeps) {
             recipient,
           }),
         })
-        const byHand = await payByHandFrom(ctx, entity, {
-          kind: 'PIX_KEY',
-          pixCode: null,
-        })
+        const byHand = await payByHandFrom(ctx, entity, async owner =>
+          unsavedBill(ctx, owner, {
+            kind: 'PIX_KEY',
+            code: contact.pixKey,
+            pixCode: null,
+            payee: contact.name,
+            amount,
+          }),
+        )
         return {
           ...payByHandReply(action, byHand),
           contact: { name: contact.name, handle: `@${contact.handle}`, isNew },

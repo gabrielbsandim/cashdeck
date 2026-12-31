@@ -469,11 +469,18 @@ describe('pending actions', () => {
       error: expect.stringContaining('Check the bank'),
       result: null,
     })
+    const reopened = await deps.bills.findById(TENANT, 'b1')
+    await deps.bills.save({ ...reopened!, status: 'OPEN' })
     deps.llm
       .enqueue(use('pay_bill', { billId: 'b1' }))
       .enqueue(say('Confira no banco.'))
     const turn = await chat.sendMessage(TENANT, thread.id, message('Pague'))
     expect(turn.messages[1]?.actions).toEqual([])
+    await deps.bills.save({ ...reopened!, status: 'PAID' })
+    expect(await confirm()).toMatchObject({
+      status: 'CONFIRMED',
+      result: { billStatus: 'PAID' },
+    })
   })
 
   it('saves an attached guide with the due date the user gave', async () => {

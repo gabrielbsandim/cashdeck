@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { encodeBrCode, Money } from '@cashdeck/domain'
+import {
+  createPaymentPlan,
+  encodeBrCode,
+  Money,
+  recipientKeys,
+} from '@cashdeck/domain'
 import { type ChatAction, type ChatScope } from '@/ports/chat'
 import { type PaymentRail } from '@/ports/payment-rail'
 import {
@@ -24,6 +29,7 @@ import {
   UNDATED_TAX_BARCODE,
   TENANT,
 } from '@/testing/scenario.test-helpers'
+import { AUTO_DEBIT_COLLECTION } from '@/use-cases/auto-debit'
 import { ensureCategories } from '@/use-cases/categorization'
 import { makeChatTools, type Proposal } from '@/use-cases/chat/tools'
 
@@ -744,18 +750,39 @@ describe('chat side-effect tools', () => {
     ])
   })
 
+  it('follows the stored bill, its plan and the auto debit of its payee', async () => {
+    const { deps, run } = await toolsFor('PF', [new FakePaymentRail('ASAAS')])
+    const code = BOLETO_BARCODE
+    const stored = bill({ id: 'b-line', entityId: 'pf', kind: 'BOLETO', code })
+    await deps.bills.save(stored)
+    const paste = () => run('pay_barcode', { code: BOLETO_LINE })
+    expect(await paste()).not.toHaveProperty('payByHandFrom')
+    await deps.payments.savePlan(
+      TENANT,
+      createPaymentPlan('b-line', [
+        { mode: 'ASSISTED', rail: 'ASSISTED', method: 'BOLETO' },
+      ]),
+    )
+    expect(await paste()).toMatchObject({ payByHandFrom: ['PF'] })
+    const [key] = recipientKeys(stored)
+    await deps.documents.put(TENANT, AUTO_DEBIT_COLLECTION, 'rule', {
+      entityId: 'pf',
+      key,
+    })
+    expect(await paste()).not.toHaveProperty('payByHandFrom')
+  })
+
   it('takes the due date of an undated guide from its Pix charge', async () => {
     const { deps, proposals, run } = await toolsFor('PF')
     const location = 'pix.example.com/qr/v2/cobv/guide'
-    deps.pixLocations = new FakePixLocationResolver({
-      [location]: {
-        amount: null,
-        dueDate: '2026-10-25',
-        payee: null,
-        key: null,
-        txid: null,
-      },
-    })
+    const charge = {
+      amount: null,
+      dueDate: '2026-10-25',
+      payee: null,
+      key: null,
+      txid: null,
+    }
+    deps.pixLocations = new FakePixLocationResolver({ [location]: charge })
     await deps.chat.saveAttachment({
       id: 'guide',
       tenantId: TENANT,
@@ -775,6 +802,22 @@ describe('chat side-effect tools', () => {
     )
     await run('pay_bill_from_attachment', { attachmentId: 'guide' })
     expect(proposals[0]?.details.dueDate).toBe('2026-10-25')
+    deps.pixLocations = new FakePixLocationResolver({
+      [location]: { ...charge, amount: Money.of(999) },
+    })
+    deps.llm.enqueueObject(
+      reading({
+        paymentCode: UNDATED_TAX_BARCODE,
+        pixCode: dynamicPix(location),
+        dueDate: '2026-10-21',
+      }),
+    )
+    await run('pay_bill_from_attachment', { attachmentId: 'guide' })
+    expect(proposals[1]?.target).toEqual({
+      paymentCode: UNDATED_TAX_BARCODE,
+      amountCents: '15000',
+      dueDate: '2026-10-21',
+    })
   })
 
   it('says which owner has to pay by hand before the user confirms', async () => {
@@ -807,5 +850,27 @@ describe('chat side-effect tools', () => {
     expect(await run('send_pix', pix)).toMatchObject({
       payByHandFrom: ['PF', 'PJ'],
     })
+    const sent = bill({ id: 'b-sent', entityId: 'pf', status: 'PROCESSING' })
+    await deps.bills.save(sent)
+    expect(await run('pay_bill', { billId: 'b-sent' })).not.toHaveProperty(
+      'payByHandFrom',
+    )
+    await deps.payments.addAttempt(TENANT, {
+      id: 'a1',
+      billId: 'b-pf',
+      stepIndex: 0,
+      rail: 'ASAAS',
+      mode: 'AUTOMATIC',
+      method: 'BOLETO',
+      amount: Money.of(12345),
+      outcome: 'SUBMITTED',
+      reason: null,
+      externalId: 'x1',
+      idempotencyKey: 'b-pf:0:BOLETO',
+      at: NOW,
+    })
+    expect(await run('pay_bill', { billId: 'b-pf' })).not.toHaveProperty(
+      'payByHandFrom',
+    )
   })
 })

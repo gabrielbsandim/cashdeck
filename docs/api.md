@@ -1523,7 +1523,8 @@ pay a code ask for the due date when a tax or utility bill shows none;
 `create_bill_from_attachment` reads the file only once confirmed, so there the
 action answers `FAILED` with the reason, which the model sees in the next turn.
 The payment tools say, before the card is confirmed, from which entity the bill
-will be left to pay by hand (`payByHandFrom`). A turn is bounded
+will be left to pay by hand (`payByHandFrom`); a bill whose payment is on its
+way, or whose payee is on auto debit, is never listed. A turn is bounded
 by `CHAT_MAX_ROUNDS` model calls and `CHAT_TURN_BUDGET_MS`, and retries once
 after an empty answer. User text is normalized, stripped of control and
 invisible characters and wrapped in a `<user_message>` block; attachments,

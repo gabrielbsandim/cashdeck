@@ -312,6 +312,12 @@ describe('captureBill with a dynamic Pix code', () => {
     })
     expect(bill).toMatchObject({ kind: 'BOLETO', pixCode: null })
     expect(deps.audit.events[0]?.result).toBe('CHARGE_AMOUNT_MISMATCH')
+    const guide = await run({
+      paymentCode: UNDATED_TAX_BARCODE,
+      pixCode: dynamicPix(LOCATION),
+      dueDate: '2026-10-21',
+    })
+    expect(guide.bill.dueDate).toBe('2026-10-21')
 
     const agreeing = setup({ [LOCATION]: charge({ amount: null }) })
     const paired = await agreeing.run({

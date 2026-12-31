@@ -82,7 +82,7 @@ export type LadderRun = {
 
 export type LadderOptions = { confirmed?: boolean; actor?: Actor }
 
-const READY: readonly BillStatus[] = ['OPEN', 'NEEDS_CONFIRMATION']
+export const READY: readonly BillStatus[] = ['OPEN', 'NEEDS_CONFIRMATION']
 const RESUMABLE: readonly BillStatus[] = ['OPEN', 'PROCESSING']
 
 export function assistedInstructions(bill: Bill): AssistedInstructions {

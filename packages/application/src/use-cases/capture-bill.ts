@@ -308,7 +308,11 @@ export function makeCaptureBill(deps: CaptureBillDeps) {
     const incoming: IncomingBill = {
       ...resolved,
       amount: resolved.amount ?? charge?.amount ?? clientAmount(input),
-      dueDate: resolved.dueDate ?? charge?.dueDate ?? input.dueDate ?? null,
+      dueDate:
+        resolved.dueDate ??
+        (dropped ? null : charge?.dueDate) ??
+        input.dueDate ??
+        null,
       payee: input.payee ?? charge?.payee ?? resolved.payee,
     }
     const unverified = origin.unverifiedSender === true
