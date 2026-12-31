@@ -99,7 +99,7 @@ const run = (deps: Awaited<ReturnType<typeof setup>>, month?: string) =>
   makeMonthlyClose(deps)(TENANT, month)
 
 describe('monthly company close', () => {
-  it('criterion 1: the owner numbers give the net pro-labore, the reserve and the distribution', async () => {
+  it('criterion 1: the gross, the guides and the cash give the net pro-labore, the reserve and the distribution', async () => {
     const deps = await setup()
 
     const view = await run(deps, COMPETENCE)

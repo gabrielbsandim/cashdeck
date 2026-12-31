@@ -498,7 +498,7 @@ describe('asking twice', () => {
   })
 
   it.each([
-    ['another amount', { amountCents: 470501 }],
+    ['another amount', { amountCents: 496001 }],
     ['another contact', { handle: '@bia.lima' }],
     ['another entity', { entity: 'PF' }],
   ])('refuses the same client id with %s', async (_name, patch) => {

@@ -54,7 +54,7 @@ const emptyPage = (overrides: Record<string, unknown> = {}) => ({
 
 const debit = {
   idTransacao: 'id-debit',
-  dataInclusao: '2026-11-19 11:29:04.000',
+  dataInclusao: '2026-11-19 10:15:30.000',
   dataTransacao: '2026-11-19',
   dataEfetivacao: '2026-11-19',
   tipoTransacao: 'OUTROS',
@@ -62,7 +62,7 @@ const debit = {
   valor: '1840.50',
   titulo: 'Pagamento Simples Nacional',
   descricao: 'Simples Nacional',
-  numeroDocumento: '4479533',
+  numeroDocumento: '1000001',
   detalhes: null,
 }
 
@@ -182,7 +182,7 @@ describe('InterStatementProvider', () => {
         amountCents: -184_050,
         currency: 'BRL',
         bookedOn: '2026-11-19',
-        bookedAt: '2026-11-19T14:29:04.000Z',
+        bookedAt: '2026-11-19T13:15:30.000Z',
       }),
     ])
     expect(result[1]?.description).toMatch(/Simples Nacional/)

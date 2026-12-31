@@ -53,8 +53,8 @@ describe('parseAmount', () => {
   })
 
   const refused = [
-    ['no decimals', '4705'],
-    ['one decimal', '4705.0'],
+    ['no decimals', '4960'],
+    ['one decimal', '4960.0'],
     ['three decimals', '4960.000'],
     ['a comma', '4960,00'],
     ['a thousands separator', '4,960.00'],
@@ -81,7 +81,7 @@ describe('parseAmount', () => {
   it('refuses what is not a string', () => {
     assert.throws(() => parseAmount(undefined))
     assert.throws(() => parseAmount(null))
-    assert.throws(() => parseAmount(4705))
+    assert.throws(() => parseAmount(4960))
   })
 })
 

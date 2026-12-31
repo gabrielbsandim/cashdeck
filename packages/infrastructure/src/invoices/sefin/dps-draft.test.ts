@@ -78,7 +78,7 @@ const US_ADDRESS: ClientAddress = {
   postalCode: '62701',
 }
 
-// USD 2475.00 typed as BRL 12750.50: the case the export was built for.
+// A USD invoice with its typed BRL total.
 function noNifExport(overrides: Partial<InvoiceDraft> = {}): InvoiceDraft {
   return exportDraft({
     clientName: 'Acme Inc',
