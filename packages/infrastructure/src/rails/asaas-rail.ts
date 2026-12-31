@@ -54,6 +54,7 @@ import {
   scopeOf,
   splitExternalId,
   statusResult,
+  unreadable,
 } from '@/rails/rail-support'
 
 const PROVIDER = 'Asaas'
@@ -257,7 +258,7 @@ export class AsaasRail
       url: `${config.baseUrl}${path}/${id}`,
     })
     if (!answer.ok) {
-      return statusResult('FAILED', externalId, { reason: answer.reason })
+      throw unreadable(PROVIDER, externalId, answer.reason)
     }
     return this.statusOf(resource, answer.data, externalId)
   }

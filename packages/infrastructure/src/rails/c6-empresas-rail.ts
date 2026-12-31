@@ -27,6 +27,7 @@ import {
   outcomeFrom,
   scopeOf,
   statusResult,
+  unreadable,
 } from '@/rails/rail-support'
 
 // The batch is approved by a person in C6 web banking, so it only serves the
@@ -144,7 +145,7 @@ export class C6EmpresasRail implements PaymentRail, RailStatusReader {
       url: `/${groupId}/items`,
     })
     if (!items.ok) {
-      return statusResult('FAILED', externalId, { reason: items.reason })
+      throw unreadable(C6_PROVIDER, externalId, items.reason)
     }
     const item = items.data.items?.find(candidate => candidate.id === itemId)
     return statusResult(
