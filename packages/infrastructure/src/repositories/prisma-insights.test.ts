@@ -254,6 +254,7 @@ describe('PrismaChatRepository', () => {
         ruleId: null,
         updated: null,
         contactId: null,
+        billStatus: 'ASSISTED' as const,
       },
     }
     await chat.saveAction(done)
