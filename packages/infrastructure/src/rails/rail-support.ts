@@ -6,6 +6,7 @@ import {
 } from '@cashdeck/domain'
 import {
   type ProviderCheck,
+  ProviderError,
   ProviderNotConfiguredError,
   type RailResult,
   type RailStatus,
@@ -57,6 +58,19 @@ export function statusResult(
     reason: null,
     ...extra,
   }
+}
+
+// A refused read says nothing about the payment: reporting it as failed would
+// let the user pay the bill again.
+export function unreadable(
+  provider: string,
+  externalId: string,
+  reason: string,
+): ProviderError {
+  return new ProviderError(
+    provider,
+    `could not read the payment "${externalId}": ${reason}`,
+  )
 }
 
 export function splitExternalId(
