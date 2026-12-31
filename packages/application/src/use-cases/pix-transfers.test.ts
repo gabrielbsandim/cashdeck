@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { sendPixSchema } from '@/dtos/pix-contacts'
 import { type Actor } from '@/ports/repositories'
 import { fullDeps } from '@/testing/deps.test-helpers'
@@ -15,14 +15,15 @@ const OWNER = {
 }
 
 function setup() {
+  const rail = new FakePaymentRail('ASAAS')
   const deps = fullDeps({
-    rails: [new FakePaymentRail('ASAAS')],
+    rails: [rail],
     recipientDirectory: new FakeRecipientDirectory({
       'ana@example.com': OWNER,
       'down@example.com': new Error('directory down'),
     }),
   })
-  return { deps, transfers: makePixTransfers(deps) }
+  return { deps, rail, transfers: makePixTransfers(deps) }
 }
 
 describe('pix transfers', () => {
@@ -126,6 +127,92 @@ describe('pix transfers', () => {
     const generated = await transfers.send(TENANT, input, USER, 'CHAT')
     expect(generated.run.bill.id).not.toBe('reserved-bill')
     expect(generated.run.bill.id).toEqual(expect.any(String))
+  })
+
+  const confirmed = (clientId: string, amountCents = 2050) =>
+    sendPixSchema.parse({
+      clientId,
+      name: 'Ana',
+      pixKey: 'ana@example.com',
+      amountCents,
+      entity: 'PF',
+    })
+
+  it.each([
+    ['paid', [], 'PAID', null],
+    [
+      'left to be paid by hand',
+      [{ outcome: 'FAILED' as const, reason: 'REFUSED' }],
+      'ASSISTED',
+      { copyCode: 'ana@example.com', amountCents: 2050 },
+    ],
+  ])(
+    'answers a repeated confirmation with the Pix already %s',
+    async (_, script, status, instructions) => {
+      const { deps, rail, transfers } = setup()
+      rail.willReturn(...script)
+
+      const first = await transfers.sendOnce(
+        TENANT,
+        confirmed('tap-0001'),
+        USER,
+      )
+      const again = await transfers.sendOnce(
+        TENANT,
+        confirmed('tap-0001'),
+        USER,
+      )
+
+      expect(again).toEqual(first)
+      expect(first.instructions).toEqual(
+        instructions && expect.objectContaining(instructions),
+      )
+      expect((await deps.bills.findById(TENANT, first.billId))?.status).toBe(
+        status,
+      )
+      expect(rail.requests).toHaveLength(1)
+      expect((await deps.pixContacts.list(TENANT))[0]?.timesPaid).toBe(1)
+    },
+  )
+
+  it('pays each confirmation that has its own id, or none', async () => {
+    const { rail, transfers } = setup()
+    const { clientId: _, ...unnamed } = confirmed('tap-0001')
+    for (const input of [
+      confirmed('tap-0001'),
+      confirmed('tap-0002'),
+      unnamed,
+      unnamed,
+    ]) {
+      await transfers.sendOnce(TENANT, input, USER)
+    }
+    expect(rail.requests).toHaveLength(4)
+  })
+
+  it('refuses the id of another Pix', async () => {
+    const { rail, transfers } = setup()
+    await transfers.sendOnce(TENANT, confirmed('tap-0001'), USER)
+
+    await expect(
+      transfers.sendOnce(TENANT, confirmed('tap-0001', 9900), USER),
+    ).rejects.toThrow('This clientId already sent another Pix.')
+    expect(rail.requests).toHaveLength(1)
+  })
+
+  it('sends on the repeat what stopped before there was a bill', async () => {
+    const { deps, rail, transfers } = setup()
+    const save = vi.spyOn(deps.bills, 'save')
+    save.mockRejectedValueOnce(new Error('database down'))
+    await expect(
+      transfers.sendOnce(TENANT, confirmed('tap-0001'), USER),
+    ).rejects.toThrow('database down')
+
+    const sent = await transfers.sendOnce(TENANT, confirmed('tap-0001'), USER)
+
+    expect((await deps.bills.findById(TENANT, sent.billId))?.status).toBe(
+      'PAID',
+    )
+    expect(rail.requests).toHaveLength(1)
   })
 
   it('needs a contact or a name and a key', () => {
