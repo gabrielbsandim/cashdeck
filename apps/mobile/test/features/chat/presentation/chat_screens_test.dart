@@ -229,6 +229,46 @@ void main() {
     expect(find.byType(ReceiptViewerScreen), findsOneWidget);
   });
 
+  testWidgets('a confirmed bill no bank paid says so and opens the bill', (
+    tester,
+  ) async {
+    final repository = MockChatRepository();
+    when(repository.threads).thenAnswer((_) async => Ok([testThread()]));
+    when(() => repository.messages('thread-1')).thenAnswer(
+      (_) async => Ok([
+        testMessage(actions: [testAction()]),
+      ]),
+    );
+    when(
+      () => repository.confirm(any(), entity: any(named: 'entity')),
+    ).thenAnswer(
+      (_) async => Ok(
+        testAction(
+          status: ChatActionStatus.confirmed,
+          result: const ChatActionResult(billId: 'bill-gym', payByHand: true),
+        ),
+      ),
+    );
+    final app = await pumpRoute(
+      tester,
+      AppRoutes.chatThread('thread-1'),
+      overrides: [chatRepositoryProvider.overrideWithValue(repository)],
+    );
+
+    await tester.tap(find.byKey(ChatActionCard.confirmKey('action-1')));
+    await settle(tester);
+
+    expect(find.text(l10n.chatActionCodeReady), findsOneWidget);
+    expect(find.text(l10n.chatActionPayByHand), findsOneWidget);
+    expect(find.text(l10n.chatActionDone), findsNothing);
+    expect(find.text(l10n.chatActionConfirmed), findsNothing);
+    expect(find.byKey(ChatActionCard.receiptKey('action-1')), findsNothing);
+
+    await tester.tap(find.byKey(ChatActionCard.billKey('action-1')));
+    await settle(tester);
+    expect(app.location, AppRoutes.bill('bill-gym'));
+  });
+
   testWidgets('a message can be copied, edited or answered again', (
     tester,
   ) async {

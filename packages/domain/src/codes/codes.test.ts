@@ -14,6 +14,7 @@ const TAX_LINE = '856000000013500003282026610200000004000001230002'
 const MOD11_BARCODE = '83820000000999000552026102000000000000456000'
 const MOD11_LINE = '838200000002999000552026610200000000000004560000'
 const REFERENCE_VALUE_BARCODE = '81780000000100000552026102000000000000456000'
+const TODAY = '2026-10-08'
 const BCB_SAMPLE =
   '00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-4266554400005204000053039865802BR5913Fulano de Tal6008BRASILIA62070503***63041D3D'
 
@@ -86,18 +87,24 @@ describe('dueDateFromFactor', () => {
   })
 })
 
+// A government guide of R$ 150,00 with the given collector and free field.
+function guideOf(collector: string, free: string): string {
+  const body = `85600000015000${collector}${free}`
+  return body.slice(0, 3) + mod10(body) + body.slice(3)
+}
+
 describe('decodeArrecadacao', () => {
   it('decodes a modulo 10 government guide', () => {
-    const guide = decodeArrecadacao(TAX_BARCODE)
+    const guide = decodeArrecadacao(TAX_BARCODE, TODAY)
     expect(guide.segment).toBe('GOVERNMENT')
     expect(guide.isTaxGuide).toBe(true)
     expect(guide.amount).toEqual(Money.of(15000))
     expect(guide.digitableLine).toBe(TAX_LINE)
-    expect(decodeArrecadacao(TAX_LINE).barcode).toBe(TAX_BARCODE)
+    expect(decodeArrecadacao(TAX_LINE, TODAY).barcode).toBe(TAX_BARCODE)
   })
 
   it('decodes a modulo 11 utility bill', () => {
-    const bill = decodeArrecadacao(MOD11_LINE)
+    const bill = decodeArrecadacao(MOD11_LINE, TODAY)
     expect(bill.barcode).toBe(MOD11_BARCODE)
     expect(bill.segment).toBe('ENERGY_AND_GAS')
     expect(bill.isTaxGuide).toBe(false)
@@ -105,22 +112,58 @@ describe('decodeArrecadacao', () => {
   })
 
   it('has no amount when the value is a reference', () => {
-    expect(decodeArrecadacao(REFERENCE_VALUE_BARCODE).amount).toBeNull()
+    expect(decodeArrecadacao(REFERENCE_VALUE_BARCODE, TODAY).amount).toBeNull()
+  })
+
+  it.each([
+    [
+      'first in the free field',
+      '0328',
+      '2026102000000000000123000',
+      '2026-10-20',
+    ],
+    [
+      'last in a Sao Paulo state guide',
+      '0185',
+      '1126000000000000020261022',
+      '2026-10-22',
+    ],
+    ['last in any other guide', '0328', '1126000000000000020261022', null],
+    ['366 days ahead', '0328', '2027100900000000000123000', '2027-10-09'],
+    ['367 days ahead', '0328', '2027101000000000000123000', null],
+    ['366 days ago', '0328', '2025100700000000000123000', '2025-10-07'],
+    ['367 days ago', '0328', '2025100600000000000123000', null],
+    [
+      'a day the month does not have',
+      '0328',
+      '2027022900000000000123000',
+      null,
+    ],
+    ['a month that does not exist', '0328', '2026130100000000000123000', null],
+  ])('reads a due date %s', (_, collector, free, dueDate) => {
+    expect(decodeArrecadacao(guideOf(collector, free), TODAY).dueDate).toBe(
+      dueDate,
+    )
   })
 
   it('rejects invalid codes', () => {
-    expect(() => decodeArrecadacao('855' + TAX_BARCODE.slice(3))).toThrow(
-      'Unknown value indicator',
-    )
     expect(() =>
-      decodeArrecadacao(TAX_BARCODE.replace(/^8560/, '8561')),
+      decodeArrecadacao('855' + TAX_BARCODE.slice(3), TODAY),
+    ).toThrow('Unknown value indicator')
+    expect(() =>
+      decodeArrecadacao(TAX_BARCODE.replace(/^8560/, '8561'), TODAY),
     ).toThrow('Barcode check digit')
     expect(() =>
-      decodeArrecadacao(TAX_LINE.slice(0, 11) + '9' + TAX_LINE.slice(12)),
+      decodeArrecadacao(
+        TAX_LINE.slice(0, 11) + '9' + TAX_LINE.slice(12),
+        TODAY,
+      ),
     ).toThrow('Digitable line check digit')
     const body = '886' + TAX_BARCODE.slice(4)
     const unknownSegment = body.slice(0, 3) + mod10(body) + body.slice(3)
-    expect(() => decodeArrecadacao(unknownSegment)).toThrow('Unknown segment')
+    expect(() => decodeArrecadacao(unknownSegment, TODAY)).toThrow(
+      'Unknown segment',
+    )
   })
 })
 

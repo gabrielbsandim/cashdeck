@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { InvalidTransitionError, ValidationError } from '@cashdeck/domain'
 import {
   AmountRequiredError,
+  DueDateRequiredError,
   ConflictError,
   NotFoundError,
   ProviderNotConfiguredError,
@@ -77,6 +78,25 @@ describe('respond helpers', () => {
           code: 'AMOUNT_REQUIRED',
           message: 'This bill needs an amount.',
           details: { field: 'amountCents', kind: 'PIX_QR', payee: 'Store' },
+        },
+      },
+    })
+  })
+
+  it('answers DUE_DATE_REQUIRED with what the client must prompt for', async () => {
+    const details = {
+      field: 'dueDate',
+      kind: 'TAX_BARCODE',
+      payee: null,
+    } as const
+    const response = await body(handleError(new DueDateRequiredError(details)))
+    expect(response).toEqual({
+      status: 422,
+      json: {
+        error: {
+          code: 'DUE_DATE_REQUIRED',
+          message: 'This bill needs a due date.',
+          details,
         },
       },
     })

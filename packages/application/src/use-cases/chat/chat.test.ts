@@ -22,6 +22,7 @@ import {
   dynamicPix,
   NOW,
   TENANT,
+  UNDATED_TAX_BARCODE,
 } from '@/testing/scenario.test-helpers'
 import { ensureCategories } from '@/use-cases/categorization'
 import { DEFAULT_CHAT_CONFIG, makeChat } from '@/use-cases/chat/chat'
@@ -257,7 +258,13 @@ describe('pending actions', () => {
     const confirmed = await chat.confirmAction(TENANT, action?.id as string, {})
     expect(confirmed).toMatchObject({
       status: 'CONFIRMED',
-      result: { billId: 'b1', invoiceId: null, ruleId: null, updated: null },
+      result: {
+        billId: 'b1',
+        billStatus: 'PAID',
+        invoiceId: null,
+        ruleId: null,
+        updated: null,
+      },
     })
     expect((await deps.bills.findById(TENANT, 'b1'))?.status).not.toBe('OPEN')
     const again = await chat.confirmAction(TENANT, action?.id as string, {})
@@ -273,8 +280,31 @@ describe('pending actions', () => {
     deps.llm.enqueue(say('Pago.'))
     await chat.sendMessage(TENANT, thread.id, message('Pagou?'))
     expect(deps.llm.calls.at(-1)?.messages[1]?.content).toContain(
-      `[proposed PAY_BILL ${action?.id}: CONFIRMED]`,
+      `[proposed PAY_BILL ${action?.id}: CONFIRMED, bill PAID]`,
     )
+  })
+
+  it('says a confirmed guide no rail pays is still to be paid by hand', async () => {
+    const { deps, chat } = await setup()
+    const thread = await chat.createThread(TENANT, { scope: 'PF' })
+    const pay = { code: UNDATED_TAX_BARCODE, dueDate: '2026-10-21' }
+    deps.llm.enqueue(use('pay_barcode', pay)).enqueue(say('Confirme.'))
+    const turn = await chat.sendMessage(TENANT, thread.id, message('Pague'))
+    const [action] = turn.messages[1]?.actions ?? []
+    const confirmed = await chat.confirmAction(TENANT, action?.id as string, {})
+    expect(confirmed).toMatchObject({
+      status: 'CONFIRMED',
+      result: { billStatus: 'ASSISTED' },
+    })
+    expect(
+      await deps.bills.findById(TENANT, confirmed.result?.billId as string),
+    ).toMatchObject({ status: 'ASSISTED', dueDate: '2026-10-21', paidAt: null })
+    deps.llm.enqueue(say('Ainda não.'))
+    await chat.sendMessage(TENANT, thread.id, message('Deu certo?'))
+    expect(deps.llm.calls.at(-1)?.messages[1]?.content).toContain(
+      `[proposed PAY_BILL ${action?.id}: CONFIRMED, bill ASSISTED]`,
+    )
+    expect(deps.llm.calls.at(-1)?.system).toContain('ASSISTED was not paid')
   })
 
   it('turns a pasted Pix code into a bill and pays it once confirmed', async () => {
@@ -394,6 +424,41 @@ describe('pending actions', () => {
       confirmed.result?.billId as string,
     )
     expect(created).toMatchObject({ entityId: 'pj', payee: 'Water' })
+  })
+
+  it('saves an attached guide with the due date the user gave', async () => {
+    const { deps, chat } = await setup()
+    const thread = await chat.createThread(TENANT, { scope: 'PF' })
+    deps.llm.enqueue(say('Recebi.'))
+    const sent = await chat.sendMessage(
+      TENANT,
+      thread.id,
+      message('', [
+        {
+          fileName: 'guia.pdf',
+          mimeType: 'application/pdf',
+          base64: base64('pdf'),
+        },
+      ]),
+    )
+    const attachmentId = sent.messages[0]?.attachments[0]?.id as string
+    const save = { attachmentId, dueDate: '2026-10-21' }
+    deps.llm
+      .enqueue(use('create_bill_from_attachment', save))
+      .enqueue(say('Confirme.'))
+    const turn = await chat.sendMessage(TENANT, thread.id, message('Salve'))
+    const action = turn.messages[1]?.actions[0]
+    deps.llm.enqueueObject({
+      paymentCode: UNDATED_TAX_BARCODE,
+      pixCode: '',
+      payee: 'State',
+      amount: 0,
+      dueDate: '',
+    })
+    const confirmed = await chat.confirmAction(TENANT, action?.id as string, {})
+    expect(
+      await deps.bills.findById(TENANT, confirmed.result?.billId as string),
+    ).toMatchObject({ payee: 'State', dueDate: '2026-10-21', status: 'OPEN' })
   })
 
   it('pays an attached boleto with its pix half right after reading it', async () => {
