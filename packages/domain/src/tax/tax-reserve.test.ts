@@ -91,18 +91,18 @@ describe('taxReserveShortfall', () => {
     expect(
       run({
         estimates: [das(120_000), darf(55_000)],
-        guides: [guide('DAS', 116_991)],
+        guides: [guide('DAS', 118_250)],
       }).needed,
-    ).toBe(171_991)
+    ).toBe(173_250)
   })
 
   it('replaces the DARF estimate with a registered DARF of any amount', () => {
     expect(
       run({
         estimates: [das(120_000), darf(55_000)],
-        guides: [guide('DARF', 79_547)],
+        guides: [guide('DARF', 104_002)],
       }).needed,
-    ).toBe(199_547)
+    ).toBe(224_002)
   })
 
   it('counts every registered guide of a kind against its one estimate', () => {
@@ -135,20 +135,20 @@ describe('taxReserveShortfall', () => {
   it('lets only a DAS stand for an unknown DAS', () => {
     const withDarf = run({
       estimates: [das(null), darf(55_000)],
-      guides: [guide('DARF', 79_547)],
+      guides: [guide('DARF', 104_002)],
     })
     const withDas = run({
       estimates: [das(null), darf(55_000)],
-      guides: [guide('DAS', 116_991)],
+      guides: [guide('DAS', 118_250)],
     })
     expect(withDarf).toEqual({
-      needed: 79_547,
-      shortfall: 79_547,
+      needed: 104_002,
+      shortfall: 104_002,
       unknownLeft: true,
     })
     expect(withDas).toEqual({
-      needed: 171_991,
-      shortfall: 171_991,
+      needed: 173_250,
+      shortfall: 173_250,
       unknownLeft: false,
     })
   })

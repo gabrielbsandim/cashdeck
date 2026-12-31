@@ -514,20 +514,20 @@ describe('the BRL total of an export reaches a DPS issuer', () => {
     const held = await ctx.deps.invoices.findById(TENANT, 'd')
     await ctx.deps.invoices.save({
       ...(held as Invoice),
-      amount: Money.of(239900, 'USD'),
+      amount: Money.of(247500, 'USD'),
       brlAmountCents,
     })
     return ctx
   }
 
   it('criterion 1: the typed BRL total goes out with the reserved draft', async () => {
-    const { wired, issuer, reserved } = await usdScenario(1205815)
+    const { wired, issuer, reserved } = await usdScenario(1275050)
     await makeIssueInvoice(wired)(TENANT, 'd')
     expect(reserved).toEqual(['d'])
     expect(issuer.drafts[0]).toMatchObject({
-      amountCents: 239900,
+      amountCents: 247500,
       currency: 'USD',
-      brlAmountCents: 1205815,
+      brlAmountCents: 1275050,
     })
   })
 
@@ -541,7 +541,7 @@ describe('the BRL total of an export reaches a DPS issuer', () => {
   })
 
   it('review focus: a total cleared between the check and the re-read never goes out', async () => {
-    const { deps, wired, issuer, reserved } = await usdScenario(1205815)
+    const { deps, wired, issuer, reserved } = await usdScenario(1275050)
     const reserve = deps.invoices.reserveDpsNumber.bind(deps.invoices)
     deps.invoices.reserveDpsNumber = async (tenantId, id, series, expected) => {
       const dps = await reserve(tenantId, id, series, expected)
@@ -557,7 +557,7 @@ describe('the BRL total of an export reaches a DPS issuer', () => {
   })
 
   it('review focus: a new amount saved before the reservation numbers nothing', async () => {
-    const { deps, wired, issuer } = await usdScenario(1205815)
+    const { deps, wired, issuer } = await usdScenario(1275050)
     const reserve = deps.invoices.reserveDpsNumber.bind(deps.invoices)
     deps.invoices.reserveDpsNumber = async (tenantId, id, series, expected) => {
       const held = await deps.invoices.findById(tenantId, id)

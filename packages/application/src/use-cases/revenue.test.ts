@@ -57,17 +57,17 @@ describe('revenue', () => {
         id: 'usd',
         competence: '2026-09',
         isExport: true,
-        amount: Money.of(239900, 'USD'),
-        brlAmountCents: 1205815,
+        amount: Money.of(247500, 'USD'),
+        brlAmountCents: 1275050,
       }),
     )
     const sheet = await makeRevenue(deps).sheet(TENANT)
     expect(sheet.months[0]).toMatchObject({
       month: '2026-09-01',
-      exports: { cents: 1205815 },
+      exports: { cents: 1275050 },
       domestic: { cents: 0 },
     })
-    expect(sheet.exportRbt12.cents).toBe(1205815)
+    expect(sheet.exportRbt12.cents).toBe(1275050)
   })
 
   it('prices ISS from the domestic RBT12 of entered months and invoices', async () => {
@@ -319,7 +319,7 @@ describe('dasFor', () => {
         id: 'usd',
         competence: '2026-11',
         isExport: true,
-        amount: Money.of(239900, 'USD'),
+        amount: Money.of(247500, 'USD'),
       }),
     )
     const result = await dasFor(deps, TENANT, 'pj', '2026-11')

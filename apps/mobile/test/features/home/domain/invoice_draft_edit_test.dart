@@ -77,8 +77,8 @@ void main() {
   });
 
   group('the BRL total of a foreign draft', () {
-    const usd = Money(239900, currency: 'USD');
-    const stored = Money(1205815);
+    const usd = Money(247500, currency: 'USD');
+    const stored = Money(1275050);
     const foreign = InvoiceDraftDetail(
       id: 'draft-usd',
       customer: 'Cliente Exemplo',

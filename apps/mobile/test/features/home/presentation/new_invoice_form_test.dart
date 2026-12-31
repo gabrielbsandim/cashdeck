@@ -43,7 +43,7 @@ CompanySummary _companyWith(UnbilledReceipt? receipt) => CompanySummary(
 const _received = UnbilledReceipt(
   id: 'receipt-1',
   payer: 'Pix recebido',
-  amount: Money(1205815),
+  amount: Money(1275050),
   receivedOn: CalendarDate(2026, 9, 30),
 );
 
@@ -83,7 +83,7 @@ const _harbor = InvoiceClientProfile(
   ),
   description: 'Software development services',
   serviceCode: '1.03',
-  amount: Money(239900, currency: 'USD'),
+  amount: Money(247500, currency: 'USD'),
 );
 
 const _pomar = InvoiceClientProfile(
@@ -159,9 +159,9 @@ Future<void> _fillExport(WidgetTester tester) async {
     NewInvoiceForm.descriptionKey,
     'Software development services',
   );
-  await _type(tester, NewInvoiceForm.amountKey, '239900');
+  await _type(tester, NewInvoiceForm.amountKey, '247500');
   await _pickCurrency(tester, 'USD');
-  await _type(tester, NewInvoiceForm.brlTotalKey, '1205815');
+  await _type(tester, NewInvoiceForm.brlTotalKey, '1275050');
 }
 
 Future<void> _save(WidgetTester tester) async {
@@ -393,8 +393,8 @@ void main() {
         ),
         description: 'Software development services',
         serviceCode: '1.07',
-        amount: Money(239900, currency: 'USD'),
-        brlTotal: Money(1205815),
+        amount: Money(247500, currency: 'USD'),
+        brlTotal: Money(1275050),
         competence: YearMonth(2026, 10),
         issueOn: CalendarDate(2026, 10, 8),
       ),
@@ -483,14 +483,14 @@ void main() {
       expect(_text(tester, NewInvoiceForm.serviceCodeKey), '1.03');
       expect(
         _text(tester, NewInvoiceForm.amountKey),
-        MoneyFormat.digits(const Money(239900)),
+        MoneyFormat.digits(const Money(247500)),
       );
       expect(
         _text(tester, NewInvoiceForm.brlTotalKey),
         MoneyFormat.digits(const Money(0)),
       );
 
-      await _type(tester, NewInvoiceForm.brlTotalKey, '1205815');
+      await _type(tester, NewInvoiceForm.brlTotalKey, '1275050');
       await _save(tester);
 
       final sent =
@@ -504,8 +504,8 @@ void main() {
           address: _harbor.address,
           description: 'Software development services',
           serviceCode: '1.03',
-          amount: const Money(239900, currency: 'USD'),
-          brlTotal: const Money(1205815),
+          amount: const Money(247500, currency: 'USD'),
+          brlTotal: const Money(1275050),
           competence: const YearMonth(2026, 10),
           issueOn: const CalendarDate(2026, 10, 8),
         ),
@@ -519,7 +519,7 @@ void main() {
   ) async {
     final home = await _open(tester, profiles: const Ok([_harbor, _pomar]));
     await _pickProfile(tester, 'Harbor Labs');
-    await _type(tester, NewInvoiceForm.brlTotalKey, '1205815');
+    await _type(tester, NewInvoiceForm.brlTotalKey, '1275050');
 
     await _pickProfile(tester, 'Pomar Digital');
 
@@ -562,7 +562,7 @@ void main() {
   ) async {
     final home = await _open(tester, profiles: const Ok([_harbor]));
     await _pickProfile(tester, 'Harbor Labs');
-    await _type(tester, NewInvoiceForm.brlTotalKey, '1205815');
+    await _type(tester, NewInvoiceForm.brlTotalKey, '1275050');
 
     await _pickProfile(tester, 'Harbor Labs');
 
@@ -598,14 +598,14 @@ void main() {
       expect(find.text(l10n.newInvoiceCompetence('09/2026')), findsOneWidget);
 
       await _pickProfile(tester, 'Harbor Labs');
-      expect(amount(tester), MoneyFormat.digits(const Money(239900)));
+      expect(amount(tester), MoneyFormat.digits(const Money(247500)));
       expect(brlTotal(tester), received);
       await _save(tester);
 
       final sent =
           verify(() => home.createDraft(captureAny())).captured.single
               as NewInvoiceDraft;
-      expect(sent.amount, const Money(239900, currency: 'USD'));
+      expect(sent.amount, const Money(247500, currency: 'USD'));
       expect(sent.brlTotal, _received.amount);
       expect(sent.receiptId, 'receipt-1');
       expect(sent.competence, const YearMonth(2026, 9));
@@ -631,9 +631,9 @@ void main() {
       expect(amount(tester), zero);
       expect(brlTotal(tester), received);
 
-      await _type(tester, NewInvoiceForm.amountKey, '239900');
+      await _type(tester, NewInvoiceForm.amountKey, '247500');
       await _pickCurrency(tester, 'EUR');
-      expect(amount(tester), MoneyFormat.digits(const Money(239900)));
+      expect(amount(tester), MoneyFormat.digits(const Money(247500)));
       expect(brlTotal(tester), received);
 
       await _pickCurrency(tester, 'BRL');
@@ -646,7 +646,7 @@ void main() {
         receipt: const UnbilledReceipt(
           id: 'receipt-usd',
           payer: 'Harbor Labs',
-          amount: Money(239900, currency: 'USD'),
+          amount: Money(247500, currency: 'USD'),
           receivedOn: CalendarDate(2026, 10, 1),
         ),
       );

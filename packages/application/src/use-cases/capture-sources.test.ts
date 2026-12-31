@@ -103,7 +103,7 @@ describe('capture sources', () => {
         source('GMAIL', [
           found({
             pixCode: PIX_NO_AMOUNT,
-            amountCents: 61_140,
+            amountCents: 64_020,
             dueDate: '2026-10-08',
           }),
         ]),
@@ -114,7 +114,7 @@ describe('capture sources', () => {
       transaction({
         id: 'paid',
         accountId: 'checking',
-        amount: Money.of(-61_140),
+        amount: Money.of(-64_020),
         bookedOn: '2026-10-06',
       }),
     )
@@ -129,13 +129,13 @@ describe('capture sources', () => {
     const deps = fullDeps({ billSources: [source('GMAIL', [])] })
     await deps.accounts.save(account({ id: 'checking', entityId: 'pf' }))
     await deps.bills.save(
-      bill({ id: 'late', amount: Money.of(61_140), dueDate: '2026-10-08' }),
+      bill({ id: 'late', amount: Money.of(64_020), dueDate: '2026-10-08' }),
     )
     await deps.transactions.save(
       transaction({
         id: 'paid',
         accountId: 'checking',
-        amount: Money.of(-61_140),
+        amount: Money.of(-64_020),
         bookedOn: '2026-10-06',
       }),
     )

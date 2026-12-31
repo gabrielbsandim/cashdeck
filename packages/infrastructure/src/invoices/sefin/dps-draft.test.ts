@@ -78,13 +78,12 @@ const US_ADDRESS: ClientAddress = {
   postalCode: '62701',
 }
 
-// USD 2399.00 typed as BRL 12058.15: the case the export was built for.
 function noNifExport(overrides: Partial<InvoiceDraft> = {}): InvoiceDraft {
   return exportDraft({
     clientName: 'Acme Inc',
     clientTaxId: null,
-    amountCents: 239_900,
-    brlAmountCents: 1_205_815,
+    amountCents: 247_500,
+    brlAmountCents: 1_275_050,
     clientAddress: US_ADDRESS,
     ...overrides,
   })
@@ -512,8 +511,8 @@ describe('criterion 1: an export to a client without a NIF', () => {
     expect(xml).not.toContain('<NIF>')
     expect(xml).toContain('<endExt>')
     expect(xml).not.toContain('<endNac>')
-    expect(xmlText(xml, 'vServ')).toBe('12058.15')
-    expect(xmlText(xml, 'vFatura')).toBe('2399.00')
+    expect(xmlText(xml, 'vServ')).toBe('12750.50')
+    expect(xmlText(xml, 'vFatura')).toBe('2475.00')
     const at = (tag: string) => xml.indexOf(`<${tag}>`)
     expect(at('cNaoNIF')).toBeGreaterThan(-1)
     expect(at('cNaoNIF')).toBeLessThan(at('xNome'))

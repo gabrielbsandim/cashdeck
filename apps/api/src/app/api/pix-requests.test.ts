@@ -77,7 +77,7 @@ function call(
 const ask = (overrides: Record<string, unknown> = {}) => ({
   clientId: 'req-00000001',
   handle: 'ana.souza',
-  amountCents: 470500,
+  amountCents: 496000,
   entity: 'PJ',
   note: 'Monthly tax payment',
   ...overrides,
@@ -235,7 +235,7 @@ describe('pix request routes', () => {
     expect(created.body.data).toMatchObject({
       status: 'PENDING',
       billStatus: null,
-      amountCents: 470500,
+      amountCents: 496000,
       error: null,
     })
     expect(created.body.data.threadId).toEqual(expect.any(String))

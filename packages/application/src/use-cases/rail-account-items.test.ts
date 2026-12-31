@@ -102,7 +102,7 @@ class RailFake extends FakeOpenFinanceProvider {
         {
           externalId: 'inter:tx_1',
           accountExternalId: PJ_ITEM,
-          amountCents: 272_780,
+          amountCents: 291_060,
           currency: 'BRL',
           bookedOn: '2026-10-08',
           description: 'Pix recebido',

@@ -20,8 +20,8 @@ import '../../../support/pump_app.dart';
 
 const double _homeHeight = 6200;
 
-const _usd = Money(239900, currency: 'USD');
-const _stored = Money(1205815);
+const _usd = Money(247500, currency: 'USD');
+const _stored = Money(1275050);
 const _serverMessage =
     'A foreign currency invoice needs its BRL total before issuing.';
 
@@ -170,7 +170,7 @@ void main() {
 
     await tester.enterText(_field(InvoiceDraftEditor.amountKey), '250000');
     await settle(tester);
-    await tester.enterText(_field(InvoiceDraftEditor.amountKey), '239900');
+    await tester.enterText(_field(InvoiceDraftEditor.amountKey), '247500');
     await settle(tester);
 
     expect(

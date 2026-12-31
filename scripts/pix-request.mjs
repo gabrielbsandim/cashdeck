@@ -17,7 +17,7 @@ import {
 const USAGE = `Ask for a Pix that you approve in the Cashdeck app.
 
   login  --server https://api.example.com [--device "My laptop"]
-  ask    --to <contact handle> --amount 4705.00 --from PJ|PF [--note "..."]
+  ask    --to <contact handle> --amount 4960.00 --from PJ|PF [--note "..."]
          [--purpose pro-labore|lucro]
   status <id>`
 

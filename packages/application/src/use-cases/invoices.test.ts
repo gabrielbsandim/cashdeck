@@ -185,11 +185,11 @@ describe('invoices', () => {
     const typed = brlOf(
       invoice({
         id: 'b',
-        amount: Money.of(239900, 'USD'),
-        brlAmountCents: 1205815,
+        amount: Money.of(247500, 'USD'),
+        brlAmountCents: 1275050,
       }),
     )
-    expect(typed).toEqual(Money.of(1205815, 'BRL'))
+    expect(typed).toEqual(Money.of(1275050, 'BRL'))
   })
 
   it('criterion 5: the typed BRL total wins over a stored rate', () => {
@@ -209,17 +209,17 @@ describe('invoices', () => {
       invoice({
         id: 'usd',
         status: 'DRAFT',
-        amount: Money.of(239900, 'USD'),
+        amount: Money.of(247500, 'USD'),
         isExport: true,
-        brlAmountCents: 1205815,
+        brlAmountCents: 1275050,
       }),
     )
     await makeIssueInvoice(deps)(TENANT, 'usd')
     expect(deps.issuer.drafts).toHaveLength(1)
     expect(deps.issuer.drafts[0]).toMatchObject({
-      amountCents: 239900,
+      amountCents: 247500,
       currency: 'USD',
-      brlAmountCents: 1205815,
+      brlAmountCents: 1275050,
     })
   })
 
@@ -230,7 +230,7 @@ describe('invoices', () => {
       invoice({
         id: 'usd',
         status: 'DRAFT',
-        amount: Money.of(239900, 'USD'),
+        amount: Money.of(247500, 'USD'),
         isExport: true,
         brlAmountCents: null,
       }),

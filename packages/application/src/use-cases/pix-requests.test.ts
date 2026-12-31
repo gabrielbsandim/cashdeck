@@ -158,7 +158,7 @@ const ask = (overrides: Record<string, unknown> = {}): CreatePixRequestInput =>
   createPixRequestSchema.parse({
     clientId: 'req-00000001',
     handle: '@ana.souza',
-    amountCents: 470500,
+    amountCents: 496000,
     entity: 'PJ',
     note: 'Monthly tax payment',
     ...overrides,
@@ -243,7 +243,7 @@ describe('asking for a Pix', () => {
       threadId: ACTION_ID,
       status: 'PENDING',
       billStatus: null,
-      amountCents: 470500,
+      amountCents: 496000,
       error: null,
       recipient: { ...OWNER, verified: true },
       expiresAt: new Date(NOW.getTime() + DAY_MS).toISOString(),
@@ -257,10 +257,10 @@ describe('asking for a Pix', () => {
       status: 'PENDING',
       entity: 'PJ',
       needsEntity: false,
-      target: { contactId: scene.ana.id, amountCents: '470500' },
+      target: { contactId: scene.ana.id, amountCents: '496000' },
       details: {
         payee: 'Ana Souza',
-        amount: { cents: 470500, currency: 'BRL' },
+        amount: { cents: 496000, currency: 'BRL' },
         pixKey: 'ana@example.com',
         pixKeyType: 'EMAIL',
         contactHandle: 'ana.souza',
@@ -304,7 +304,7 @@ describe('asking for a Pix', () => {
       subjectId: ACTION_ID,
       details: {
         contactId: scene.ana.id,
-        amountCents: 470500,
+        amountCents: 496000,
         entity: 'PJ',
       },
     })
@@ -316,7 +316,7 @@ describe('asking for a Pix', () => {
         dedupeKey: `PIX_REQUESTED:${ACTION_ID}`,
         data: {
           payee: 'Ana Souza',
-          amount: formatMoney(Money.of(470500)),
+          amount: formatMoney(Money.of(496000)),
           device: 'Notebook',
           threadId: ACTION_ID,
           actionId: ACTION_ID,
@@ -498,7 +498,7 @@ describe('asking twice', () => {
   })
 
   it.each([
-    ['another amount', { amountCents: 470501 }],
+    ['another amount', { amountCents: 496001 }],
     ['another contact', { handle: '@bia.lima' }],
     ['another entity', { entity: 'PF' }],
   ])('refuses the same client id with %s', async (_name, patch) => {
@@ -508,7 +508,7 @@ describe('asking twice', () => {
       scene.requests.create(TENANT, ask(patch), SESSION, ACTOR),
     ).rejects.toThrow(ConflictError)
     expect(await scene.deps.chat.findAction(TENANT, ACTION_ID)).toMatchObject({
-      target: { contactId: scene.ana.id, amountCents: '470500' },
+      target: { contactId: scene.ana.id, amountCents: '496000' },
       entity: 'PJ',
     })
     expect(requested(scene)).toHaveLength(1)
@@ -526,7 +526,7 @@ describe('asking twice', () => {
     expect(pixAlerts(scene)).toHaveLength(1)
     expect(
       (await scene.deps.chat.findAction(TENANT, ACTION_ID))?.target.amountCents,
-    ).toBe('470500')
+    ).toBe('496000')
   })
 
   it('leaves the card, thread and message of the winner to a loser for someone else', async () => {
@@ -675,7 +675,7 @@ describe('approving a requested Pix', () => {
       payee: 'Ana Souza',
       code: 'ana@example.com',
     })
-    expect(bills[0]?.amount.cents).toBe(470500)
+    expect(bills[0]?.amount.cents).toBe(496000)
     expect(scene.rail.requests).toHaveLength(1)
     const paid = (await attemptsOf(scene)).filter(a => a.outcome === 'PAID')
     expect(paid).toHaveLength(1)
@@ -1206,7 +1206,7 @@ describe('criterion 4: the reserved bill and the target of a purpose request', (
     const stored = await scene.deps.chat.findAction(TENANT, ACTION_ID)
     expect(stored?.target).toEqual({
       contactId: contact.id,
-      amountCents: '470500',
+      amountCents: '496000',
       purpose: 'PROFIT_DISTRIBUTION',
       toAccountId: 'pf-ex',
       billId: expect.any(String),
@@ -1242,7 +1242,7 @@ describe('criterion 4: the reserved bill and the target of a purpose request', (
     await scene.requests.create(TENANT, ask(), SESSION, ACTOR)
     expect(
       (await scene.deps.chat.findAction(TENANT, ACTION_ID))?.target,
-    ).toEqual({ contactId: scene.ana.id, amountCents: '470500' })
+    ).toEqual({ contactId: scene.ana.id, amountCents: '496000' })
   })
 
   it('creates the bill with the reserved id when the card is approved', async () => {

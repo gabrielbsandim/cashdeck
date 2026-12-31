@@ -12,10 +12,10 @@ const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]']
 const RETRY_DELAYS_MS = [1_000, 3_000]
 const TIMEOUT_MS = 30_000
 
-// Only 4705.00 reads: a comma or a thousands separator could mean another sum.
+// Only 4960.00 reads: a comma or a thousands separator could mean another sum.
 export function parseAmount(text) {
   if (typeof text !== 'string' || !/^\d+\.\d{2}$/.test(text)) {
-    throw new Error('Write the amount as 4705.00, with two decimals.')
+    throw new Error('Write the amount as 4960.00, with two decimals.')
   }
   const cents = Number(text.replace('.', ''))
   if (cents === 0 || !Number.isSafeInteger(cents)) {
