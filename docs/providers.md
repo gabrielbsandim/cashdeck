@@ -78,9 +78,9 @@ plus `endToEndId` and `settledAt` when the provider reports them. The external
 id is the one `pay` returned, prefixed by the resource where the provider has
 several (`pix:`, `transfer:`, `bill:`, `pagamento:`, `darf:`).
 
-A status read the provider refuses (any 4xx) throws, so the bill keeps waiting
-and the next reconcile asks again; only a status the provider names as failed
-sends the bill to the assisted step.
+A status read the provider refuses (any 4xx) throws a `ProviderError`, never a
+failed payment: the bill keeps waiting, past the approval cutoff too, because
+the bank may have paid it, and the next reconcile asks again.
 
 ## Adapters
 

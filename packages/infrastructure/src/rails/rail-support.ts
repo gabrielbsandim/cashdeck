@@ -6,6 +6,7 @@ import {
 } from '@cashdeck/domain'
 import {
   type ProviderCheck,
+  ProviderError,
   ProviderNotConfiguredError,
   type RailResult,
   type RailStatus,
@@ -65,9 +66,10 @@ export function unreadable(
   provider: string,
   externalId: string,
   reason: string,
-): Error {
-  return new Error(
-    `${provider} could not read the payment "${externalId}": ${reason}`,
+): ProviderError {
+  return new ProviderError(
+    provider,
+    `could not read the payment "${externalId}": ${reason}`,
   )
 }
 

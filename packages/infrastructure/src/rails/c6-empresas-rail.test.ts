@@ -183,9 +183,11 @@ describe('C6EmpresasRail', () => {
     expect((await rail.status('g1/i1', scope)).outcome).toBe('SUBMITTED')
     expect((await rail.status('g1/i1', scope)).outcome).toBe('PAID')
     expect((await rail.status('g1/i1', scope)).outcome).toBe('PENDING_APPROVAL')
-    await expect(rail.status('g1/i1', scope)).rejects.toThrow(
-      'C6 Empresas could not read the payment "g1/i1": C6 refused the request (400).',
-    )
+    await expect(rail.status('g1/i1', scope)).rejects.toMatchObject({
+      code: 'PROVIDER_ERROR',
+      message:
+        'C6 Empresas: could not read the payment "g1/i1": C6 refused the request (400).',
+    })
     await expect(rail.status('', scope)).rejects.toThrow('does not know')
   })
 

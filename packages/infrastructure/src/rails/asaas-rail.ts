@@ -28,10 +28,12 @@ import {
   bodySummary,
   type Call,
   isAuthError,
+  type HttpResponse,
   isClientError,
   isSuccess,
   ProviderHttpError,
   readJson,
+  safeJson,
   send,
   toCents,
   toDecimal,
@@ -483,7 +485,7 @@ export class AsaasRail
       return { ok: false, reason: 'Asaas rejected the API key.' }
     }
     if (isClientError(response)) {
-      return { ok: false, reason: errorDescription(response.text) }
+      return { ok: false, reason: refusal(response) }
     }
     throw new ProviderHttpError(
       PROVIDER,
@@ -540,11 +542,10 @@ function maskTaxId(taxId: string | null | undefined): string | null {
   return `***.${digits.slice(3, 6)}.${digits.slice(6, 9)}-**`
 }
 
-function errorDescription(text: string): string {
-  try {
-    const body = JSON.parse(text) as AsaasErrors
-    return body.errors?.[0]?.description ?? 'Asaas refused the payment.'
-  } catch {
-    return 'Asaas refused the payment.'
-  }
+function refusal(response: HttpResponse): string {
+  const body = safeJson(response.text) as AsaasErrors | null
+  return (
+    body?.errors?.[0]?.description ??
+    `Asaas refused the request (${response.status}).`
+  )
 }

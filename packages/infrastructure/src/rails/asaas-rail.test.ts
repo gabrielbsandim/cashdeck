@@ -224,14 +224,14 @@ describe('AsaasRail', () => {
       text: 'x',
     })
     expect((await rail(vague).pay(payment())).reason).toBe(
-      'Asaas refused the payment.',
+      'Asaas refused the request (422).',
     )
     const empty = new ScriptedTransport().on('POST', `${API}/bill`, {
       status: 400,
       json: {},
     })
     expect((await rail(empty).pay(payment())).reason).toBe(
-      'Asaas refused the payment.',
+      'Asaas refused the request (400).',
     )
     const down = new ScriptedTransport().on('POST', `${API}/bill`, {
       status: 503,
@@ -300,9 +300,11 @@ describe('AsaasRail', () => {
       settledAt: '2026-10-08T23:06:57Z',
     })
     expect((await asaas.status('bill:b2', scope)).outcome).toBe('SUBMITTED')
-    await expect(asaas.status('bill:b3', scope)).rejects.toThrow(
-      'Asaas could not read the payment "bill:b3"',
-    )
+    await expect(asaas.status('bill:b3', scope)).rejects.toMatchObject({
+      code: 'PROVIDER_ERROR',
+      message:
+        'Asaas: could not read the payment "bill:b3": Asaas refused the request (404).',
+    })
     await expect(asaas.status('bill:b3', scope)).rejects.toThrow(
       'Asaas rejected the API key.',
     )
