@@ -1,5 +1,6 @@
 import {
   type BillSource,
+  type BillStatus,
   createBill,
   type LocalDate,
   Money,
@@ -73,6 +74,8 @@ type SendClaim = { billId: string; content: string }
 type Turn = { at: string }
 
 const SCOPE = 'pix.transfer'
+// A job may ask to confirm a bill whose first try stopped before the payment.
+const UNPAID: readonly BillStatus[] = ['OPEN', 'NEEDS_CONFIRMATION']
 // Longer than the 5 minutes a request may run on the host.
 export const TURN_MS = 6 * 60_000
 
@@ -131,22 +134,42 @@ export function makePixTransfers(deps: Deps) {
       recipientFrom(input),
       approvedKey,
     )
+    const run = await payContact(tenantId, contact, {
+      billId: billId ?? deps.ids.next(),
+      entityId: owner.id,
+      amountCents: input.amountCents,
+      source,
+      actor,
+    })
+    return { run, contactId: contact.id }
+  }
+
+  async function payContact(
+    tenantId: string,
+    contact: PixContact,
+    pix: {
+      billId: string
+      entityId: string
+      amountCents: number
+      source: BillSource
+      actor: Actor
+    },
+  ): Promise<LadderRun> {
     const now = deps.clock.now()
     const bill = createBill({
-      id: billId ?? deps.ids.next(),
+      id: pix.billId,
       tenantId,
-      entityId: owner.id,
+      entityId: pix.entityId,
       kind: 'PIX_KEY',
-      source,
+      source: pix.source,
       payee: contact.name,
-      amount: Money.of(input.amountCents),
+      amount: Money.of(pix.amountCents),
       dueDate: today(now),
       code: contact.pixKey,
       createdAt: now,
     })
     await deps.bills.save(bill)
-    const run = await runLadder(tenantId, bill.id, { confirmed: true, actor })
-    return { run, contactId: contact.id }
+    return runLadder(tenantId, bill.id, { confirmed: true, actor: pix.actor })
   }
 
   // The id of the bill a confirmation pays, the same one every time it comes.
@@ -206,7 +229,7 @@ export function makePixTransfers(deps: Deps) {
     billId: string,
   ): Promise<SentPix | null> {
     const bill = await deps.bills.findById(tenantId, billId)
-    if (!bill || bill.status === 'OPEN') {
+    if (!bill || UNPAID.includes(bill.status)) {
       return null
     }
     return {
@@ -216,8 +239,25 @@ export function makePixTransfers(deps: Deps) {
     }
   }
 
+  // The contact counts a confirmation once, however many tries it takes.
+  async function contactOnce(
+    tenantId: string,
+    key: string,
+    input: SendPixInput,
+  ): Promise<PixContact> {
+    const recipient = recipientFrom(input)
+    const counted = `${key}:contact`
+    if (await deps.idempotency.find(tenantId, counted)) {
+      return (await contacts.resolve(tenantId, recipient)).contact
+    }
+    const contact = await contacts.recordPaid(tenantId, recipient)
+    await deps.idempotency.save(tenantId, counted, SCOPE, {})
+    return contact
+  }
+
   async function sendReserved(
     tenantId: string,
+    key: string,
     input: SendPixInput,
     actor: Actor,
     billId: string,
@@ -226,8 +266,14 @@ export function makePixTransfers(deps: Deps) {
     if (await deps.bills.findById(tenantId, billId)) {
       return runLadder(tenantId, billId, { confirmed: true, actor })
     }
-    const sent = await send(tenantId, input, actor, 'MANUAL', undefined, billId)
-    return sent.run
+    const owner = await requireEntity(deps.entities, tenantId, input.entity)
+    return payContact(tenantId, await contactOnce(tenantId, key, input), {
+      billId,
+      entityId: owner.id,
+      amountCents: input.amountCents,
+      source: 'MANUAL',
+      actor,
+    })
   }
 
   // A confirmation repeated after its answer was lost gets the first bill back.
@@ -252,7 +298,7 @@ export function makePixTransfers(deps: Deps) {
       if (meanwhile) {
         return meanwhile
       }
-      const run = await sendReserved(tenantId, input, actor, billId)
+      const run = await sendReserved(tenantId, key, input, actor, billId)
       return { billId, instructions: run.instructions }
     } finally {
       await deps.idempotency.claim(tenantId, `${turn}:ended`, SCOPE, {})

@@ -5,6 +5,8 @@ import { type Actor } from '@/ports/repositories'
 import { fullDeps } from '@/testing/deps.test-helpers'
 import { FakePaymentRail, FakeRecipientDirectory } from '@/testing/providers'
 import { TENANT } from '@/testing/scenario.test-helpers'
+import { makeRequestConfirmations } from '@/use-cases/request-confirmations'
+import { type Deps } from '@/use-cases/deps'
 import { makePixTransfers, TURN_MS } from '@/use-cases/pix-transfers'
 
 const USER: Actor = { kind: 'USER', id: null, requestId: null }
@@ -251,9 +253,16 @@ describe('pix transfers', () => {
       'PAID',
     )
     expect(rail.requests).toHaveLength(1)
+    expect((await deps.pixContacts.list(TENANT))[0]?.timesPaid).toBe(1)
   })
 
-  it('pays on the repeat the bill that stopped before any payment', async () => {
+  it.each<[string, (deps: Deps) => Promise<unknown>]>([
+    ['is still open', () => Promise.resolve()],
+    [
+      'a job asked to confirm since',
+      deps => makeRequestConfirmations(deps)(TENANT),
+    ],
+  ])('pays on the repeat an unpaid bill that %s', async (_, meanwhile) => {
     const { deps, rail, transfers } = setup()
     vi.spyOn(deps.payments, 'findPlan').mockRejectedValueOnce(
       new Error('database down'),
@@ -261,6 +270,7 @@ describe('pix transfers', () => {
     await expect(
       transfers.sendOnce(TENANT, confirmed('tap-0001'), USER),
     ).rejects.toThrow('database down')
+    await meanwhile(deps)
 
     const sent = await transfers.sendOnce(TENANT, confirmed('tap-0001'), USER)
 
@@ -269,6 +279,19 @@ describe('pix transfers', () => {
     )
     expect(rail.requests).toHaveLength(1)
     expect((await deps.pixContacts.list(TENANT))[0]?.timesPaid).toBe(1)
+  })
+
+  it('answers what the first one did while the second waited its turn', async () => {
+    const { deps, rail, transfers } = setup()
+    rail.willReturn({ outcome: 'FAILED', reason: 'NO_BALANCE' })
+    const first = await transfers.sendOnce(TENANT, confirmed('tap-0001'), USER)
+    vi.spyOn(deps.bills, 'findById').mockResolvedValueOnce(null)
+
+    const second = await transfers.sendOnce(TENANT, confirmed('tap-0001'), USER)
+
+    expect(first.instructions).not.toBeNull()
+    expect(second).toEqual(first)
+    expect(rail.requests).toHaveLength(1)
   })
 
   it('takes over from a confirmation that died only once it is surely gone', async () => {
