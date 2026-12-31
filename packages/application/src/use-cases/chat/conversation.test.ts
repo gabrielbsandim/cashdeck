@@ -448,6 +448,7 @@ describe('pix in the chat', () => {
     expect(reply?.actions[0]?.details.purpose).toBeNull()
     expect(reply?.actions[0]?.result).toEqual({
       billId: 'b1',
+      billStatus: null,
       invoiceId: null,
       ruleId: null,
       updated: null,

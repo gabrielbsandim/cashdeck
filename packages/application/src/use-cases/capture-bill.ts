@@ -11,7 +11,11 @@ import {
   ValidationError,
 } from '@cashdeck/domain'
 import { type CaptureBillInput } from '@/dtos/bill'
-import { AmountRequiredError, NotFoundError } from '@/errors/errors'
+import {
+  AmountRequiredError,
+  DueDateRequiredError,
+  NotFoundError,
+} from '@/errors/errors'
 import { type AlertEmitter } from '@/ports/alerts'
 import { type PixCharge, type PixLocationResolver } from '@/ports/providers'
 import { type AuditLog, type BillRepository } from '@/ports/repositories'
@@ -39,8 +43,12 @@ export type CaptureBillDeps = BuildPaymentPlanDeps & {
 
 export type CaptureBillResult = { bill: Bill; duplicate: boolean }
 
-// Set by the e-mail reader when the sender failed authentication.
-export type CaptureOrigin = { unverifiedSender?: boolean }
+export type CaptureOrigin = {
+  // Set by the e-mail reader when the sender failed authentication.
+  unverifiedSender?: boolean
+  // Set by the readers with nobody to ask: an undated guide is due today.
+  unattended?: boolean
+}
 
 export type PixDropReason =
   'INVALID_PIX_CODE' | 'AMOUNT_MISMATCH' | 'CHARGE_AMOUNT_MISMATCH'
@@ -52,6 +60,7 @@ type ResolvedCode = {
   location: string | null
   amount: Money | null
   dueDate: LocalDate | null
+  asksDueDate: boolean
   payee: string | null
 }
 
@@ -60,6 +69,7 @@ type Resolution = { resolved: ResolvedCode; dropped: PixDropReason | null }
 const EMPTY = {
   amount: null,
   dueDate: null,
+  asksDueDate: false,
   payee: null,
   pixCode: null,
   location: null,
@@ -77,6 +87,7 @@ function decodeCode(raw: string, today: LocalDate): ResolvedCode {
         location: decoded.url,
         amount: decoded.amount,
         dueDate: null,
+        asksDueDate: false,
         payee: decoded.merchantName,
       }
     case 'BOLETO':
@@ -88,7 +99,14 @@ function decodeCode(raw: string, today: LocalDate): ResolvedCode {
         dueDate: decoded.dueDate,
       }
     case 'ARRECADACAO':
-      return { ...EMPTY, kind, code: decoded.barcode, amount: decoded.amount }
+      return {
+        ...EMPTY,
+        kind,
+        code: decoded.barcode,
+        amount: decoded.amount,
+        dueDate: decoded.dueDate,
+        asksDueDate: true,
+      }
   }
 }
 
@@ -290,7 +308,11 @@ export function makeCaptureBill(deps: CaptureBillDeps) {
     const incoming: IncomingBill = {
       ...resolved,
       amount: resolved.amount ?? charge?.amount ?? clientAmount(input),
-      dueDate: resolved.dueDate ?? charge?.dueDate ?? input.dueDate ?? null,
+      dueDate:
+        resolved.dueDate ??
+        (dropped ? null : charge?.dueDate) ??
+        input.dueDate ??
+        null,
       payee: input.payee ?? charge?.payee ?? resolved.payee,
     }
     const unverified = origin.unverifiedSender === true
@@ -306,6 +328,13 @@ export function makeCaptureBill(deps: CaptureBillDeps) {
     if (!incoming.amount) {
       throw new AmountRequiredError({
         field: 'amountCents',
+        kind: incoming.kind,
+        payee: incoming.payee,
+      })
+    }
+    if (resolved.asksDueDate && !incoming.dueDate && !origin.unattended) {
+      throw new DueDateRequiredError({
+        field: 'dueDate',
         kind: incoming.kind,
         payee: incoming.payee,
       })

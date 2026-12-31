@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { encodeBrCode, Money } from '@cashdeck/domain'
+import {
+  createPaymentPlan,
+  encodeBrCode,
+  Money,
+  recipientKeys,
+} from '@cashdeck/domain'
 import { type ChatAction, type ChatScope } from '@/ports/chat'
+import { type PaymentRail } from '@/ports/payment-rail'
 import {
   account,
   bill,
@@ -8,6 +14,7 @@ import {
   transaction,
 } from '@/testing/deps.test-helpers'
 import {
+  FakePaymentRail,
   FakeRecipientDirectory,
   FakePixLocationResolver,
 } from '@/testing/providers'
@@ -19,8 +26,10 @@ import {
   NOW,
   PIX_NO_AMOUNT,
   TAX_BARCODE,
+  UNDATED_TAX_BARCODE,
   TENANT,
 } from '@/testing/scenario.test-helpers'
+import { AUTO_DEBIT_COLLECTION } from '@/use-cases/auto-debit'
 import { ensureCategories } from '@/use-cases/categorization'
 import { makeChatTools, type Proposal } from '@/use-cases/chat/tools'
 
@@ -32,8 +41,8 @@ const CONDO = {
   bank: '001',
 }
 
-async function seeded() {
-  const deps = fullDeps()
+async function seeded(rails: PaymentRail[] = []) {
+  const deps = fullDeps({ rails })
   await deps.accounts.save(
     account({ id: 'pf-1', entityId: 'pf', name: 'Checking' }),
   )
@@ -134,8 +143,17 @@ async function seeded() {
   return { deps, id }
 }
 
-async function toolsFor(scope: ChatScope) {
-  const { deps, id } = await seeded()
+const reading = (fields: Record<string, unknown>) => ({
+  paymentCode: '',
+  pixCode: '',
+  payee: '',
+  amount: 0,
+  dueDate: '',
+  ...fields,
+})
+
+async function toolsFor(scope: ChatScope, rails: PaymentRail[] = []) {
+  const { deps, id } = await seeded(rails)
   const proposals: Proposal[] = []
   const tools = makeChatTools(deps)({
     tenantId: TENANT,
@@ -436,6 +454,7 @@ describe('chat side-effect tools', () => {
       status: 'CONFIRMED',
       result: {
         billId: 'b-rent',
+        billStatus: null,
         invoiceId: null,
         ruleId: null,
         updated: null,
@@ -520,6 +539,7 @@ describe('chat side-effect tools', () => {
           pixCode: dynamicPix(location),
           payee: 'Fornecedor Exemplo Ltda',
           amountCents: '12345',
+          dueDate: '2026-10-25',
         },
         details: {
           payee: 'Fornecedor Exemplo Ltda',
@@ -570,12 +590,23 @@ describe('chat side-effect tools', () => {
     await expect(run('pay_barcode', { code: '123' })).rejects.toThrow(
       'not a valid boleto barcode',
     )
+    await expect(
+      run('pay_barcode', { code: UNDATED_TAX_BARCODE }),
+    ).rejects.toThrow('shows no due date')
+    await run('pay_barcode', {
+      code: UNDATED_TAX_BARCODE,
+      dueDate: '2026-10-21',
+    })
     expect(proposals).toEqual([
       {
         tool: 'PAY_BILL',
         entity: 'PF',
         needsEntity: false,
-        target: { paymentCode: BOLETO_BARCODE, amountCents: '12345' },
+        target: {
+          paymentCode: BOLETO_BARCODE,
+          amountCents: '12345',
+          dueDate: '2026-10-20',
+        },
         details: {
           payee: 'Condominio Exemplo',
           amount: { cents: 12345, currency: 'BRL' },
@@ -584,11 +615,15 @@ describe('chat side-effect tools', () => {
         },
       },
       expect.objectContaining({
-        target: { paymentCode: TAX_BARCODE, amountCents: '15000' },
+        target: {
+          paymentCode: TAX_BARCODE,
+          amountCents: '15000',
+          dueDate: '2026-10-20',
+        },
         details: {
           payee: null,
           amount: { cents: 15000, currency: 'BRL' },
-          dueDate: '2026-10-08',
+          dueDate: '2026-10-20',
           recipient: {
             name: 'Unknown',
             taxId: null,
@@ -598,7 +633,19 @@ describe('chat side-effect tools', () => {
         },
       }),
       expect.objectContaining({
-        target: { paymentCode: REFERENCE_BARCODE, amountCents: '3000' },
+        target: {
+          paymentCode: REFERENCE_BARCODE,
+          amountCents: '3000',
+          dueDate: '2026-10-20',
+        },
+      }),
+      expect.objectContaining({
+        target: {
+          paymentCode: UNDATED_TAX_BARCODE,
+          amountCents: '15000',
+          dueDate: '2026-10-21',
+        },
+        details: expect.objectContaining({ dueDate: '2026-10-21' }),
       }),
     ])
     expect(directory.lookups[0]).toEqual({
@@ -609,14 +656,6 @@ describe('chat side-effect tools', () => {
 
   it('reads an attached bill before proposing to pay it', async () => {
     const { deps, proposals, run } = await toolsFor('PF')
-    const reading = (fields: Record<string, unknown>) => ({
-      paymentCode: '',
-      pixCode: '',
-      payee: '',
-      amount: 0,
-      dueDate: '',
-      ...fields,
-    })
     const pix = encodeBrCode({
       key: 'store@example.com',
       merchantName: 'Loja Exemplo',
@@ -654,6 +693,20 @@ describe('chat side-effect tools', () => {
       run('pay_bill_from_attachment', { attachmentId: 'guide' }),
     ).rejects.toThrow('shows no amount')
     await run('pay_bill_from_attachment', { attachmentId: 'guide' })
+    deps.llm
+      .enqueueObject(
+        reading({ paymentCode: UNDATED_TAX_BARCODE, dueDate: '2026-11-05' }),
+      )
+      .enqueueObject(reading({ paymentCode: UNDATED_TAX_BARCODE }))
+      .enqueueObject(reading({ paymentCode: UNDATED_TAX_BARCODE }))
+    await run('pay_bill_from_attachment', { attachmentId: 'guide' })
+    await expect(
+      run('pay_bill_from_attachment', { attachmentId: 'guide' }),
+    ).rejects.toThrow('shows no due date')
+    await run('pay_bill_from_attachment', {
+      attachmentId: 'guide',
+      dueDate: '2026-11-06',
+    })
     deps.llm.enqueueObject(reading({}))
     await expect(
       run('pay_bill_from_attachment', { attachmentId: 'blank' }),
@@ -667,6 +720,7 @@ describe('chat side-effect tools', () => {
           paymentCode: BOLETO_BARCODE,
           payee: 'Condominio do Edificio',
           amountCents: '12345',
+          dueDate: '2026-10-20',
         },
         details: expect.objectContaining({
           payee: 'Condominio do Edificio',
@@ -679,9 +733,144 @@ describe('chat side-effect tools', () => {
         details: expect.objectContaining({ dueDate: '2026-10-08' }),
       }),
       expect.objectContaining({
-        target: { paymentCode: REFERENCE_BARCODE, amountCents: '4590' },
-        details: expect.objectContaining({ dueDate: '2026-10-08' }),
+        target: {
+          paymentCode: REFERENCE_BARCODE,
+          amountCents: '4590',
+          dueDate: '2026-10-20',
+        },
+        details: expect.objectContaining({ dueDate: '2026-10-20' }),
+      }),
+      expect.objectContaining({
+        target: expect.objectContaining({ dueDate: '2026-11-05' }),
+        details: expect.objectContaining({ dueDate: '2026-11-05' }),
+      }),
+      expect.objectContaining({
+        target: expect.objectContaining({ dueDate: '2026-11-06' }),
       }),
     ])
+  })
+
+  it('follows the stored bill, its plan and the auto debit of its payee', async () => {
+    const { deps, run } = await toolsFor('PF', [new FakePaymentRail('ASAAS')])
+    const code = BOLETO_BARCODE
+    const stored = bill({ id: 'b-line', entityId: 'pf', kind: 'BOLETO', code })
+    await deps.bills.save(stored)
+    const paste = () => run('pay_barcode', { code: BOLETO_LINE })
+    expect(await paste()).not.toHaveProperty('payByHandFrom')
+    await deps.payments.savePlan(
+      TENANT,
+      createPaymentPlan('b-line', [
+        { mode: 'ASSISTED', rail: 'ASSISTED', method: 'BOLETO' },
+      ]),
+    )
+    expect(await paste()).toMatchObject({ payByHandFrom: ['PF'] })
+    const [key] = recipientKeys(stored)
+    await deps.documents.put(TENANT, AUTO_DEBIT_COLLECTION, 'rule', {
+      entityId: 'pf',
+      key,
+    })
+    expect(await paste()).not.toHaveProperty('payByHandFrom')
+  })
+
+  it('takes the due date of an undated guide from its Pix charge', async () => {
+    const { deps, proposals, run } = await toolsFor('PF')
+    const location = 'pix.example.com/qr/v2/cobv/guide'
+    const charge = {
+      amount: null,
+      dueDate: '2026-10-25',
+      payee: null,
+      key: null,
+      txid: null,
+    }
+    deps.pixLocations = new FakePixLocationResolver({ [location]: charge })
+    await deps.chat.saveAttachment({
+      id: 'guide',
+      tenantId: TENANT,
+      threadId: 'th1',
+      messageId: 'msg1',
+      fileName: 'guide.pdf',
+      mimeType: 'application/pdf',
+      size: 1,
+      createdAt: NOW,
+      bytes: new Uint8Array([1]),
+    })
+    deps.llm.enqueueObject(
+      reading({
+        paymentCode: UNDATED_TAX_BARCODE,
+        pixCode: dynamicPix(location),
+      }),
+    )
+    await run('pay_bill_from_attachment', { attachmentId: 'guide' })
+    expect(proposals[0]?.details.dueDate).toBe('2026-10-25')
+    deps.pixLocations = new FakePixLocationResolver({
+      [location]: { ...charge, amount: Money.of(999) },
+    })
+    deps.llm.enqueueObject(
+      reading({
+        paymentCode: UNDATED_TAX_BARCODE,
+        pixCode: dynamicPix(location),
+        dueDate: '2026-10-21',
+      }),
+    )
+    await run('pay_bill_from_attachment', { attachmentId: 'guide' })
+    expect(proposals[1]?.target).toEqual({
+      paymentCode: UNDATED_TAX_BARCODE,
+      amountCents: '15000',
+      dueDate: '2026-10-21',
+    })
+  })
+
+  it('says which owner has to pay by hand before the user confirms', async () => {
+    const { deps, run } = await toolsFor('ALL', [
+      new FakePaymentRail('INTER_EMPRESAS'),
+      new FakePaymentRail('ASAAS'),
+    ])
+    expect(await run('pay_barcode', { code: TAX_BARCODE })).toMatchObject({
+      status: 'PENDING_CONFIRMATION',
+      payByHandFrom: ['PF'],
+      instruction: expect.stringContaining('bank app'),
+    })
+    expect(await run('pay_barcode', { code: BOLETO_LINE })).not.toHaveProperty(
+      'payByHandFrom',
+    )
+    const pix = { name: 'Ana', pixKey: 'ana@example.com', amount: 10 }
+    expect(await run('send_pix', pix)).not.toHaveProperty('payByHandFrom')
+    expect(await run('pay_bill', { billId: 'b-pf' })).not.toHaveProperty(
+      'payByHandFrom',
+    )
+    const assisted = bill({ id: 'b-hand', entityId: 'pf', status: 'ASSISTED' })
+    await deps.bills.save(assisted)
+    expect(await run('pay_bill', { billId: 'b-hand' })).toMatchObject({
+      payByHandFrom: ['PF'],
+    })
+    deps.settings.settings = { ...deps.settings.settings, killSwitch: true }
+    expect(await run('pay_bill', { billId: 'b-pf' })).toMatchObject({
+      payByHandFrom: ['PF'],
+    })
+    expect(await run('send_pix', pix)).toMatchObject({
+      payByHandFrom: ['PF', 'PJ'],
+    })
+    const sent = bill({ id: 'b-sent', entityId: 'pf', status: 'PROCESSING' })
+    await deps.bills.save(sent)
+    expect(await run('pay_bill', { billId: 'b-sent' })).not.toHaveProperty(
+      'payByHandFrom',
+    )
+    await deps.payments.addAttempt(TENANT, {
+      id: 'a1',
+      billId: 'b-pf',
+      stepIndex: 0,
+      rail: 'ASAAS',
+      mode: 'AUTOMATIC',
+      method: 'BOLETO',
+      amount: Money.of(12345),
+      outcome: 'SUBMITTED',
+      reason: null,
+      externalId: 'x1',
+      idempotencyKey: 'b-pf:0:BOLETO',
+      at: NOW,
+    })
+    expect(await run('pay_bill', { billId: 'b-pf' })).not.toHaveProperty(
+      'payByHandFrom',
+    )
   })
 })

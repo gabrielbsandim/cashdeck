@@ -148,6 +148,7 @@ final class ChatActionDetails extends Equatable {
 final class ChatActionResult extends Equatable {
   const new({
     this.billId,
+    this.payByHand = false,
     this.invoiceId,
     this.ruleId,
     this.updated,
@@ -155,6 +156,10 @@ final class ChatActionResult extends Equatable {
   });
 
   final String? billId;
+
+  /// Confirmed but not paid: the bill waits for the user to pay it.
+  final bool payByHand;
+
   final String? invoiceId;
   final String? ruleId;
   final String? contactId;
@@ -163,7 +168,14 @@ final class ChatActionResult extends Equatable {
   final int? updated;
 
   @override
-  List<Object?> get props => [billId, invoiceId, ruleId, updated, contactId];
+  List<Object?> get props => [
+    billId,
+    payByHand,
+    invoiceId,
+    ruleId,
+    updated,
+    contactId,
+  ];
 }
 
 final class ChatAction extends Equatable {

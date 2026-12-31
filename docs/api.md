@@ -41,7 +41,7 @@ machine-readable version of this file.
 - **Error codes.** `UNAUTHORIZED` 401, `FORBIDDEN` 403 (a `REQUEST` session
   outside [Pix requests](#pix-requests)), `NOT_FOUND` 404, `CONFLICT` 409,
   `INVALID_TRANSITION` 409, `VALIDATION_ERROR` 422, `AMOUNT_REQUIRED` 422
-  (see Bills), `INVALID_JSON` 400,
+  and `DUE_DATE_REQUIRED` 422 (see Bills), `INVALID_JSON` 400,
   `RATE_LIMITED` 429 (the daily AI chat quota),
   `NOT_CONFIGURED` 503 (a provider or the server token is missing),
   `PROVIDER_ERROR` 502, `INTERNAL_ERROR` 500.
@@ -835,8 +835,11 @@ when a bill is captured, so `plan` is never null.
     the app asks for the amount and sends the same body again with
     `amountCents` (and `dueDate` if the user gave one). The due date comes
     from the barcode, then the charge (`cobv`), then `dueDate`, then today: a
-    Pix code without a due date is an immediate charge, so there is no
-    `DUE_DATE_REQUIRED`.
+    Pix code without a due date is an immediate charge. The barcode of a tax
+    or utility bill (arrecadação) carries the date only when the issuer wrote
+    one there; without it and without `dueDate` the answer is 422
+    `DUE_DATE_REQUIRED` with `details: { field: "dueDate", kind, payee }`, and
+    the app asks for the date and sends the same body again.
   - **Duplicates and bolepix halves.** A capture is a duplicate (200) when a
     bill that is not cancelled has the same barcode or the same `pixCode`, or
     is a dynamic Pix code with the same location. When one half of a bolepix
@@ -1124,7 +1127,9 @@ Rails that share a `RAIL_ID` on an entity share credentials.
   the file attached to it. Returns `BillView`, 201, or 200 when the same code
   was already captured. 422 `VALIDATION_ERROR` when no code can be read, 422
   `AMOUNT_REQUIRED` when no amount is known: send the same upload again with
-  `amountCents`.
+  `amountCents`. 422 `DUE_DATE_REQUIRED` when a tax or utility bill shows no
+  due date: send it again with `dueDate`. The mailbox and DDA readers have
+  nobody to ask, so they keep such a bill as due today.
 
 The callback is
 `/api/v1/capture/mailboxes/oauth/callback`; set it as `GMAIL_REDIRECT_URI` and
@@ -1473,7 +1478,7 @@ failed.
                "fileName": string|null, "pattern": string|null,
                "category": string|null, "payer": string|null,
                "purpose": "PRO_LABORE"|"PROFIT_DISTRIBUTION"|null },
-  "result": null | { "billId": string|null, "invoiceId": string|null,
+  "result": null | { "billId": string|null, "billStatus": string|null, "invoiceId": string|null,
                      "ruleId": string|null, "updated": int|null },
   "error": string | null, "createdAt": timestamp
 }
@@ -1482,6 +1487,13 @@ failed.
 A pending action expires after 24 hours. Confirming a `SEND_PIX` to a saved
 contact fails, and pays nothing, when the contact's Pix key is no longer the
 one on the card.
+
+`result.billStatus` is the `status` of the bill right after a confirmed
+payment, not its current one, and null for the other actions. `ASSISTED` means
+that it was not paid and the user still has to pay it by hand. Confirming a
+payment of a bill whose earlier attempt ended `IN_FLIGHT_UNRESOLVED` or
+`APPROVAL_EXPIRED` answers `FAILED`: that money may have gone out, so the
+`error` says to check the bank first.
 
 - `POST /chat/threads`: body `{ scope?: "PF"|"PJ"|"ALL" }` (default `ALL`).
   `data`: `ChatThread`, 201.
@@ -1509,7 +1521,13 @@ one on the card.
 Tools the model can call: `query_transactions`, `summarize_period`,
 `compare_categories`, `list_bills`, `net_worth_snapshot`, `explain_charge`
 (read), and `create_bill_from_attachment`, `pay_bill`,
-`create_categorization_rule`, `draft_invoice` (propose only). A turn is bounded
+`create_categorization_rule`, `draft_invoice` (propose only). The tools that
+pay a code ask for the due date when a tax or utility bill shows none;
+`create_bill_from_attachment` reads the file only once confirmed, so there the
+action answers `FAILED` with the reason, which the model sees in the next turn.
+The payment tools say, before the card is confirmed, from which entity the bill
+will be left to pay by hand (`payByHandFrom`); a bill whose payment is on its
+way, or whose payee is on auto debit, is never listed. A turn is bounded
 by `CHAT_MAX_ROUNDS` model calls and `CHAT_TURN_BUDGET_MS`, and retries once
 after an empty answer. User text is normalized, stripped of control and
 invisible characters and wrapped in a `<user_message>` block; attachments,

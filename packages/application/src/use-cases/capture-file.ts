@@ -157,6 +157,8 @@ export function makeCaptureFile(deps: Deps) {
   return async function captureFile(
     tenantId: string,
     input: CaptureFileInput,
+    // Used only when neither the code nor the file shows one.
+    fallbackDueDate?: string,
   ): Promise<CaptureBillResult> {
     const entity = await requireEntity(deps.entities, tenantId, input.entity)
     const bytes = decodeUpload(input.base64)
@@ -170,7 +172,7 @@ export function makeCaptureFile(deps: Deps) {
         pixCode: reading.pixCode ?? undefined,
         payee: reading.payee,
         amountCents: reading.amountCents,
-        dueDate: reading.dueDate,
+        dueDate: reading.dueDate ?? fallbackDueDate,
       }),
     )
     if (result.duplicate) {

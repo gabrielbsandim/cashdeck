@@ -83,7 +83,7 @@ void main() {
       const ChatRecipient(name: 'Ana Exemplo', verified: true).props,
       hasLength(4),
     );
-    expect(const ChatActionResult(billId: 'b', updated: 2).props, hasLength(5));
+    expect(const ChatActionResult(billId: 'b', updated: 2).props, hasLength(6));
   });
 
   test('only an answer that stopped short can be retried', () {

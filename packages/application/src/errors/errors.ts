@@ -52,6 +52,22 @@ export class AmountRequiredError extends Error {
   }
 }
 
+export type DueDateRequiredDetails = {
+  field: 'dueDate'
+  kind: BillKind
+  payee: string | null
+}
+
+// The client prompts for the date and sends the same capture again with it.
+export class DueDateRequiredError extends Error {
+  readonly code = 'DUE_DATE_REQUIRED'
+
+  constructor(readonly details: DueDateRequiredDetails) {
+    super('This bill needs a due date.')
+    this.name = 'DueDateRequiredError'
+  }
+}
+
 export class UnauthorizedError extends Error {
   readonly code = 'UNAUTHORIZED'
 

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { encodeBrCode, Money, transitionBill } from '@cashdeck/domain'
 import { captureBillSchema } from '@/dtos/bill'
-import { AmountRequiredError, NotFoundError } from '@/errors/errors'
+import {
+  AmountRequiredError,
+  DueDateRequiredError,
+  NotFoundError,
+} from '@/errors/errors'
 import { type PixCharge } from '@/ports/providers'
 import { FakePixLocationResolver } from '@/testing/providers'
 import { makeCaptureBill } from '@/use-cases/capture-bill'
@@ -13,6 +17,7 @@ import {
   PIX_NO_AMOUNT,
   scenario,
   TAX_BARCODE,
+  UNDATED_TAX_BARCODE,
   TENANT,
 } from '@/testing/scenario.test-helpers'
 
@@ -72,12 +77,35 @@ describe('captureBill', () => {
     expect(second.bill.id).toBe(first.bill.id)
   })
 
-  it('captures a tax guide and falls back to the given or current due date', async () => {
+  it('captures a tax guide with the due date its code carries', async () => {
     const { run } = setup()
-    const guide = await run({ paymentCode: TAX_BARCODE, dueDate: '2026-10-20' })
+    const guide = await run({ paymentCode: TAX_BARCODE })
     expect(guide.bill.kind).toBe('TAX_BARCODE')
     expect(guide.bill.dueDate).toBe('2026-10-20')
     expect(guide.bill.source).toBe('MANUAL')
+  })
+
+  it('answers DUE_DATE_REQUIRED for a guide with no due date instead of assuming today', async () => {
+    const { deps, run } = setup()
+    const failure = await run({ paymentCode: UNDATED_TAX_BARCODE }).catch(
+      (error: unknown) => error,
+    )
+    expect(failure).toBeInstanceOf(DueDateRequiredError)
+    expect(failure).toMatchObject({
+      code: 'DUE_DATE_REQUIRED',
+      details: { field: 'dueDate', kind: 'TAX_BARCODE', payee: null },
+    })
+    expect(
+      await deps.bills.findByCode(TENANT, 'pf', UNDATED_TAX_BARCODE),
+    ).toBeNull()
+
+    const { bill } = await run({
+      paymentCode: UNDATED_TAX_BARCODE,
+      dueDate: '2026-10-21',
+    })
+    expect(bill.dueDate).toBe('2026-10-21')
+    const again = await run({ paymentCode: UNDATED_TAX_BARCODE })
+    expect(again).toMatchObject({ duplicate: true, bill: { id: bill.id } })
   })
 
   it('captures a Pix QR code, taking the payee from the code', async () => {
@@ -284,6 +312,12 @@ describe('captureBill with a dynamic Pix code', () => {
     })
     expect(bill).toMatchObject({ kind: 'BOLETO', pixCode: null })
     expect(deps.audit.events[0]?.result).toBe('CHARGE_AMOUNT_MISMATCH')
+    const guide = await run({
+      paymentCode: UNDATED_TAX_BARCODE,
+      pixCode: dynamicPix(LOCATION),
+      dueDate: '2026-10-21',
+    })
+    expect(guide.bill.dueDate).toBe('2026-10-21')
 
     const agreeing = setup({ [LOCATION]: charge({ amount: null }) })
     const paired = await agreeing.run({

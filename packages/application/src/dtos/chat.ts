@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PIX_KEY_TYPES } from '@cashdeck/domain'
+import { BILL_STATUSES, PIX_KEY_TYPES } from '@cashdeck/domain'
 import { entityKindSchema, moneyViewSchema, uploadSchema } from '@/dtos/common'
 import { PIX_PURPOSES } from '@/dtos/pix-requests'
 import {
@@ -108,6 +108,7 @@ export const chatActionViewSchema = z.object({
   result: z
     .object({
       billId: z.string().nullable(),
+      billStatus: z.enum(BILL_STATUSES).nullable(),
       invoiceId: z.string().nullable(),
       ruleId: z.string().nullable(),
       updated: z.int().nullable(),

@@ -109,6 +109,20 @@ void main() {
       expect(done.entity, EntityKind.company);
       expect(done.result?.billId, 'b1');
       expect(done.details.amount, isNull);
+      expect(done.result?.payByHand, isFalse);
+    });
+
+    test('only an assisted bill is left for the user to pay', () {
+      bool? payByHand(String? billStatus) => actionFromJson(
+        _action(
+          status: 'CONFIRMED',
+          result: {'billId': 'b1', 'billStatus': billStatus},
+        ),
+      ).result?.payByHand;
+
+      expect(payByHand('ASSISTED'), isTrue);
+      expect(payByHand('PAID'), isFalse);
+      expect(payByHand(null), isFalse);
     });
 
     test('every tool, status and notice is known', () {

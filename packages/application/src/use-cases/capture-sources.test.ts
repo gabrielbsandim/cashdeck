@@ -15,6 +15,7 @@ import {
   PIX_NO_AMOUNT,
   personal,
   TAX_BARCODE,
+  UNDATED_TAX_BARCODE,
   TENANT,
 } from '@/testing/scenario.test-helpers'
 import { loadBillLines } from '@/use-cases/bill-lines'
@@ -187,7 +188,7 @@ describe('capture sources', () => {
       billSources: [
         source('GMAIL', [
           found({ paymentCode: BOLETO_LINE, senderVerified: true }),
-          found({ externalId: 'm2', paymentCode: TAX_BARCODE }),
+          found({ externalId: 'm2', paymentCode: UNDATED_TAX_BARCODE }),
           found({
             externalId: 'm3',
             pixCode: PIX_NO_AMOUNT,
@@ -205,6 +206,10 @@ describe('capture sources', () => {
       items.map(bill => [bill.kind, bill.unverifiedSender]),
     )
     expect(flags).toEqual({ BOLETO: false, TAX_BARCODE: true, PIX_QR: true })
+    // Nobody is there to answer, so an undated guide is kept as due today.
+    expect(items.find(bill => bill.kind === 'TAX_BARCODE')?.dueDate).toBe(
+      '2026-10-08',
+    )
   })
 
   it('keeps the lines and the document of the first read of each bill', async () => {

@@ -709,7 +709,7 @@ const OPERATIONS: Operation[] = [
     path: '/bills',
     id: 'captureBill',
     summary:
-      'Capture a bill; 200 when the same code already exists, 422 AMOUNT_REQUIRED when no amount is known',
+      'Capture a bill; 200 when the same code already exists, 422 AMOUNT_REQUIRED when no amount is known, 422 DUE_DATE_REQUIRED when a guide has no due date',
     body: captureBillSchema,
     status: '201',
     response: billViewSchema,
@@ -961,7 +961,7 @@ const OPERATIONS: Operation[] = [
     path: '/capture/files',
     id: 'captureFile',
     summary:
-      'Capture a bill from a shared PDF or photo; 200 when known, 422 AMOUNT_REQUIRED when no amount is known',
+      'Capture a bill from a shared PDF or photo; 200 when known, 422 AMOUNT_REQUIRED when no amount is known, 422 DUE_DATE_REQUIRED when a guide has no due date',
     body: captureFileSchema,
     status: '201',
     response: billViewSchema,

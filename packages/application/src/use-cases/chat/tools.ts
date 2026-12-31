@@ -1,14 +1,19 @@
 import {
   type Account,
   addDays,
+  type Bill,
   BILL_STATUSES,
+  billKindFor,
   type BrCode,
   type Category,
+  createBill,
   decodePaymentCode,
   type DecodedPaymentCode,
   type LocalDate,
   type PixKey,
   type EntityKind,
+  type FinancialEntity,
+  hasUnknownOutcome,
   isSettled,
   Money,
   normalizeDescription,
@@ -19,7 +24,7 @@ import {
   ValidationError,
 } from '@cashdeck/domain'
 import { z } from 'zod'
-import { NotFoundError } from '@/errors/errors'
+import { ConflictError, NotFoundError } from '@/errors/errors'
 import {
   type ChatAction,
   type ChatActionDetails,
@@ -34,6 +39,7 @@ import { sanitize } from '@/use-cases/chat/hardening'
 import { makeReadBillFile } from '@/use-cases/capture-file'
 import { ensureCategories } from '@/use-cases/categorization'
 import { type Deps } from '@/use-cases/deps'
+import { makeLeftToHand } from '@/use-cases/left-to-hand'
 import { makePixContacts, recipientFrom } from '@/use-cases/pix-contacts'
 import { checkedRecipient, pixDetails } from '@/use-cases/pix-transfers'
 import { isoDate } from '@/dtos/common'
@@ -48,6 +54,7 @@ export type Proposal = Pick<
 
 export const EMPTY_RESULT: ChatActionResult = {
   billId: null,
+  billStatus: null,
   invoiceId: null,
   ruleId: null,
   updated: null,
@@ -78,6 +85,10 @@ type ToolDeps = Pick<
   | 'recipientDirectory'
   | 'llm'
   | 'documentText'
+  | 'documents'
+  | 'payments'
+  | 'settings'
+  | 'rails'
 >
 
 const DEFAULT_DAYS = 30
@@ -110,6 +121,19 @@ const pendingReply = (action: ChatAction) => ({
   instruction:
     'Nothing was done yet. Tell the user to review and confirm the card shown in the app.',
 })
+
+// Said before the user confirms: the ladder will leave this bill to the user.
+const payByHandReply = (action: ChatAction, owners: EntityKind[]) => {
+  const reply = pendingReply(action)
+  if (owners.length === 0) {
+    return reply
+  }
+  return {
+    ...reply,
+    payByHandFrom: owners,
+    instruction: `${reply.instruction} Confirming will not pay it from ${owners.join(' or ')}: it is left for the user to pay in a bank app. Say so now.`,
+  }
+}
 
 type Lookup = {
   accounts: Account[]
@@ -158,6 +182,36 @@ function amountOrAsk(amount: Money | null): Money {
   return amount
 }
 
+// The ladder leaves such a bill alone, and paying it by hand could pay twice.
+export async function assertNotPaidTwice(
+  deps: Pick<Deps, 'payments'>,
+  tenantId: string,
+  bill: Bill,
+): Promise<void> {
+  if (isSettled(bill)) {
+    return
+  }
+  if (hasUnknownOutcome(await deps.payments.listAttempts(tenantId, bill.id))) {
+    throw new ConflictError(
+      'An earlier payment of this bill may have gone out. Check the bank before paying it again.',
+    )
+  }
+}
+
+// Assuming today would store a guide as due now and overdue tomorrow.
+function dueDateOrAsk(
+  barcode: Barcode,
+  given: LocalDate | null,
+): LocalDate | null {
+  const dueDate = barcode.dueDate ?? given
+  if (barcode.type === 'ARRECADACAO' && !dueDate) {
+    throw new ValidationError(
+      'This bill shows no due date. Ask the user when it is due.',
+    )
+  }
+  return dueDate
+}
+
 function tryDecode(raw: string, reference: LocalDate) {
   try {
     return decodePaymentCode(raw, reference)
@@ -196,6 +250,7 @@ export async function readPixPayment<T extends Money | null>(
 export function makeChatTools(deps: ToolDeps) {
   const contacts = makePixContacts(deps)
   const readBillFile = makeReadBillFile(deps)
+  const leftToHand = makeLeftToHand(deps)
   async function allowedEntities(
     ctx: ToolContext,
   ): Promise<Map<string, EntityKind>> {
@@ -579,7 +634,10 @@ export function makeChatTools(deps: ToolDeps) {
     }
   }
 
-  const attachmentArgs = z.object({ attachmentId: z.string().min(1) })
+  const attachmentArgs = z.object({
+    attachmentId: z.string().min(1),
+    dueDate: isoDate.optional(),
+  })
 
   async function attachmentOf(ctx: ToolContext, id: string) {
     const attachment = await deps.chat.findAttachment(ctx.tenantId, id)
@@ -595,7 +653,10 @@ export function makeChatTools(deps: ToolDeps) {
       description:
         'Propose saving a bill (boleto, tax guide or Pix charge) read from a file the user attached in this chat. The user must confirm in the app.',
       parameters: object(
-        { attachmentId: text('Id of the attachment in this chat') },
+        {
+          attachmentId: text('Id of the attachment in this chat'),
+          dueDate: day('Due date the user gave, only when the file has none'),
+        },
         ['attachmentId'],
       ),
       async run(raw) {
@@ -606,13 +667,51 @@ export function makeChatTools(deps: ToolDeps) {
           tool: 'CREATE_BILL_FROM_ATTACHMENT',
           entity,
           needsEntity: entity === null,
-          target: { attachmentId: attachment.id },
+          target: {
+            attachmentId: attachment.id,
+            ...(args.dueDate && { dueDate: args.dueDate }),
+          },
           details: { fileName: sanitize(attachment.fileName, 120) },
         })
         return pendingReply(action)
       },
     }
   }
+
+  // The owners, among the ones this card can be confirmed for, that will have
+  // to pay the bill themselves.
+  async function payByHandFrom(
+    ctx: ToolContext,
+    entity: EntityKind | null,
+    billOf: (owner: FinancialEntity) => Promise<Bill>,
+  ): Promise<EntityKind[]> {
+    const owners = (await deps.entities.list(ctx.tenantId)).filter(
+      owner => entity === null || owner.kind === entity,
+    )
+    const plans = await Promise.all(
+      owners.map(async owner => {
+        const bill = await billOf(owner)
+        const byHand = await leftToHand(ctx.tenantId, owner, bill)
+        return { kind: owner.kind, byHand }
+      }),
+    )
+    return plans.filter(plan => plan.byHand).map(plan => plan.kind)
+  }
+
+  const unsavedBill = (
+    ctx: ToolContext,
+    owner: FinancialEntity,
+    fields: Pick<Bill, 'kind' | 'code' | 'pixCode' | 'payee' | 'amount'>,
+  ) =>
+    createBill({
+      ...fields,
+      id: 'unsaved',
+      tenantId: ctx.tenantId,
+      entityId: owner.id,
+      source: 'CHAT',
+      dueDate: today(deps.clock.now()),
+      createdAt: deps.clock.now(),
+    })
 
   const payArgs = z.object({ billId: z.string().min(1) })
 
@@ -636,6 +735,7 @@ export function makeChatTools(deps: ToolDeps) {
         if (isSettled(bill)) {
           throw new ValidationError('This bill is already settled.')
         }
+        await assertNotPaidTwice(deps, ctx.tenantId, bill)
         const action = await ctx.propose({
           tool: 'PAY_BILL',
           entity,
@@ -647,7 +747,10 @@ export function makeChatTools(deps: ToolDeps) {
             dueDate: bill.dueDate,
           },
         })
-        return pendingReply(action)
+        return payByHandReply(
+          action,
+          await payByHandFrom(ctx, entity, async () => bill),
+        )
       },
     }
   }
@@ -761,6 +864,7 @@ export function makeChatTools(deps: ToolDeps) {
       paymentCode: barcode?.barcode,
       pixCode,
       payee,
+      dueDate: payment.dueDate,
     }).filter((entry): entry is [string, string] => Boolean(entry[1]))
     const action = await ctx.propose({
       tool: 'PAY_BILL',
@@ -777,12 +881,32 @@ export function makeChatTools(deps: ToolDeps) {
         recipient,
       },
     })
-    return { ...pendingReply(action), recipient }
+    const byHand = await payByHandFrom(ctx, entity, async owner => {
+      const stored = barcode
+        ? await deps.bills.findByCode(ctx.tenantId, owner.id, barcode.barcode)
+        : await deps.bills.findByPixCode(
+            ctx.tenantId,
+            owner.id,
+            pixCode as string,
+          )
+      return (
+        stored ??
+        unsavedBill(ctx, owner, {
+          kind: barcode ? billKindFor(barcode) : 'PIX_QR',
+          code: barcode?.barcode ?? pixCode,
+          pixCode,
+          payee,
+          amount: payment.amount,
+        })
+      )
+    })
+    return { ...payByHandReply(action, byHand), recipient }
   }
 
   const barcodeArgs = z.object({
     code: z.string().trim().min(1).max(512),
     amount: z.number().positive().max(1_000_000).optional(),
+    dueDate: isoDate.optional(),
   })
 
   function payBarcode(ctx: ToolContext): AgentTool {
@@ -796,6 +920,7 @@ export function makeChatTools(deps: ToolDeps) {
             type: 'number',
             description: 'Amount in reais, only when the code has none',
           },
+          dueDate: day('Due date the user gave, only when the code has none'),
         },
         ['code'],
       ),
@@ -806,7 +931,7 @@ export function makeChatTools(deps: ToolDeps) {
           barcode,
           pixCode: null,
           amount: amountOrAsk(barcode.amount ?? reais(args.amount)),
-          dueDate: barcode.type === 'BOLETO' ? barcode.dueDate : null,
+          dueDate: dueDateOrAsk(barcode, args.dueDate ?? null),
           payee: null,
         })
       },
@@ -816,27 +941,44 @@ export function makeChatTools(deps: ToolDeps) {
   const payAttachmentArgs = z.object({
     attachmentId: z.string().min(1),
     amount: z.number().positive().max(1_000_000).optional(),
+    dueDate: isoDate.optional(),
   })
+
+  // The capture drops a Pix half that asks for another amount, so its date and
+  // its route must not reach the card.
+  async function matchingPix(raw: string | null, barcode: Barcode) {
+    if (!raw) {
+      return null
+    }
+    const pix = await readPixPayment(deps, raw, null)
+    const differs = [pix.code.amount, pix.charge?.amount].some(
+      amount => barcode.amount && amount && !barcode.amount.equals(amount),
+    )
+    return differs ? null : pix
+  }
 
   // The file is read before the card is shown, so the user confirms the code,
   // amount and beneficiary that will actually be paid.
   async function paymentInFile(
     file: { mimeType: string; bytes: Uint8Array },
-    typed: Money | null,
+    typed: { amount: Money | null; dueDate: LocalDate | null },
   ): Promise<CodePayment> {
     const reading = await readBillFile({
       mimeType: file.mimeType,
       base64: toBase64(file.bytes),
     })
-    const read = reading.amountCents ? Money.of(reading.amountCents) : typed
-    const printed = reading.dueDate ?? null
+    const read = reading.amountCents
+      ? Money.of(reading.amountCents)
+      : typed.amount
+    const printed = reading.dueDate ?? typed.dueDate
     if (reading.barcode) {
       const barcode = readBarcode(reading.barcode, today(deps.clock.now()))
+      const pix = await matchingPix(reading.pixCode, barcode)
       return {
         barcode,
-        pixCode: reading.pixCode,
+        pixCode: pix?.code.payload ?? null,
         amount: amountOrAsk(barcode.amount ?? read),
-        dueDate: (barcode.type === 'BOLETO' && barcode.dueDate) || printed,
+        dueDate: dueDateOrAsk(barcode, pix?.charge?.dueDate ?? printed),
         payee: reading.payee ?? null,
       }
     }
@@ -865,13 +1007,17 @@ export function makeChatTools(deps: ToolDeps) {
             type: 'number',
             description: 'Amount in reais, only when the file shows none',
           },
+          dueDate: day('Due date the user gave, only when the file has none'),
         },
         ['attachmentId'],
       ),
       async run(raw) {
         const args = payAttachmentArgs.parse(raw)
         const file = await attachmentOf(ctx, args.attachmentId)
-        const payment = await paymentInFile(file, reais(args.amount))
+        const payment = await paymentInFile(file, {
+          amount: reais(args.amount),
+          dueDate: args.dueDate ?? null,
+        })
         return proposeCodePayment(ctx, payment)
       },
     }
@@ -1048,8 +1194,17 @@ export function makeChatTools(deps: ToolDeps) {
             recipient,
           }),
         })
+        const byHand = await payByHandFrom(ctx, entity, async owner =>
+          unsavedBill(ctx, owner, {
+            kind: 'PIX_KEY',
+            code: contact.pixKey,
+            pixCode: null,
+            payee: contact.name,
+            amount,
+          }),
+        )
         return {
-          ...pendingReply(action),
+          ...payByHandReply(action, byHand),
           contact: { name: contact.name, handle: `@${contact.handle}`, isNew },
           recipient,
         }

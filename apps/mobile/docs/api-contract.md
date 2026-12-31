@@ -52,7 +52,8 @@ from the app's own sets (`goal_appearance.dart`) and follows an account
   before sending, since base64 must fit the 4.5 MB Vercel body. 201 is a new
   bill, 200 a known one (a duplicate, or the other half of a bolepix merged
   into it), 413 too large (Vercel's own limit), 422 `AMOUNT_REQUIRED` asks
-  the amount and any other 422 means no code was read. After the sheet the
+  the amount, 422 `DUE_DATE_REQUIRED` only the due date, and any other 422
+  means no code was read. After the sheet the
   same file goes again with `amountCents` and `dueDate`.
 - `POST /api/v1/bills` carries what the camera, the share sheet or the paste
   screen read: `entityId` (from `GET /entities`), `source` (`CAMERA`,
@@ -62,8 +63,9 @@ from the app's own sets (`goal_appearance.dart`) and follows an account
   A 422 with `error.code` `AMOUNT_REQUIRED` (a Pix key or an open QR;
   `details` names the field, kind and payee) opens a sheet that asks the
   amount and the due date, starting at today, and the same body goes again
-  with the answer. The server has no `DUE_DATE_REQUIRED`: a Pix without a due
-  date is due today.
+  with the answer. `DUE_DATE_REQUIRED` (a tax or utility bill whose barcode
+  has no date) opens the same sheet with only the due date; a Pix without a
+  due date is due today.
 - Shared text is searched for a Pix copy-and-paste with a valid CRC or a 44,
   47 or 48 digit line, and opens the paste screen with it.
 
@@ -322,7 +324,9 @@ It never sums positions itself; totals come from the server in BRL.
 - A message carries `notice` (`ROUND_LIMIT | TIME_BUDGET | EMPTY | ERROR`),
   `attachments` and `actions`. An action is a proposal the user confirms:
   `POST /api/v1/chat/actions/{id}/confirm` with `{ entity }` only when
-  `needsEntity`, or `POST .../{id}/cancel`.
+  `needsEntity`, or `POST .../{id}/cancel`. A confirmed payment whose
+  `result.billStatus` is `ASSISTED` was not paid: the card says so and opens
+  the bill, where its code is, instead of the receipt.
 - `SEND_PIX` details add `pixKey`, `pixKeyType`
   (`CPF | CNPJ | EMAIL | PHONE | EVP`), `contactHandle` and `newContact`; a
   result adds `contactId`. An unknown or missing value reads as null. With

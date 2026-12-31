@@ -38,6 +38,7 @@ import { makeCreateCategoryRule } from '@/use-cases/categorization'
 import { runAgentTurn } from '@/use-cases/chat/agent'
 import { redFlags, sanitize, wrapUserContent } from '@/use-cases/chat/hardening'
 import {
+  assertNotPaidTwice,
   EMPTY_RESULT,
   makeChatTools,
   type Proposal,
@@ -108,6 +109,7 @@ function systemPrompt(
     'Tools that change data (bills, payments, Pix, rules, invoices) only create a proposal the user confirms in the app. Never say an action was done before it is confirmed.',
     'To pay a Pix copy and paste code (it starts with 000201): call pay_pix_code with the whole code exactly as the user sent it. Never take the Pix key out of the code or use send_pix for it.',
     'To pay a boleto, utility bill or tax guide: call pay_barcode with the barcode or digitable line the user typed, or pay_bill_from_attachment when it came as a file and the user wants it paid now. create_bill_from_attachment only saves the bill for its due date.',
+    'A confirmed payment marked bill ASSISTED was not paid: the user has to open it and pay it in a bank app. Never call it paid or suggest confirming it again; list_bills has the current status.',
     'To show a receipt (comprovante) of a payment or Pix: call list_bills with status PAID, pick the one the user means by payee, amount or date, then call show_receipt with its id.',
     'To send a Pix: a [mentioned contact] line already names the saved contact; otherwise call find_pix_contacts with the name. One clear match: call send_pix with its contactId. Several: ask which one. None: ask for the Pix key and the full name (the key type is detected, never ask for it), then call send_pix with them; the contact is saved when the user confirms. Ask for the amount when it is missing, and never invent a Pix key.',
   ]
@@ -123,7 +125,11 @@ const attachmentLine = (meta: ChatAttachmentMeta) =>
   `[attachment id=${meta.id} name="${sanitize(meta.fileName, 120)}" type=${meta.mimeType}]`
 
 function actionLine(action: ChatAction) {
-  return `[proposed ${action.tool} ${action.id}: ${action.status}]`
+  const billStatus = action.result?.billStatus
+  const outcome = billStatus
+    ? `, bill ${billStatus}`
+    : action.error && `, ${sanitize(action.error, 200)}`
+  return `[proposed ${action.tool} ${action.id}: ${action.status}${outcome ?? ''}]`
 }
 
 export function actionStatus(action: ChatAction, now: Date) {
@@ -659,7 +665,8 @@ export function makeChat(deps: Deps, config: ChatConfig = DEFAULT_CHAT_CONFIG) {
     action: ChatAction,
     entity: EntityKind | null,
   ): Promise<string> {
-    const { billId, paymentCode, pixCode, payee, amountCents } = action.target
+    const { billId, paymentCode, pixCode, payee, amountCents, dueDate } =
+      action.target
     if (billId) {
       return billId
     }
@@ -675,6 +682,7 @@ export function makeChat(deps: Deps, config: ChatConfig = DEFAULT_CHAT_CONFIG) {
       pixCode: paymentCode && pixCode,
       payee,
       amountCents: shown.cents,
+      dueDate,
     })
     return bill.id
   }
@@ -708,7 +716,12 @@ export function makeChat(deps: Deps, config: ChatConfig = DEFAULT_CHAT_CONFIG) {
       recipient.contactId ? action.details.pixKey : undefined,
       billId,
     )
-    return { ...EMPTY_RESULT, billId: run.bill.id, contactId }
+    return {
+      ...EMPTY_RESULT,
+      billId: run.bill.id,
+      billStatus: run.bill.status,
+      contactId,
+    }
   }
 
   async function execute(
@@ -726,21 +739,34 @@ export function makeChat(deps: Deps, config: ChatConfig = DEFAULT_CHAT_CONFIG) {
           ),
           'Attachment',
         )
-        const captured = await captureFile(tenantId, {
-          entity: required(entity, 'Entity'),
-          fileName: file.fileName,
-          mimeType: file.mimeType,
-          base64: toBase64(file.bytes),
-        })
+        const captured = await captureFile(
+          tenantId,
+          {
+            entity: required(entity, 'Entity'),
+            fileName: file.fileName,
+            mimeType: file.mimeType,
+            base64: toBase64(file.bytes),
+          },
+          action.target.dueDate,
+        )
         return { ...EMPTY_RESULT, billId: captured.bill.id }
       }
       case 'PAY_BILL': {
         const billId = await billToPay(tenantId, action, entity)
+        const bill = required(
+          await deps.bills.findById(tenantId, billId),
+          'Bill',
+        )
+        await assertNotPaidTwice(deps, tenantId, bill)
         const run = await runLadder(tenantId, billId, {
           confirmed: true,
           actor,
         })
-        return { ...EMPTY_RESULT, billId: run.bill.id }
+        return {
+          ...EMPTY_RESULT,
+          billId: run.bill.id,
+          billStatus: run.bill.status,
+        }
       }
       case 'CREATE_CATEGORY_RULE': {
         const created = await createRule(tenantId, {

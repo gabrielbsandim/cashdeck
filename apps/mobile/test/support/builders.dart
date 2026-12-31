@@ -147,6 +147,7 @@ ChatAction testAction({
     amount: Money(28_740),
     dueDate: testToday,
   ),
+  ChatActionResult? result,
   String? error,
 }) => ChatAction(
   id: id,
@@ -156,6 +157,7 @@ ChatAction testAction({
   needsEntity: needsEntity,
   entity: needsEntity ? null : EntityKind.personal,
   details: details,
+  result: result,
   error: error,
   createdAt: testNow,
 );

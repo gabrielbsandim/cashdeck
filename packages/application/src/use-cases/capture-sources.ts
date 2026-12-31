@@ -228,6 +228,7 @@ export function makeCaptureSources(deps: CaptureDeps) {
         },
         {
           unverifiedSender: source === 'GMAIL' && found.senderVerified !== true,
+          unattended: true,
         },
       )
       await keepBillLines(deps, tenantId, result.bill, found)

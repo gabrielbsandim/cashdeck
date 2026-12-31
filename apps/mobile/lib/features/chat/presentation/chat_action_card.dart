@@ -49,6 +49,8 @@ class ChatActionCard extends ConsumerStatefulWidget {
 
   static Key receiptKey(String id) => Key('chat-action-receipt-$id');
 
+  static Key billKey(String id) => Key('chat-action-bill-$id');
+
   static const verifiedRecipientKey = Key('chat-action-recipient-verified');
 
   static const unverifiedRecipientKey = Key('chat-action-recipient-unverified');
@@ -97,6 +99,8 @@ class _ChatActionCardState extends ConsumerState<ChatActionCard> {
     if (failure == null && widget.action.tool.movesMoney) {
       HomeScreen.refreshed.forEach(ref.invalidate);
     }
+    final confirmed = _controller.action(widget.action.id);
+    if (failure == null && confirmed?.result?.payByHand == true) return;
     await showOutcomeToast(context, failure, success: l10n.chatActionDone);
   }
 
@@ -111,7 +115,10 @@ class _ChatActionCardState extends ConsumerState<ChatActionCard> {
     final l10n = AppLocalizations.of(context);
     final palette = context.palette;
     final action = widget.action;
-    final (status, tone) = chatActionStatusOf(l10n, action.status);
+    final billToPay = _billToPayByHand(action);
+    final (status, tone) = billToPay == null
+        ? chatActionStatusOf(l10n, action.status)
+        : (l10n.chatActionNotPaid, MoneyTone.assisted);
     final error = action.error;
     final needsChoice = action.isPending && action.needsEntity;
     final ready = !needsChoice || _entity != null;
@@ -157,6 +164,21 @@ class _ChatActionCardState extends ConsumerState<ChatActionCard> {
               error,
               style: AppTextStyles.bodyMd.copyWith(color: context.money.failed),
             ),
+          if (billToPay != null) ...[
+            _Note(
+              icon: Symbols.info_rounded,
+              message: l10n.chatActionPayByHand,
+              colors: context.tone(MoneyTone.assisted),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            CdButton.tonal(
+              key: ChatActionCard.billKey(action.id),
+              expand: true,
+              icon: Symbols.receipt_rounded,
+              label: l10n.chatActionOpenBill,
+              onPressed: () => context.push(AppRoutes.bill(billToPay)).ignore(),
+            ),
+          ],
           if (receipt != null) ...[
             const SizedBox(height: AppSpacing.md),
             CdButton.tonal(
@@ -217,8 +239,15 @@ class _ChatActionCardState extends ConsumerState<ChatActionCard> {
     );
   }
 
+  String? _billToPayByHand(ChatAction action) {
+    final result = action.result;
+    if (result == null || !result.payByHand) return null;
+    return result.billId;
+  }
+
   /// A payment the user confirmed here is where they look for its proof.
   String? _receiptBill(ChatAction action) {
+    if (_billToPayByHand(action) != null) return null;
     final pays = action.tool.movesMoney || action.tool == ChatTool.showReceipt;
     if (!pays || action.status != ChatActionStatus.confirmed) return null;
     return action.result?.billId;
