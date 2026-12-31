@@ -201,6 +201,15 @@ const UNKNOWN_OUTCOME_REASONS: readonly (string | null)[] = [
   'APPROVAL_EXPIRED',
 ]
 
+// True while an earlier payment of the round may still have moved the money.
+export function hasUnknownOutcome(attempts: readonly PaymentAttempt[]) {
+  return latestAttempts(attempts).some(
+    attempt =>
+      attempt.outcome === 'FAILED' &&
+      UNKNOWN_OUTCOME_REASONS.includes(attempt.reason),
+  )
+}
+
 export function retryBlock(input: {
   readonly bill: Bill
   readonly plan: PaymentPlan
@@ -214,12 +223,7 @@ export function retryBlock(input: {
   if (hasCommittedAttempt(input.attempts)) {
     return 'COMMITTED'
   }
-  const unknown = latestAttempts(input.attempts).some(
-    attempt =>
-      attempt.outcome === 'FAILED' &&
-      UNKNOWN_OUTCOME_REASONS.includes(attempt.reason),
-  )
-  if (unknown) {
+  if (hasUnknownOutcome(input.attempts)) {
     return 'OUTCOME_UNKNOWN'
   }
   if (input.plan.steps.every(step => step.mode === 'ASSISTED')) {

@@ -157,7 +157,7 @@ final class ChatActionResult extends Equatable {
 
   final String? billId;
 
-  /// No bank was called: the bill waits for the user to pay its code.
+  /// Confirmed but not paid: the bill waits for the user to pay it.
   final bool payByHand;
 
   final String? invoiceId;

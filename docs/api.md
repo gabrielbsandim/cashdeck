@@ -1487,7 +1487,10 @@ one on the card.
 
 `result.billStatus` is the `status` of the bill right after a confirmed
 payment, not its current one, and null for the other actions. `ASSISTED` means
-that no bank was called and the user still has to pay the code by hand.
+that it was not paid and the user still has to pay it by hand. Confirming a
+payment of a bill whose earlier attempt ended `IN_FLIGHT_UNRESOLVED` or
+`APPROVAL_EXPIRED` answers `FAILED`: that money may have gone out, so the
+`error` says to check the bank first.
 
 - `POST /chat/threads`: body `{ scope?: "PF"|"PJ"|"ALL" }` (default `ALL`).
   `data`: `ChatThread`, 201.
@@ -1516,9 +1519,11 @@ Tools the model can call: `query_transactions`, `summarize_period`,
 `compare_categories`, `list_bills`, `net_worth_snapshot`, `explain_charge`
 (read), and `create_bill_from_attachment`, `pay_bill`,
 `create_categorization_rule`, `draft_invoice` (propose only). The tools that
-read a code ask for the due date when a tax or utility bill shows none, and the
-payment tools say, before the card is confirmed, which entity has no automatic
-route for the bill (`payByHandFrom`). A turn is bounded
+pay a code ask for the due date when a tax or utility bill shows none;
+`create_bill_from_attachment` reads the file only once confirmed, so there the
+action answers `FAILED` with the reason, which the model sees in the next turn.
+The payment tools say, before the card is confirmed, from which entity the bill
+will be left to pay by hand (`payByHandFrom`). A turn is bounded
 by `CHAT_MAX_ROUNDS` model calls and `CHAT_TURN_BUDGET_MS`, and retries once
 after an empty answer. User text is normalized, stripped of control and
 invisible characters and wrapped in a `<user_message>` block; attachments,

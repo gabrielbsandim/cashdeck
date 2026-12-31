@@ -137,6 +137,15 @@ async function seeded(rails: PaymentRail[] = []) {
   return { deps, id }
 }
 
+const reading = (fields: Record<string, unknown>) => ({
+  paymentCode: '',
+  pixCode: '',
+  payee: '',
+  amount: 0,
+  dueDate: '',
+  ...fields,
+})
+
 async function toolsFor(scope: ChatScope, rails: PaymentRail[] = []) {
   const { deps, id } = await seeded(rails)
   const proposals: Proposal[] = []
@@ -641,14 +650,6 @@ describe('chat side-effect tools', () => {
 
   it('reads an attached bill before proposing to pay it', async () => {
     const { deps, proposals, run } = await toolsFor('PF')
-    const reading = (fields: Record<string, unknown>) => ({
-      paymentCode: '',
-      pixCode: '',
-      payee: '',
-      amount: 0,
-      dueDate: '',
-      ...fields,
-    })
     const pix = encodeBrCode({
       key: 'store@example.com',
       merchantName: 'Loja Exemplo',
@@ -743,8 +744,41 @@ describe('chat side-effect tools', () => {
     ])
   })
 
+  it('takes the due date of an undated guide from its Pix charge', async () => {
+    const { deps, proposals, run } = await toolsFor('PF')
+    const location = 'pix.example.com/qr/v2/cobv/guide'
+    deps.pixLocations = new FakePixLocationResolver({
+      [location]: {
+        amount: null,
+        dueDate: '2026-10-25',
+        payee: null,
+        key: null,
+        txid: null,
+      },
+    })
+    await deps.chat.saveAttachment({
+      id: 'guide',
+      tenantId: TENANT,
+      threadId: 'th1',
+      messageId: 'msg1',
+      fileName: 'guide.pdf',
+      mimeType: 'application/pdf',
+      size: 1,
+      createdAt: NOW,
+      bytes: new Uint8Array([1]),
+    })
+    deps.llm.enqueueObject(
+      reading({
+        paymentCode: UNDATED_TAX_BARCODE,
+        pixCode: dynamicPix(location),
+      }),
+    )
+    await run('pay_bill_from_attachment', { attachmentId: 'guide' })
+    expect(proposals[0]?.details.dueDate).toBe('2026-10-25')
+  })
+
   it('says which owner has to pay by hand before the user confirms', async () => {
-    const { run } = await toolsFor('ALL', [
+    const { deps, run } = await toolsFor('ALL', [
       new FakePaymentRail('INTER_EMPRESAS'),
       new FakePaymentRail('ASAAS'),
     ])
@@ -756,5 +790,22 @@ describe('chat side-effect tools', () => {
     expect(await run('pay_barcode', { code: BOLETO_LINE })).not.toHaveProperty(
       'payByHandFrom',
     )
+    const pix = { name: 'Ana', pixKey: 'ana@example.com', amount: 10 }
+    expect(await run('send_pix', pix)).not.toHaveProperty('payByHandFrom')
+    expect(await run('pay_bill', { billId: 'b-pf' })).not.toHaveProperty(
+      'payByHandFrom',
+    )
+    const assisted = bill({ id: 'b-hand', entityId: 'pf', status: 'ASSISTED' })
+    await deps.bills.save(assisted)
+    expect(await run('pay_bill', { billId: 'b-hand' })).toMatchObject({
+      payByHandFrom: ['PF'],
+    })
+    deps.settings.settings = { ...deps.settings.settings, killSwitch: true }
+    expect(await run('pay_bill', { billId: 'b-pf' })).toMatchObject({
+      payByHandFrom: ['PF'],
+    })
+    expect(await run('send_pix', pix)).toMatchObject({
+      payByHandFrom: ['PF', 'PJ'],
+    })
   })
 })

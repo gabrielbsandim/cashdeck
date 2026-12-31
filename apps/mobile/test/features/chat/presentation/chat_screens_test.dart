@@ -258,7 +258,7 @@ void main() {
     await tester.tap(find.byKey(ChatActionCard.confirmKey('action-1')));
     await settle(tester);
 
-    expect(find.text(l10n.chatActionCodeReady), findsOneWidget);
+    expect(find.text(l10n.chatActionNotPaid), findsOneWidget);
     expect(find.text(l10n.chatActionPayByHand), findsOneWidget);
     expect(find.text(l10n.chatActionDone), findsNothing);
     expect(find.text(l10n.chatActionConfirmed), findsNothing);

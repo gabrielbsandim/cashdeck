@@ -118,7 +118,7 @@ class _ChatActionCardState extends ConsumerState<ChatActionCard> {
     final billToPay = _billToPayByHand(action);
     final (status, tone) = billToPay == null
         ? chatActionStatusOf(l10n, action.status)
-        : (l10n.chatActionCodeReady, MoneyTone.assisted);
+        : (l10n.chatActionNotPaid, MoneyTone.assisted);
     final error = action.error;
     final needsChoice = action.isPending && action.needsEntity;
     final ready = !needsChoice || _entity != null;
@@ -166,7 +166,7 @@ class _ChatActionCardState extends ConsumerState<ChatActionCard> {
             ),
           if (billToPay != null) ...[
             _Note(
-              icon: Symbols.content_copy_rounded,
+              icon: Symbols.info_rounded,
               message: l10n.chatActionPayByHand,
               colors: context.tone(MoneyTone.assisted),
             ),

@@ -11,6 +11,7 @@ import {
   type LocalDate,
   type PixKey,
   type EntityKind,
+  hasUnknownOutcome,
   isSettled,
   Money,
   normalizeDescription,
@@ -21,7 +22,7 @@ import {
   ValidationError,
 } from '@cashdeck/domain'
 import { z } from 'zod'
-import { NotFoundError } from '@/errors/errors'
+import { ConflictError, NotFoundError } from '@/errors/errors'
 import {
   type ChatAction,
   type ChatActionDetails,
@@ -82,6 +83,7 @@ type ToolDeps = Pick<
   | 'recipientDirectory'
   | 'llm'
   | 'documentText'
+  | 'payments'
   | 'settings'
   | 'rails'
 >
@@ -117,7 +119,7 @@ const pendingReply = (action: ChatAction) => ({
     'Nothing was done yet. Tell the user to review and confirm the card shown in the app.',
 })
 
-// Said before the user confirms: a bill no rail pays only gets its code ready.
+// Said before the user confirms: the ladder will leave this bill to the user.
 const payByHandReply = (action: ChatAction, owners: EntityKind[]) => {
   const reply = pendingReply(action)
   if (owners.length === 0) {
@@ -126,7 +128,7 @@ const payByHandReply = (action: ChatAction, owners: EntityKind[]) => {
   return {
     ...reply,
     payByHandFrom: owners,
-    instruction: `${reply.instruction} Cashdeck cannot pay this bill from ${owners.join(' or ')}: confirming only prepares its code. Say so now, and that the user has to pay the code in a bank app.`,
+    instruction: `${reply.instruction} Confirming will not pay it from ${owners.join(' or ')}: it is left for the user to pay in a bank app. Say so now.`,
   }
 }
 
@@ -175,6 +177,22 @@ function amountOrAsk(amount: Money | null): Money {
     )
   }
   return amount
+}
+
+// The ladder leaves such a bill alone, and paying it by hand could pay twice.
+export async function assertNotPaidTwice(
+  deps: Pick<Deps, 'payments'>,
+  tenantId: string,
+  bill: Bill,
+): Promise<void> {
+  if (bill.status !== 'ASSISTED') {
+    return
+  }
+  if (hasUnknownOutcome(await deps.payments.listAttempts(tenantId, bill.id))) {
+    throw new ConflictError(
+      'An earlier payment of this bill may have gone out. Check the bank before paying it again.',
+    )
+  }
 }
 
 // Assuming today would store a guide as due now and overdue tomorrow.
@@ -656,25 +674,28 @@ export function makeChatTools(deps: ToolDeps) {
     }
   }
 
-  // The owners, among the ones this card can be confirmed for, whose plan has
-  // no step before the assisted one.
+  // The owners, among the ones this card can be confirmed for, whose ladder
+  // goes straight to the assisted step.
   async function payByHandFrom(
     ctx: ToolContext,
     entity: EntityKind | null,
-    bill: Pick<Bill, 'kind' | 'pixCode'>,
+    bill: Pick<Bill, 'kind' | 'pixCode'> & Partial<Pick<Bill, 'status'>>,
   ): Promise<EntityKind[]> {
     const owners = (await deps.entities.list(ctx.tenantId)).filter(
       owner => entity === null || owner.kind === entity,
     )
     const plans = await Promise.all(
-      owners.map(async owner => ({
-        kind: owner.kind,
-        steps: await paymentSteps(deps, ctx.tenantId, owner, bill),
-      })),
+      owners.map(async owner => {
+        const { killSwitch } = await deps.settings.get(ctx.tenantId, owner.id)
+        const steps = await paymentSteps(deps, ctx.tenantId, owner, bill)
+        const byHand =
+          killSwitch ||
+          bill.status === 'ASSISTED' ||
+          steps.every(step => step.mode === 'ASSISTED')
+        return { kind: owner.kind, byHand }
+      }),
     )
-    return plans
-      .filter(plan => plan.steps.every(step => step.mode === 'ASSISTED'))
-      .map(plan => plan.kind)
+    return plans.filter(plan => plan.byHand).map(plan => plan.kind)
   }
 
   const payArgs = z.object({ billId: z.string().min(1) })
@@ -699,6 +720,7 @@ export function makeChatTools(deps: ToolDeps) {
         if (isSettled(bill)) {
           throw new ValidationError('This bill is already settled.')
         }
+        await assertNotPaidTwice(deps, ctx.tenantId, bill)
         const action = await ctx.propose({
           tool: 'PAY_BILL',
           entity,
@@ -905,11 +927,14 @@ export function makeChatTools(deps: ToolDeps) {
     const printed = reading.dueDate ?? typed.dueDate
     if (reading.barcode) {
       const barcode = readBarcode(reading.barcode, today(deps.clock.now()))
+      const charge =
+        reading.pixCode &&
+        (await readPixPayment(deps, reading.pixCode, read)).charge
       return {
         barcode,
         pixCode: reading.pixCode,
         amount: amountOrAsk(barcode.amount ?? read),
-        dueDate: dueDateOrAsk(barcode, printed),
+        dueDate: dueDateOrAsk(barcode, (charge && charge.dueDate) ?? printed),
         payee: reading.payee ?? null,
       }
     }
@@ -1125,8 +1150,12 @@ export function makeChatTools(deps: ToolDeps) {
             recipient,
           }),
         })
+        const byHand = await payByHandFrom(ctx, entity, {
+          kind: 'PIX_KEY',
+          pixCode: null,
+        })
         return {
-          ...pendingReply(action),
+          ...payByHandReply(action, byHand),
           contact: { name: contact.name, handle: `@${contact.handle}`, isNew },
           recipient,
         }

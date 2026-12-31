@@ -426,6 +426,56 @@ describe('pending actions', () => {
     expect(created).toMatchObject({ entityId: 'pj', payee: 'Water' })
   })
 
+  it('pays nothing again while an earlier payment may have gone out', async () => {
+    const { deps, chat } = await setup()
+    await deps.bills.save(
+      bill({
+        id: 'b1',
+        entityId: 'pf',
+        kind: 'BOLETO',
+        code: BOLETO_BARCODE,
+        status: 'ASSISTED',
+      }),
+    )
+    const thread = await chat.createThread(TENANT, { scope: 'PF' })
+    const confirm = async () => {
+      deps.llm
+        .enqueue(use('pay_barcode', { code: BOLETO_LINE }))
+        .enqueue(say('Confirme.'))
+      const turn = await chat.sendMessage(TENANT, thread.id, message('Pague'))
+      const id = turn.messages[1]?.actions[0]?.id as string
+      return chat.confirmAction(TENANT, id, {})
+    }
+    expect(await confirm()).toMatchObject({
+      status: 'CONFIRMED',
+      result: { billId: 'b1', billStatus: 'ASSISTED' },
+    })
+    await deps.payments.addAttempt(TENANT, {
+      id: 'lost',
+      billId: 'b1',
+      stepIndex: 0,
+      rail: 'ASAAS',
+      mode: 'AUTOMATIC',
+      method: 'BOLETO',
+      amount: Money.of(12345),
+      outcome: 'FAILED',
+      reason: 'IN_FLIGHT_UNRESOLVED',
+      externalId: null,
+      idempotencyKey: 'b1:0:BOLETO',
+      at: NOW,
+    })
+    expect(await confirm()).toMatchObject({
+      status: 'FAILED',
+      error: expect.stringContaining('Check the bank'),
+      result: null,
+    })
+    deps.llm
+      .enqueue(use('pay_bill', { billId: 'b1' }))
+      .enqueue(say('Confira no banco.'))
+    const turn = await chat.sendMessage(TENANT, thread.id, message('Pague'))
+    expect(turn.messages[1]?.actions).toEqual([])
+  })
+
   it('saves an attached guide with the due date the user gave', async () => {
     const { deps, chat } = await setup()
     const thread = await chat.createThread(TENANT, { scope: 'PF' })
@@ -442,23 +492,43 @@ describe('pending actions', () => {
       ]),
     )
     const attachmentId = sent.messages[0]?.attachments[0]?.id as string
-    const save = { attachmentId, dueDate: '2026-10-21' }
-    deps.llm
-      .enqueue(use('create_bill_from_attachment', save))
-      .enqueue(say('Confirme.'))
-    const turn = await chat.sendMessage(TENANT, thread.id, message('Salve'))
-    const action = turn.messages[1]?.actions[0]
-    deps.llm.enqueueObject({
-      paymentCode: UNDATED_TAX_BARCODE,
-      pixCode: '',
+    const save = async (dueDate: string | undefined, printed: string) => {
+      deps.llm
+        .enqueue(use('create_bill_from_attachment', { attachmentId, dueDate }))
+        .enqueue(say('Confirme.'))
+      const turn = await chat.sendMessage(TENANT, thread.id, message('Salve'))
+      deps.llm.enqueueObject({
+        paymentCode: UNDATED_TAX_BARCODE,
+        pixCode: '',
+        payee: 'State',
+        amount: 0,
+        dueDate: printed,
+      })
+      const id = turn.messages[1]?.actions[0]?.id as string
+      const { result } = await chat.confirmAction(TENANT, id, {})
+      return { id, bill: result && (await stored(result.billId as string)) }
+    }
+    const stored = async (id: string) => {
+      const found = await deps.bills.findById(TENANT, id)
+      await deps.bills.save({ ...found!, status: 'CANCELLED' })
+      return found
+    }
+    const undated = await save(undefined, '')
+    expect(undated.bill).toBeNull()
+    expect((await save('2026-10-21', '')).bill).toMatchObject({
       payee: 'State',
-      amount: 0,
-      dueDate: '',
+      dueDate: '2026-10-21',
+      status: 'OPEN',
     })
-    const confirmed = await chat.confirmAction(TENANT, action?.id as string, {})
-    expect(
-      await deps.bills.findById(TENANT, confirmed.result?.billId as string),
-    ).toMatchObject({ payee: 'State', dueDate: '2026-10-21', status: 'OPEN' })
+    const history = deps.llm.calls
+      .flatMap(call => call.messages.map(sent => sent.content))
+      .join()
+    expect(history).toContain(
+      `${undated.id}: FAILED, This bill needs a due date.]`,
+    )
+    expect((await save('2026-10-30', '2026-10-21')).bill).toMatchObject({
+      dueDate: '2026-10-21',
+    })
   })
 
   it('pays an attached boleto with its pix half right after reading it', async () => {
@@ -732,7 +802,10 @@ describe('a proposed Pix after its contact changed', () => {
     const { deps, chat, contacts, ana, rail, actionId } = await propose()
     await contacts.update(TENANT, ana.id, { name: 'Ana S. Lima' })
     const confirmed = await chat.confirmAction(TENANT, actionId, {})
-    expect(confirmed.status).toBe('CONFIRMED')
+    expect(confirmed).toMatchObject({
+      status: 'CONFIRMED',
+      result: { billStatus: 'PAID' },
+    })
     expect(await noBills(deps)).toHaveLength(1)
     expect(rail.requests).toHaveLength(1)
   })
