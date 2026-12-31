@@ -25,6 +25,7 @@ import { withLadderAlerts } from '@/use-cases/ladder-alerts'
 import { makePixContacts, recipientFrom } from '@/use-cases/pix-contacts'
 import {
   assistedInstructions,
+  type LadderRun,
   makeRunPaymentLadder,
 } from '@/use-cases/run-payment-ladder'
 import { requireEntity, required, today } from '@/use-cases/shared'
@@ -69,6 +70,11 @@ export function pixDetails(input: {
 }
 
 type SendClaim = { billId: string; content: string }
+type Turn = { at: string }
+
+const SCOPE = 'pix.transfer'
+// Longer than the 5 minutes a request may run on the host.
+export const TURN_MS = 6 * 60_000
 
 export type SentPix = {
   billId: string
@@ -146,16 +152,20 @@ export function makePixTransfers(deps: Deps) {
   // The id of the bill a confirmation pays, the same one every time it comes.
   async function reserveBill(
     tenantId: string,
+    key: string,
     input: SendPixInput,
   ): Promise<string> {
-    const billId = deps.ids.next()
-    if (!input.clientId) {
-      return billId
+    const { contact } = await contacts.resolve(tenantId, recipientFrom(input))
+    const claim: SendClaim = {
+      billId: deps.ids.next(),
+      content: JSON.stringify([
+        input.entity,
+        input.amountCents,
+        contact.pixKey,
+      ]),
     }
-    const key = `pix-transfer:${input.clientId}`
-    const claim: SendClaim = { billId, content: JSON.stringify(input) }
-    if (await deps.idempotency.claim(tenantId, key, 'pix.transfer', claim)) {
-      return billId
+    if (await deps.idempotency.claim(tenantId, key, SCOPE, claim)) {
+      return claim.billId
     }
     const first = required(
       await deps.idempotency.find<SendClaim>(tenantId, key),
@@ -167,30 +177,86 @@ export function makePixTransfers(deps: Deps) {
     return first.billId
   }
 
+  // One request at a time sends a confirmation. The next turn opens when this
+  // one ends, or when it is older than any request can run.
+  async function takeTurn(tenantId: string, key: string): Promise<string> {
+    const now = deps.clock.now()
+    for (let number = 1; ; number += 1) {
+      const turn = `${key}:${number}`
+      const mine: Turn = { at: now.toISOString() }
+      if (await deps.idempotency.claim(tenantId, turn, SCOPE, mine)) {
+        return turn
+      }
+      const held = required(
+        await deps.idempotency.find<Turn>(tenantId, turn),
+        'Pix',
+      )
+      const ended = await deps.idempotency.find(tenantId, `${turn}:ended`)
+      if (!ended && now.getTime() - Date.parse(held.at) < TURN_MS) {
+        throw new ConflictError(
+          'This Pix is still being sent. Check your bills before trying again.',
+        )
+      }
+    }
+  }
+
+  // Null while the bill still has to be paid.
+  async function answered(
+    tenantId: string,
+    billId: string,
+  ): Promise<SentPix | null> {
+    const bill = await deps.bills.findById(tenantId, billId)
+    if (!bill || bill.status === 'OPEN') {
+      return null
+    }
+    return {
+      billId,
+      instructions:
+        bill.status === 'ASSISTED' ? assistedInstructions(bill) : null,
+    }
+  }
+
+  async function sendReserved(
+    tenantId: string,
+    input: SendPixInput,
+    actor: Actor,
+    billId: string,
+  ): Promise<LadderRun> {
+    // Saving it again would undo what the first try already recorded.
+    if (await deps.bills.findById(tenantId, billId)) {
+      return runLadder(tenantId, billId, { confirmed: true, actor })
+    }
+    const sent = await send(tenantId, input, actor, 'MANUAL', undefined, billId)
+    return sent.run
+  }
+
   // A confirmation repeated after its answer was lost gets the first bill back.
   async function sendOnce(
     tenantId: string,
     input: SendPixInput,
     actor: Actor,
   ): Promise<SentPix> {
-    const billId = await reserveBill(tenantId, input)
-    const sent = await deps.bills.findById(tenantId, billId)
-    if (sent) {
-      return {
-        billId,
-        instructions:
-          sent.status === 'ASSISTED' ? assistedInstructions(sent) : null,
-      }
+    if (!input.clientId) {
+      const { run } = await send(tenantId, input, actor)
+      return { billId: run.bill.id, instructions: run.instructions }
     }
-    const { run } = await send(
-      tenantId,
-      input,
-      actor,
-      'MANUAL',
-      undefined,
-      billId,
-    )
-    return { billId, instructions: run.instructions }
+    const key = `pix-transfer:${input.clientId}`
+    const billId = await reserveBill(tenantId, key, input)
+    const before = await answered(tenantId, billId)
+    if (before) {
+      return before
+    }
+    const turn = await takeTurn(tenantId, key)
+    try {
+      const meanwhile = await answered(tenantId, billId)
+      if (meanwhile) {
+        return meanwhile
+      }
+      const run = await sendReserved(tenantId, input, actor, billId)
+      return { billId, instructions: run.instructions }
+    } finally {
+      await deps.idempotency.claim(tenantId, `${turn}:ended`, SCOPE, {})
+    }
   }
 
   return { preview, send, sendOnce }

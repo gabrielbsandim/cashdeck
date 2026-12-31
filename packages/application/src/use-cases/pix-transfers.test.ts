@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { sendPixSchema } from '@/dtos/pix-contacts'
+import { ConflictError } from '@/errors/errors'
 import { type Actor } from '@/ports/repositories'
 import { fullDeps } from '@/testing/deps.test-helpers'
 import { FakePaymentRail, FakeRecipientDirectory } from '@/testing/providers'
 import { TENANT } from '@/testing/scenario.test-helpers'
-import { makePixTransfers } from '@/use-cases/pix-transfers'
+import { makePixTransfers, TURN_MS } from '@/use-cases/pix-transfers'
 
 const USER: Actor = { kind: 'USER', id: null, requestId: null }
 
@@ -199,6 +200,42 @@ describe('pix transfers', () => {
     expect(rail.requests).toHaveLength(1)
   })
 
+  it('takes the same key typed another way as the same Pix', async () => {
+    const { rail, transfers } = setup()
+    const first = await transfers.sendOnce(TENANT, confirmed('tap-0001'), USER)
+    const again = await transfers.sendOnce(
+      TENANT,
+      { ...confirmed('tap-0001'), name: 'Ana ', pixKey: ' ANA@example.com' },
+      USER,
+    )
+    expect(again).toEqual(first)
+    expect(rail.requests).toHaveLength(1)
+  })
+
+  it('lets one of two confirmations at the same moment send', async () => {
+    const { deps, rail, transfers } = setup()
+    const both = await Promise.allSettled([
+      transfers.sendOnce(TENANT, confirmed('tap-0001'), USER),
+      transfers.sendOnce(TENANT, confirmed('tap-0001'), USER),
+    ])
+
+    expect(both.map(({ status }) => status).sort()).toEqual([
+      'fulfilled',
+      'rejected',
+    ])
+    expect(both.find(({ status }) => status === 'rejected')).toMatchObject({
+      reason: new ConflictError(
+        'This Pix is still being sent. Check your bills before trying again.',
+      ),
+    })
+    const after = await transfers.sendOnce(TENANT, confirmed('tap-0001'), USER)
+    expect((await deps.bills.findById(TENANT, after.billId))?.status).toBe(
+      'PAID',
+    )
+    expect(rail.requests).toHaveLength(1)
+    expect((await deps.pixContacts.list(TENANT))[0]?.timesPaid).toBe(1)
+  })
+
   it('sends on the repeat what stopped before there was a bill', async () => {
     const { deps, rail, transfers } = setup()
     const save = vi.spyOn(deps.bills, 'save')
@@ -209,9 +246,47 @@ describe('pix transfers', () => {
 
     const sent = await transfers.sendOnce(TENANT, confirmed('tap-0001'), USER)
 
+    expect(sent.billId).toBe(save.mock.calls[0]?.[0].id)
     expect((await deps.bills.findById(TENANT, sent.billId))?.status).toBe(
       'PAID',
     )
+    expect(rail.requests).toHaveLength(1)
+  })
+
+  it('pays on the repeat the bill that stopped before any payment', async () => {
+    const { deps, rail, transfers } = setup()
+    vi.spyOn(deps.payments, 'findPlan').mockRejectedValueOnce(
+      new Error('database down'),
+    )
+    await expect(
+      transfers.sendOnce(TENANT, confirmed('tap-0001'), USER),
+    ).rejects.toThrow('database down')
+
+    const sent = await transfers.sendOnce(TENANT, confirmed('tap-0001'), USER)
+
+    expect((await deps.bills.findById(TENANT, sent.billId))?.status).toBe(
+      'PAID',
+    )
+    expect(rail.requests).toHaveLength(1)
+    expect((await deps.pixContacts.list(TENANT))[0]?.timesPaid).toBe(1)
+  })
+
+  it('takes over from a confirmation that died only once it is surely gone', async () => {
+    const { deps, rail, transfers } = setup()
+    const died = new Promise<never>(() => {})
+    vi.spyOn(deps.bills, 'save').mockReturnValueOnce(died)
+    void transfers.sendOnce(TENANT, confirmed('tap-0001'), USER)
+    await vi.waitFor(() => expect(deps.bills.save).toHaveBeenCalled())
+    const start = deps.clock.now().getTime()
+    const at = (ms: number) => deps.clock.set(new Date(start + ms))
+
+    at(TURN_MS - 1)
+    await expect(
+      transfers.sendOnce(TENANT, confirmed('tap-0001'), USER),
+    ).rejects.toThrow('still being sent')
+    at(TURN_MS)
+    await transfers.sendOnce(TENANT, confirmed('tap-0001'), USER)
+
     expect(rail.requests).toHaveLength(1)
   })
 

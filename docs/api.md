@@ -1527,7 +1527,9 @@ contact.
   `clientId` (8 to 64 letters, digits or hyphens, chosen by the caller for one
   confirmation). `data`, 201: the bill the Pix became, with `instructions` when
   it was left to be paid by hand. The same `clientId` again pays nothing and
-  returns the same bill, and 409 `CONFLICT` with any other field changed.
+  returns the same bill. 409 `CONFLICT` when the key, the amount or the entity
+  is another, and while the first call is still sending. A call that failed
+  before the payment is taken up again by the next one, under the same bill.
   Without a `clientId` every call pays.
 
 ## Pix requests

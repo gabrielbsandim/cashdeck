@@ -76,7 +76,7 @@ class _SendPixScreenState extends ConsumerState<SendPixScreen> {
   String? _problem;
 
   /// One id per Pix, so confirming it again after a lost answer pays once.
-  final _clientIds = <(PixPayee, EntityKind, Money), String>{};
+  final _clientIds = <(String, EntityKind, Money), String>{};
 
   @override
   void dispose() {
@@ -165,10 +165,14 @@ class _SendPixScreenState extends ConsumerState<SendPixScreen> {
       confirmLabel: l10n.chatToolSendPix,
     );
     if (confirmed != true || !mounted) return;
-    await _send(l10n, payee);
+    await _send(l10n, payee, preview.pixKey);
   }
 
-  Future<void> _send(AppLocalizations l10n, PixPayee payee) async {
+  Future<void> _send(
+    AppLocalizations l10n,
+    PixPayee payee,
+    String pixKey,
+  ) async {
     setState(() => _busy = true);
     final sent = await ref
         .read(sendPixTransferProvider)
@@ -177,7 +181,7 @@ class _SendPixScreenState extends ConsumerState<SendPixScreen> {
           _entity,
           _amount,
           clientId: _clientIds.putIfAbsent((
-            payee,
+            pixKey,
             _entity,
             _amount,
           ), newClientId),
