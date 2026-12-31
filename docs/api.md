@@ -892,7 +892,8 @@ when a bill is captured, so `plan` is never null.
   `AWAITING_BANK_APPROVAL`, or moved to the assisted step). A bill that is not
   `PROCESSING` or `AWAITING_BANK_APPROVAL` comes back unchanged without a rail
   call, so repeating it is safe. 404 for a bill of another tenant, 502
-  `PROVIDER_ERROR` when the rail refuses to read the status.
+  `PROVIDER_ERROR` when the rail refuses to read the status of a submitted
+  payment; an in-flight one follows the `IN_FLIGHT` rule below.
 - `PUT /bills/{id}/auto-debit`: body `{ enabled: bool }`. Marks every
   recipient of the bill, for its entity, as debited by the bank by itself, so
   this bill and the next ones from that payee carry `autoDebit: true`. The
@@ -1572,7 +1573,7 @@ or that answers a non-empty `failures` list, raises a `JOB_FAILED` alert.
 | `/api/cron/nfse-import` | daily 11:30 and 17:30 | reads the company's new NFS-e from the ADN distribution, after the stored NSU, up to 5 lots: stores each note the company issued as an `ISSUED` invoice (client found by tax id, then name, else created), skips one it already holds (same access key, DPS id, or number in the same competence, which covers Notaas invoices; the lot stops, cursor kept, while a Notaas invoice of that competence is still `PROCESSING` without a number), and cancels the invoices of cancellation events; answers `{ imported, cancelled, skipped, lastNsu }` |
 | `/api/cron/payment-ladder` | weekdays 11:00 | checks that the Asaas balance covers the personal bills it is about to pay (no provider tops it up, so a shortfall sends them to assisted), then runs the ladder for bills due; answers `{ checked, byStatus, funding: { rounds, fundedCents } }` |
 | `/api/cron/alerts` | daily 12:00 | asks for confirmation on open bills due within 3 days that need one, then bills due tomorrow, a short reserve and a reserve short for this month's tax guides; returns `{ requested, dueSoon, lowBalance, taxReserve }` |
-| `/api/cron/reconcile-payments` | weekdays 21:00 | asks each rail for the status of submitted Pix and boleto attempts and of in-flight calls; marks the bill `PAID`, or records the failure and moves it to the assisted step; moves unapproved batches past the cutoff to assisted; a bill whose status the rail refuses to read keeps waiting and is listed in `failures`; answers `{ checked, paid, failed, expired, failures }` |
+| `/api/cron/reconcile-payments` | weekdays 21:00 | asks each rail for the status of submitted Pix and boleto attempts and of in-flight calls; marks the bill `PAID`, or records the failure and moves it to the assisted step; moves unapproved batches past the cutoff to assisted; a submitted payment whose status the rail refuses to read keeps waiting and is listed in `failures`, an in-flight one follows the `IN_FLIGHT` rule (see Bills); answers `{ checked, paid, failed, expired, failures }` |
 | `/api/cron/monthly-recap` | day 1, 15:30 | after the sync, sends the `MONTHLY_RECAP` push of the month that closed for the personal entity and for the company, each when it moved money; answers `{ month, sent, entities }` with the entities pushed |
 | `/api/cron/invoices` | weekdays 12:00 | drafts the recurring invoices that are due, then refreshes every `PROCESSING` invoice from the issuer |
 | `/api/cron/vehicle-prices` | day 5, 13:00 | adds the new month of FIPE prices to every vehicle with a `fipe` code (see Goods) |

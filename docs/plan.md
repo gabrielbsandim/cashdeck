@@ -162,7 +162,8 @@ gives the monthly average those bills take, to size a recurring transfer.
   is lost is never sent again: the rail is asked by idempotency key, and an
   unresolved one falls to assisted.
 - A bank approval batch still pending at the cutoff (16:00 in São Paulo on the
-  due date by default) falls to assisted.
+  due date by default) falls to assisted, unless the bank refuses to read its
+  status: it may have been paid, so it keeps waiting.
 - A global kill switch pauses all automatic steps; bills fall to assisted.
 - A bill at the assisted step can be retried once the cause is fixed (a
   balance topped up, a rail back online). The retry starts a new round from
