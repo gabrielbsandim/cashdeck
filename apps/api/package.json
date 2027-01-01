@@ -18,7 +18,7 @@
     "@cashdeck/domain": "workspace:*",
     "@cashdeck/i18n": "workspace:*",
     "@cashdeck/infrastructure": "workspace:*",
-    "@sentry/nextjs": "10.78.2",
+    "@sentry/nextjs": "10.78.3",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",

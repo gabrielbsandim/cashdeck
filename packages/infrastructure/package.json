@@ -33,7 +33,7 @@
     "c6:roteiro": "tsx scripts/c6-sandbox-roteiro.ts"
   },
   "dependencies": {
-    "@ai-sdk/gateway": "3.0.257",
+    "@ai-sdk/gateway": "3.0.259",
     "@ai-sdk/provider": "3.0.19",
     "@cashdeck/application": "workspace:*",
     "@cashdeck/domain": "workspace:*",
@@ -43,8 +43,8 @@
     "@prisma/client": "7.10.1",
     "@prisma/driver-adapter-utils": "7.10.1",
     "@react-pdf/renderer": "4.9.2",
-    "ai": "6.0.352",
-    "node-forge": "1.4.5",
+    "ai": "6.0.354",
+    "node-forge": "1.6.0",
     "qrcode": "1.5.4",
     "react": "19.3.1",
     "unpdf": "1.9.1"
